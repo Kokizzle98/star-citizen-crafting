@@ -2,7 +2,7 @@
 
 This document is operational and non-normative.
 
-- Document version: v20 (counted up from v19; ROT-15 checkpoint rotation, base commit `dfc0b594d6cf650ea86213774d7dfa0d15325561`)
+- Document version: v21 (counted up from v20; GOV-5 live Git bootstrap and private local content boundary, base commit `1e2107149255e2982f05d2451388f4b94ec10674`; checkpoint not rotated)
 
 - Governed repository specifications remain authoritative according to their lifecycle and authority status.
 - This handover exists only to recover the current working state and to locate authoritative evidence.
@@ -484,6 +484,7 @@ See `docs/workflows/AI_ASSISTED_DEVELOPMENT_WORKFLOW.md`. Compact summary:
 
 ## 10. NEXT STEP
 
+- GOV-5 (live Git bootstrap, private local content boundary) is in review. After the merge, bootstrap live from `origin/develop` (`AI_OPERATING_MODEL.md` section 3a); the evidence export is no longer a routine owner step, and the Project Lead aligns its private operating contract.
 - Before switching the mirror workflow from dry-run (`SCMDB_SYNC_MODE` unset) to publish: structured independent review of the mirror workflow, owner-side GitHub Actions settings check, and owner-side dashboard checks.
 - Release `develop` -> `main` remains a separate owner decision; PRs #101–#107 are not on `main` yet.
 - Not verified: the database binding of Vercel Preview deployments of branches other than `develop`. Until it is verified as `DEVELOP`, no write test runs through such a preview (`DB-ENV-12` 12.3); a read-only check is a small separate step.

@@ -24,7 +24,7 @@ VECTOR is a community tool for Star Citizen (crew inventory, crafting, fleet and
 - `npm test` — all tests (`node --test tests/*.test.mjs`)
 - `npm run lint` — ESLint
 - `npm run dev` — local dev server (needs `.env.local`, see `.env.example`)
-- `.\scripts\export-project-lead-evidence.ps1 -OutputRoot <private root>` — owner-side, commit-bound Project Lead evidence export from a clean `develop`; see `docs/governance/PROJECT_LEAD_EVIDENCE.md`
+- `.\scripts\export-project-lead-evidence.ps1 -OutputRoot <private root>` — optional commit-bound recovery backup from a clean `develop` (not a routine step; agents bootstrap live from `origin/develop`); see `docs/governance/PROJECT_LEAD_EVIDENCE.md`
 
 Run typecheck and tests before proposing a change. Pull requests are expected to keep both green.
 
@@ -41,6 +41,7 @@ Run typecheck and tests before proposing a change. Pull requests are expected to
 - Work on a dedicated feature branch and open a pull request against `develop`. Never push directly to `develop` or `main`.
 - Do not change FROZEN specifications, historical migrations or SCMDB location behavior as a side effect of other work.
 - Never commit secrets. `.env.local` stays local; `CITIZEN_ID_ENABLED=false` is the default.
+- Private local content (the owner's private archive, its security folder, local environment files, CLI link state, keys, dumps) never reaches GitHub: it stays outside the working tree, agents stage explicit paths only and check the staged list before every commit (`docs/governance/AI_OPERATING_MODEL.md` section 5a).
 - This repository is **public** and stays public. Reviewed migration files in `database/migrations/`, technical configuration without secrets and the postcheck results inside a migration pull request (`DB-ENV-05`, `DB-ENV-08`) belong here. Never commit extracts or snapshots of the live database (policy, grant or function listings, dumps), project or account identifiers, private paths, credentials, or findings about unfixed vulnerabilities. The owner keeps such evidence privately (`docs/governance/AI_OPERATING_MODEL.md` section 5). When in doubt, ask first.
 - Every pull request goes to the Project Lead for review before the owner merges. The owner decides and merges; nobody else does.
 - Do not guess missing or uncertain data (locations, identities, resolver values). Keep it visible as an explicit review state.

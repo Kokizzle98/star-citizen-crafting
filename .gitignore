@@ -3,6 +3,20 @@ node_modules/
 
 .env.local
 
+# Private local content never reaches GitHub (AI_OPERATING_MODEL section 5a).
+# Local environment files (only the template is tracked):
+.env
+.env.*
+!.env.example
+# Key and certificate files:
+*.pem
+*.key
+*.p12
+*.pfx
+# Supabase and Vercel CLI link state (project identifiers):
+supabase/.temp/
+.vercel/
+
 tsconfig.tsbuildinfo
 
 # F4-S vehicle loadout source (Option B): neither the scunpacked-data raw tree nor
