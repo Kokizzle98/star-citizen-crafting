@@ -1,7 +1,7 @@
 # VECTOR AI Operating Model v1
 
 - **Status:** OPERATIONAL (non-normative)
-- **Version:** 1.6 (counted up from 1.5; base commit `d65e445626269e787668b526c0c8d5ce720e03a9`; DB governance references moved to v1.3, standing GO for the non-production environments)
+- **Version:** 1.7 (counted up from 1.6; base commit `1e2107149255e2982f05d2451388f4b94ec10674`; GOV-5: live Git bootstrap replaces the routine evidence export, local synchronization check, private local content boundary)
 - **Scope:** roles, decision authority and source-of-truth boundaries for the people and AI agents who work on VECTOR
 - **Does not override:** any FROZEN specification in `docs/frozen/`, the authority order in `docs/RULE_INDEX.md`, or the Production write gates in `docs/frozen/DB_ENVIRONMENT_GOVERNANCE_V1_3.md`
 
@@ -34,10 +34,26 @@ The Project Lead prepares decisions; it does not take them. Every implementing e
 
 1. **GitHub repository.** The shared, versioned technical knowledge base. Authority inside the repository follows `docs/RULE_INDEX.md` and `AGENTS.md`: FROZEN specifications first, then repository and lifecycle information, then PROPOSED specifications, then reviews and handovers, then chat history.
 2. **Runtime systems.** Supabase and Vercel are authoritative for directly observed runtime state. Directly observed runtime evidence can invalidate a repository assumption. Such an observation is recorded explicitly (precheck, review or pull request) and never reconciled silently.
-3. **OneDrive.** A private supplementary layer for transport, project documents, evidence snapshots, backup, recovery, research and design. It never competes with GitHub as technical truth, is never part of build or deployment, and holds only commit-bound copies of repository state. When the verified current repository state and Evidence/CURRENT disagree, the repository state wins; CURRENT is then STALE and must be reconciled. Directly observed runtime evidence remains authoritative for the runtime state of the respective system.
+3. **OneDrive.** A private supplementary layer for project documents, backup, recovery, research and design. It never competes with GitHub as technical truth, is never part of build or deployment, and holds only commit-bound copies of repository state. The Evidence/CURRENT set is a recovery backup only (section 3a), not the routine bootstrap. When the verified current repository state and Evidence/CURRENT disagree, the repository state wins; CURRENT is then STALE and must be reconciled. Directly observed runtime evidence remains authoritative for the runtime state of the respective system.
 4. **Chat memory.** Contextual assistance only. It never replaces current Git evidence.
 
-The compact current project state is `docs/PROJECT_STATE.md`. The recovery control block and drift procedure are in `docs/handover/VECTOR_RESTART_HANDOVER.md`. Commit-bound evidence for the Project Lead is produced by the generator described in `docs/governance/PROJECT_LEAD_EVIDENCE.md`.
+The compact current project state is `docs/PROJECT_STATE.md`. The recovery control block and drift procedure are in `docs/handover/VECTOR_RESTART_HANDOVER.md`. The optional commit-bound recovery backup is produced by the generator described in `docs/governance/PROJECT_LEAD_EVIDENCE.md`.
+
+## 3a. Bootstrap and local synchronization
+
+Every agent that can read GitHub (Project Lead and engineering threads) bootstraps **live from the repository**, not from an exported snapshot:
+
+1. Resolve the current `origin/develop` head (for example `git fetch origin develop` and `git rev-parse origin/develop`, or the GitHub API).
+2. Read `AGENTS.md`, `docs/PROJECT_STATE.md` and `docs/handover/VECTOR_RESTART_HANDOVER.md` at that head.
+3. Compare the head with the checkpoint in the restart handover. Drift is reported, never reconciled silently.
+
+The owner's local working tree is checked by an agent, not by the owner, whenever local work depends on it (for example through Remote Control on the owner's computer). The check is read-only:
+
+- `git fetch origin develop`, then compare `git rev-parse develop` with `git rev-parse origin/develop` and report `IN_SYNC`, `BEHIND`, `AHEAD` or `DIVERGED`;
+- `git status --porcelain` must be empty (`CLEAN`); untracked files are listed by name only, never by content;
+- the agent only fast-forwards a clean local `develop` (`git pull --ff-only`) when the owner asked for it; it never resets, discards or commits local changes on its own.
+
+The Evidence/CURRENT export (`docs/governance/PROJECT_LEAD_EVIDENCE.md`) is no longer a routine owner step. It remains an optional recovery backup for the case that GitHub is unreachable; an agent may run it on the owner's computer after a relevant merge. When CURRENT and the live repository disagree, the live repository wins.
 
 ## 4. Engineering contracts
 
@@ -58,11 +74,22 @@ This repository is public and stays public. Allowed here: reviewed migration fil
 
 Private OneDrive paths, personal information, account identifiers, credentials, tokens, secrets, database dumps, or private Security Evidence. The same exclusions apply to every evidence file generated from the repository.
 
+### 5a. Private local content never reaches GitHub
+
+Agents now work on the owner's computer as well as in the cloud. The owner's private local content stays local in every case:
+
+- **What is private.** The owner's private Project Lead archive (including its security folder), local environment files such as `.env.local`, Supabase and Vercel CLI link state, keys, tokens, database dumps, and any file the owner marks as private.
+- **Location.** Private content lives outside the repository working tree. An agent never copies, moves or writes private content into the working tree, and never writes repository-generated evidence into the working tree (the evidence generator refuses an output root inside the repository).
+- **Reading.** An agent reads private content only when the assignment needs it, and never quotes credentials or secrets in a commit, pull request, issue, comment, log or chat message.
+- **Committing.** Agents stage explicit paths that belong to the work package; no blind `git add -A` or `git add .` on the owner's computer. Before every commit the agent checks `git status` and the staged file list against the scope.
+- **Guards.** `.gitignore` excludes local environment files, key files and CLI link state; `tests/repository-public-boundary.test.mjs` fails when a tracked file contains a private local path or a high-confidence secret pattern; GitHub secret scanning and push protection stay enabled (owner setting). These guards back the rule up; they do not replace the agent's own check.
+- **Incident.** If private content was committed or pushed anyway, the agent stops, tells the owner at once, and does not try to hide it with a history rewrite of its own. Rotating an exposed secret and cleaning history are owner decisions.
+
 ## 6. Related documents
 
 - `AGENTS.md`: entry point for contributors and coding agents.
 - `docs/RULE_INDEX.md`: rule registry and conflict rule.
 - `docs/PROJECT_STATE.md`: compact current project state.
-- `docs/governance/PROJECT_LEAD_EVIDENCE.md`: commit-bound Project Lead evidence generator.
+- `docs/governance/PROJECT_LEAD_EVIDENCE.md`: optional commit-bound recovery backup (evidence generator).
 - `docs/workflows/AI_ASSISTED_DEVELOPMENT_WORKFLOW.md`: effort routing, review gates and checkpoint policy.
 - `docs/handover/VECTOR_RESTART_HANDOVER.md`: recovery control block and drift procedure.

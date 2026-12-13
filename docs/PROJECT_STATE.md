@@ -4,7 +4,7 @@
 - **Purpose:** the shortest repository-verified answer to "where is VECTOR right now?", for restarts of the owner, the VECTOR Project Lead and engineering agents
 - **Repository:** `github.com/Kokizzle98/star-citizen-crafting`
 - **Expected primary working branch:** `develop`
-- **Document version:** v20 (counted up from v19; ROT-15 checkpoint rotation, base commit `dfc0b594d6cf650ea86213774d7dfa0d15325561`)
+- **Document version:** v21 (counted up from v20; GOV-5 live Git bootstrap and private local content boundary, base commit `1e2107149255e2982f05d2451388f4b94ec10674`; checkpoint not rotated)
 - **State verified through commit:** `dfc0b594d6cf650ea86213774d7dfa0d15325561`
 - **Updated by work package:** ROT-15 (checkpoint rotation, documentation only, 2026-12-13). Repository facts and merged PRs were verified with `git` against `origin` at the base commit above. Previous update: ROT-14 (checkpoint rotation after PR #105).
 - **Checkpoint date:** 2026-12-13
@@ -14,6 +14,7 @@
 - `State verified through commit` is the latest complete commit through which the statements below were technically or factually verified. This file never contains the hash of the commit that contains this version of itself; that would be self-referential and impossible.
 - The Snapshot Commit of an exported evidence set is recorded by the evidence generator in `VECTOR_EVIDENCE.md`, not here. The exported copy of this file is content-identical to the repository file at that Snapshot Commit.
 - Directly observed runtime evidence (Supabase Production, Vercel) can invalidate repository assumptions. Record the observation explicitly; never reconcile silently.
+- Agents bootstrap live from `origin/develop` (`AI_OPERATING_MODEL` section 3a); an exported evidence set is an optional recovery backup only.
 - Chat memory and OneDrive snapshots do not replace current Git evidence. When they differ from `origin/develop`, Git wins: stop and reconcile instead of guessing.
 - The recovery control block (anchor, allowed paths, drift procedure) lives in `docs/handover/VECTOR_RESTART_HANDOVER.md`. This file does not duplicate it.
 
@@ -78,6 +79,7 @@
 - MIRROR-REVIEW-ACK: **DONE**. PR #105 added hash-bound reviewed acknowledgement for site-settings holds.
 - Checkpoint rotation after PR #105: **DONE**. PR #106 (ROT-14), documentation only.
 - GOV-4 standing GO for the non-production environments: **DONE**. PR #107 (`dfc0b59`, owner decision 2026-12-13): `DB_ENVIRONMENT_GOVERNANCE_V1_3.md` FROZEN as full-document successor (v1.2 `SUPERSEDED`); new `DB-ENV-12`: inside an assigned work package engineering agents write to Supabase `DEVELOP` and Vercel Preview and Development without a further owner GO; target check by name, no Production data in `DEVELOP`, writes named in the pull request; every Production gate unchanged. Documentation and evidence-generator allowlist only, no runtime change.
+- GOV-5 live Git bootstrap: **IN REVIEW** (owner request 2026-12-13, documentation plus a guard test): agents bootstrap live from `origin/develop`, an agent checks the owner's local working tree against `origin/develop`, the evidence export becomes an optional recovery backup (`AI_OPERATING_MODEL.md` v1.7 sections 3a and 5a, `PROJECT_LEAD_EVIDENCE.md` v1.2); private local content never reaches GitHub, backed by `.gitignore` and `tests/repository-public-boundary.test.mjs`.
 - Production privilege hardening G6: **DONE** on 2026-11-18 under named per-step owner GOs; DB-ENV-11 is satisfied by PR #101. Evidence is private.
 - Governance / documentation after PR #52: **DONE**. #53 (`b28abe7`) checkpoint rotation and project identifier removed from the active docs; #54 (`2e20cf0`) public-repo rule in `AGENTS.md` and review-before-merge and runtime read access in `AI_OPERATING_MODEL` (v1.2); #55 (`79f7b30`) unofficial fan project notice in `README.md`; #56 (`6586108`) public-repo boundary clarification and checkpoint rotation. Documentation only, no Production mutation.
 
@@ -121,6 +123,6 @@
 - FROZEN specifications in `docs/frozen/`, registered in `docs/RULE_INDEX.md` section 5. Most relevant right now: `INVENTORY_UX_V1_2.md` (inventory UX, quality tiers, key set, key help), `VECTOR_SOURCE_AUTHORITY_V1.md` (external source identity and authority), `DB_ENVIRONMENT_GOVERNANCE_V1_3.md` (Production read and write gates, DEVELOP environment, One-Time Production Execution, standing GO for the non-production environments), `VECTOR_VERSIONING_V1_1.md` (LIVE/PTU isolation), `VECTOR_GOVERNANCE_V1.md` (global governance).
 - Operating contracts: `AGENTS.md`, `docs/governance/AI_OPERATING_MODEL.md`, `docs/workflows/AI_ASSISTED_DEVELOPMENT_WORKFLOW.md`.
 - Recovery: `docs/handover/VECTOR_RESTART_HANDOVER.md` (control block, drift procedure, Blueprint decisions) and `docs/handover/SCMDB_LOCATION_HANDOVER.md` (frozen location contracts).
-- Evidence: `docs/governance/PROJECT_LEAD_EVIDENCE.md` (generator, CURRENT and ARCHIVE contract, Project Lead bootstrap).
+- Evidence: `docs/governance/PROJECT_LEAD_EVIDENCE.md` (optional recovery backup: generator, CURRENT and ARCHIVE contract, recovery bootstrap); routine bootstrap and local sync check in `docs/governance/AI_OPERATING_MODEL.md` section 3a.
 - Security-relevant runtime evidence (database dumps, policy / grant listings, project identifiers) is held privately by the owner and is not stored in this repository.
 - Supabase: two environments exist. Production (project: see the owner's private project archive, branch `main`) currently holds test data and is still Production. `DEVELOP` (Free plan, permitted by `DB-ENV-09`, since v1.1) is the development and preview database. Read-only access to Production is allowed; every Production mutation needs an explicit owner GO; target state: one project-scoped connection per project, `PRODUCTION` read-only; until then the engineer writes exclusively to the project named `DEVELOP` (verified by name before every write) and reads `PRODUCTION` read-only, except execution under `DB-ENV-10` (`DB-ENV-09` condition 8, amended 2026-11-18, owner decision). Writes to `DEVELOP` and to Vercel Preview and Development are covered by the standing GO of `DB-ENV-12` (owner decision 2026-12-13); Production keeps its named owner GO.
