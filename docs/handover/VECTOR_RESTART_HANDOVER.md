@@ -14,7 +14,7 @@ This document is operational and non-normative.
 ### Current work package
 
 - Work package: `ROT-15: checkpoint rotation (documentation only)`. The anchor is the verified `origin/develop` head after PR #107. PR #106 rotated the ROT-14 checkpoint; #107 (GOV-4) made `DB_ENVIRONMENT_GOVERNANCE_V1_3` FROZEN with `DB-ENV-12`, the standing GO of engineering agents for Supabase `DEVELOP` and Vercel Preview and Development (owner decision 2026-12-13; all Production gates unchanged), registered v1.2 `SUPERSEDED`, updated `AGENTS.md`, `AI_OPERATING_MODEL.md` v1.6 and `RULE_INDEX.md` v1.7, and pointed the Project Lead evidence generator to v1.3. `DATASET_PIPELINE_V1.md` v1.2 and `SCMDB_SOURCE_INVENTORY.md` v1.1 remain `PROPOSED`. The next steps are listed under `NEXT STEP`.
-- Branch: `docs/checkpoint-rotation-15`
+- Branch: `claude/project-thread-o0znx3`
 - Base: `develop`
 - Checkpoint date: `2026-12-13`
 - Work-package base: `dfc0b594d6cf650ea86213774d7dfa0d15325561`
