@@ -91,5 +91,6 @@ Agents now work on the owner's computer as well as in the cloud. The owner's pri
 - `docs/RULE_INDEX.md`: rule registry and conflict rule.
 - `docs/PROJECT_STATE.md`: compact current project state.
 - `docs/governance/PROJECT_LEAD_EVIDENCE.md`: optional commit-bound recovery backup (evidence generator).
+- `docs/governance/COPILOT_USAGE.md`: practice for GitHub Copilot (addressing, model choice, quota discipline, limits).
 - `docs/workflows/AI_ASSISTED_DEVELOPMENT_WORKFLOW.md`: effort routing, review gates and checkpoint policy.
 - `docs/handover/VECTOR_RESTART_HANDOVER.md`: recovery control block and drift procedure.
