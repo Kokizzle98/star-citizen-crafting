@@ -1,7 +1,7 @@
 # VECTOR AI Operating Model v1
 
 - **Status:** OPERATIONAL (non-normative)
-- **Version:** 1.7 (counted up from 1.6; base commit `1e2107149255e2982f05d2451388f4b94ec10674`; GOV-5: live Git bootstrap replaces the routine evidence export, local synchronization check, private local content boundary)
+- **Version:** 1.8 (counted up from 1.7; 5a: security and privacy named as two separate categories; 1.7: base commit `1e2107149255e2982f05d2451388f4b94ec10674`; GOV-5: live Git bootstrap replaces the routine evidence export, local synchronization check, private local content boundary)
 - **Scope:** roles, decision authority and source-of-truth boundaries for the people and AI agents who work on VECTOR
 - **Does not override:** any FROZEN specification in `docs/frozen/`, the authority order in `docs/RULE_INDEX.md`, or the Production write gates in `docs/frozen/DB_ENVIRONMENT_GOVERNANCE_V1_3.md`
 
@@ -78,7 +78,8 @@ Private OneDrive paths, personal information, account identifiers, credentials, 
 
 Agents now work on the owner's computer as well as in the cloud. The owner's private local content stays local in every case:
 
-- **What is private.** The owner's private Project Lead archive (including its security folder), local environment files such as `.env.local`, Supabase and Vercel CLI link state, keys, tokens, database dumps, and any file the owner marks as private.
+- **What is private.** The owner's private Project Lead archive (including its security folder), local environment files such as `.env.local`, Supabase and Vercel CLI link state, keys, tokens, database dumps, personal data (see "Two categories"), and any file the owner marks as private.
+- **Two categories.** *Security* content is anything that grants access or shows how to attack: secrets, keys, tokens, credentials, and findings about unfixed vulnerabilities. *Privacy* content is personal data of people: email addresses, `auth.*` data, player inventories, crew members, game identities, and any other personal rows from Production. Both stay out of the repository. They differ in handling: security content is rotated or fixed by the owner; personal data is never copied into `DEVELOP`, Preview, fixtures or evidence (`DB-ENV` rule "No Production data in DEVELOP or Preview"), and the Project Lead reads personal runtime data only with an explicit owner approval for the single case (section 4, runtime read access).
 - **Location.** Private content lives outside the repository working tree. An agent never copies, moves or writes private content into the working tree, and never writes repository-generated evidence into the working tree (the evidence generator refuses an output root inside the repository).
 - **Reading.** An agent reads private content only when the assignment needs it, and never quotes credentials or secrets in a commit, pull request, issue, comment, log or chat message.
 - **Committing.** Agents stage explicit paths that belong to the work package; no blind `git add -A` or `git add .` on the owner's computer. Before every commit the agent checks `git status` and the staged file list against the scope.
