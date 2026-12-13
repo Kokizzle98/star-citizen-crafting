@@ -2,7 +2,7 @@
 
 This document is operational and non-normative.
 
-- Document version: v18 (counted up from v17; ROT-14 checkpoint rotation, base commit `5bd0d5b726406f9336beea4a48f1ad042249c852`)
+- Document version: v19 (counted up from v18; GOV-4 standing GO for the non-production environments, DB governance v1.3, base commit `d65e445626269e787668b526c0c8d5ce720e03a9`; checkpoint not rotated)
 
 - Governed repository specifications remain authoritative according to their lifecycle and authority status.
 - This handover exists only to recover the current working state and to locate authoritative evidence.
@@ -142,7 +142,8 @@ These are compact status pointers only. The repository documents themselves must
 - `VECTOR_VERSIONING_V1` = `SUPERSEDED` (file intentionally unchanged for traceability; see `docs/RULE_INDEX.md`)
 - `VECTOR_VERSIONING_V1_1` = `FROZEN`
 - `VECTOR_SOURCE_AUTHORITY_V1` = `FROZEN` (owner decision 2026-11-12; exact CIG UUID is the only cross-source identity, variants are separate items without unlock inheritance, SCMDB stays crafting authority, scunpacked-data is the designated structural source for F4-S, the Star Citizen Wiki API is a verification source, UEX ingame and UEX marketplace are strictly separate observation domains, `NO_EVIDENCE != NEGATIVE_EVIDENCE`, no single source signal excludes; Production-authoritative after merge into `main`)
-- `DB_ENVIRONMENT_GOVERNANCE_V1_2` = `FROZEN` (owner decision 2026-11-18; full-document successor to v1.1 (`SUPERSEDED`); adds `DB-ENV-10` One-Time Production Execution and `DB-ENV-11` security-hardening sequence exception, amends condition 8 of `DB-ENV-09`; `DB-ENV-01` to `DB-ENV-08` unchanged)
+- `DB_ENVIRONMENT_GOVERNANCE_V1_3` = `FROZEN` (owner decision 2026-12-13; full-document successor to v1.2 (`SUPERSEDED`); adds `DB-ENV-12` standing GO for engineering agents on Supabase `DEVELOP` and Vercel Preview and Development, amends condition 3 of `DB-ENV-09` and the deployment-binding paragraph of `DB-ENV-01`; all Production gates unchanged)
+- `DB_ENVIRONMENT_GOVERNANCE_V1_2` = `SUPERSEDED` by v1.3 (owner decision 2026-11-18; full-document successor to v1.1 (`SUPERSEDED`); adds `DB-ENV-10` One-Time Production Execution and `DB-ENV-11` security-hardening sequence exception, amends condition 8 of `DB-ENV-09`; `DB-ENV-01` to `DB-ENV-08` unchanged)
 - `DB_ENVIRONMENT_GOVERNANCE_V1_1` = `SUPERSEDED` by v1.2 (owner decision 2026-11-17; full-document successor to v1.0 (`SUPERSEDED`, owner decision 2026-11-11); only `DB-ENV-09` changed: a separate `DEVELOP` project on the Free plan is allowed; `main` stays the Supabase Production holding test data, never "staging"; Production-authoritative after merge into `main`)
 - `DATA_CONTEXT_MODEL_V1` = `PROPOSED`
 - R2 = `IN_PROGRESS`
@@ -255,7 +256,7 @@ Owner-approved reward source-occurrence model for PR 2:
 - `duplicateSourceRows` stays explicitly measurable: stored on the dataset row, recomputed in SQL by the sync and rejected on mismatch, and asserted by a contract test;
 - no reward-row identity is claimed across different dataset revisions; a random UUID alone is not an acceptable identity.
 
-Supabase environment: resolved by the owner on 2026-11-11. see the owner's private project archive / branch `main` is the VECTOR Supabase **Production** environment, currently holding test data without retention value. It must not be called staging. The binding rules are `DB-ENV-01` to `DB-ENV-11` in `docs/frozen/DB_ENVIRONMENT_GOVERNANCE_V1_2.md` (v1.0 and v1.1 superseded). A separate `DEVELOP` project (Free plan, permitted by `DB-ENV-09`, owner decision 2026-11-17) now exists; Vercel Preview deployments of the branch `develop` run against it, Production is reached only through `main`.
+Supabase environment: resolved by the owner on 2026-11-11. see the owner's private project archive / branch `main` is the VECTOR Supabase **Production** environment, currently holding test data without retention value. It must not be called staging. The binding rules are `DB-ENV-01` to `DB-ENV-12` in `docs/frozen/DB_ENVIRONMENT_GOVERNANCE_V1_3.md` (v1.0 to v1.2 superseded). A separate `DEVELOP` project (Free plan, permitted by `DB-ENV-09`, owner decision 2026-11-17) now exists; Vercel Preview deployments of the branch `develop` run against it and Vercel Production (`main`) uses Production. The database binding of Preview deployments of other branches is not verified; until it is verified as `DEVELOP`, such a deployment is treated as able to reach Production and no write test runs through it (`DB-ENV-01`, `DB-ENV-12` 12.3).
 
 Read-only prechecks A to D for PR 2 (run on 2026-11-11 against Production under `DB-ENV-03`; select statements on `pg_catalog`, `pg_indexes` and `pg_policies` only, no mutation):
 
@@ -288,7 +289,7 @@ Known open items, none of them started:
 - Rule Index items R2, R4 and R5 remain as listed in `docs/RULE_INDEX.md`.
 - open crew authorization and privacy hardening findings, currently rated LOW to MEDIUM. They are not part of the Blueprint work package and are not repaired here. Target: a separate work package `Crew Security Hardening`, to be completed or re-assessed at the latest before the first user outside the current test group. They do not block Blueprint PR 2, because the new crew function must not use the affected helpers as its sole authorization boundary.
 
-OPEN INFRASTRUCTURE WORK: (1) the `DEVELOP` instance (owner decision 2026-11-17) exists and is governed by `DB-ENV-09` in `DB_ENVIRONMENT_GOVERNANCE_V1_2` and planned in `docs/architecture/DEV_DB_CONCEPT.md`. The privilege hardening migration is recorded and already applied; its release to `main` is a separate owner decision. Later steps of the concept remain separate work; (2) separate Supabase contexts for `LIVE` and `PTU` (future Spur-B target, owner decision 2026-11-11, not started) are **not** a current DB-environment contract and **not** FROZEN; the Free plan allows only two active projects.
+OPEN INFRASTRUCTURE WORK: (1) the `DEVELOP` instance (owner decision 2026-11-17) exists and is governed by `DB-ENV-09` and `DB-ENV-12` (standing GO) in `DB_ENVIRONMENT_GOVERNANCE_V1_3` and planned in `docs/architecture/DEV_DB_CONCEPT.md`. The privilege hardening migration is recorded and already applied; its release to `main` is a separate owner decision. Later steps of the concept remain separate work; (2) separate Supabase contexts for `LIVE` and `PTU` (future Spur-B target, owner decision 2026-11-11, not started) are **not** a current DB-environment contract and **not** FROZEN; the Free plan allows only two active projects.
 
 Completed packages: `Restart Safety + AI Efficiency v1` (PR #10) and `Repository Cleanup and Baseline v1` (PR #34).
 

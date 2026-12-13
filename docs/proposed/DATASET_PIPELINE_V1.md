@@ -1093,7 +1093,7 @@ Rules:
 
 ### 35.2 Database path
 
-Writing dataset, catalog or activation rows into Supabase Production is a persistent Production mutation under FROZEN `DB_ENVIRONMENT_GOVERNANCE_V1_2.md` `DB-ENV-04`. One precedent is the LIVE blueprint catalog sync recorded in `docs/PROJECT_STATE.md`.
+Writing dataset, catalog or activation rows into Supabase Production is a persistent Production mutation under FROZEN `DB_ENVIRONMENT_GOVERNANCE_V1_3.md` `DB-ENV-04`. One precedent is the LIVE blueprint catalog sync recorded in `docs/PROJECT_STATE.md`.
 
 Rules:
 

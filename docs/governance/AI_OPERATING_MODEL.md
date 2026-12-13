@@ -1,9 +1,9 @@
 # VECTOR AI Operating Model v1
 
 - **Status:** OPERATIONAL (non-normative)
-- **Version:** 1.5 (counted up from 1.4; base commit `9bf3c7f0b2010461d77585f720dc253fb8401f91`; DB governance references moved to v1.2)
+- **Version:** 1.6 (counted up from 1.5; base commit `d65e445626269e787668b526c0c8d5ce720e03a9`; DB governance references moved to v1.3, standing GO for the non-production environments)
 - **Scope:** roles, decision authority and source-of-truth boundaries for the people and AI agents who work on VECTOR
-- **Does not override:** any FROZEN specification in `docs/frozen/`, the authority order in `docs/RULE_INDEX.md`, or the Production write gates in `docs/frozen/DB_ENVIRONMENT_GOVERNANCE_V1_2.md`
+- **Does not override:** any FROZEN specification in `docs/frozen/`, the authority order in `docs/RULE_INDEX.md`, or the Production write gates in `docs/frozen/DB_ENVIRONMENT_GOVERNANCE_V1_3.md`
 
 ## 1. Purpose
 
@@ -43,13 +43,14 @@ The compact current project state is `docs/PROJECT_STATE.md`. The recovery contr
 
 - **Evidence first.** Verify the repository state (branch, HEAD, remote, working tree) before changing it. Report what was observed, not what was expected.
 - **Stop when blocked.** When a precondition fails, a FROZEN rule conflicts with the task, or a critical design contract cannot be derived from the repository or the assignment, stop, report `BLOCKED` with exact evidence and the smallest required decision, and do not improvise around governance.
-- **No Production bypass.** Every mutation of the Supabase Production environment needs a separate explicit owner GO and follows `DB-ENV-01` to `DB-ENV-11`; an engineer executes Production SQL only with a One-Time Production GO (`DB-ENV-10`). UI state is never the security boundary.
+- **No Production bypass.** Every mutation of the Supabase Production environment needs a separate explicit owner GO and follows `DB-ENV-01` to `DB-ENV-12`; an engineer executes Production SQL only with a One-Time Production GO (`DB-ENV-10`). Vercel Production (Production environment variables, promote, rollback, domains) changes only with a named owner GO. UI state is never the security boundary.
+- **Development side is open.** Inside an assigned work package, the Primary Engineer (and the Secondary Engineer in a work package routed to it) holds the standing GO of `DB-ENV-12` for Supabase `DEVELOP` and Vercel Preview and Development: no further owner GO for migrations, write tests, seeds, resets, Preview deployments or Preview/Development-only environment variables. The target is verified by name before every write, no Production data is copied into `DEVELOP`, and the pull request names these writes. The standing GO is never a Production GO.
 - **One work package per conversation.** The repository, not the chat, is the record. Work on a feature branch, open a pull request against `develop`, never push to `develop` or `main` directly.
 - **Smallest sufficient effort.** Use the smallest model, context and review effort that answers the question; escalate only for architecture, data-model or security decisions (`docs/workflows/AI_ASSISTED_DEVELOPMENT_WORKFLOW.md`).
 - **No guessing.** Missing or uncertain data stays visible as an explicit review state. LIVE and PTU datasets stay isolated.
 - **Plain language.** Explain changes so that a system administrator who is not a developer can follow them.
 - **Review before merge.** Every pull request is handed to the Project Lead (pull request link) before it is merged. The Project Lead checks diff, scope, the exclusions in section 5 and the checkpoint line, and recommends; the owner decides and merges. The Project Lead may prepare documentation-only pull requests from `docs/` branches; code, database and deployment changes stay with the Primary Engineer.
-- **Runtime read access.** The Project Lead may read runtime structure (tables, columns, constraints, policies, grants, function definitions, advisors) but never personal data rows, and never mutates Supabase or Vercel. Findings that are security-relevant are recorded privately by the owner, not in this repository.
+- **Runtime read access.** The Project Lead may read runtime structure (tables, columns, constraints, policies, grants, function definitions, advisors) but never personal data rows, and never mutates Supabase or Vercel; the standing GO of `DB-ENV-12` is for engineering agents only. Findings that are security-relevant are recorded privately by the owner, not in this repository.
 
 ## 5. What this document must never contain
 
