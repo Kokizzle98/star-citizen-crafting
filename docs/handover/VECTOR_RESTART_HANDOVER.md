@@ -2,7 +2,7 @@
 
 This document is operational and non-normative.
 
-- Document version: v19 (counted up from v18; GOV-4 standing GO for the non-production environments, DB governance v1.3, base commit `d65e445626269e787668b526c0c8d5ce720e03a9`; checkpoint not rotated)
+- Document version: v20 (counted up from v19; ROT-15 checkpoint rotation, base commit `dfc0b594d6cf650ea86213774d7dfa0d15325561`)
 
 - Governed repository specifications remain authoritative according to their lifecycle and authority status.
 - This handover exists only to recover the current working state and to locate authoritative evidence.
@@ -13,17 +13,17 @@ This document is operational and non-normative.
 
 ### Current work package
 
-- Work package: `ROT-14: checkpoint rotation (documentation only)`. The anchor is the verified `origin/develop` head after PR #105. PR #102 rotated the ROT-13 checkpoint; #103 completed DOMAIN-PRECHECK-V1 and recorded DATASET_PIPELINE_V1 v1.2 owner decisions 19 to 22; #104 completed MIRROR-WORKFLOW-V2; and #105 added hash-bound reviewed acknowledgement for site-settings holds. `DATASET_PIPELINE_V1.md` v1.2 and `SCMDB_SOURCE_INVENTORY.md` v1.1 remain `PROPOSED`. Production privilege hardening G6 was completed on 2026-11-18; its evidence is private. The next steps are listed under `NEXT STEP`.
-- Branch: `docs/checkpoint-rotation-14`
+- Work package: `ROT-15: checkpoint rotation (documentation only)`. The anchor is the verified `origin/develop` head after PR #107. PR #106 rotated the ROT-14 checkpoint; #107 (GOV-4) made `DB_ENVIRONMENT_GOVERNANCE_V1_3` FROZEN with `DB-ENV-12`, the standing GO of engineering agents for Supabase `DEVELOP` and Vercel Preview and Development (owner decision 2026-12-13; all Production gates unchanged), registered v1.2 `SUPERSEDED`, updated `AGENTS.md`, `AI_OPERATING_MODEL.md` v1.6 and `RULE_INDEX.md` v1.7, and pointed the Project Lead evidence generator to v1.3. `DATASET_PIPELINE_V1.md` v1.2 and `SCMDB_SOURCE_INVENTORY.md` v1.1 remain `PROPOSED`. The next steps are listed under `NEXT STEP`.
+- Branch: `docs/checkpoint-rotation-15`
 - Base: `develop`
-- Checkpoint date: `2026-11-20`
-- Work-package base: `5bd0d5b726406f9336beea4a48f1ad042249c852`
-- Active checkpoint anchor: `5bd0d5b726406f9336beea4a48f1ad042249c852`
+- Checkpoint date: `2026-12-13`
+- Work-package base: `dfc0b594d6cf650ea86213774d7dfa0d15325561`
+- Active checkpoint anchor: `dfc0b594d6cf650ea86213774d7dfa0d15325561`
 - Working-tree expectation: `CLEAN`
 - Active PR: none at rotation time (the rotation pull request itself is documentation only); every work package opens its own pull request against `develop`
 - PR base: `develop`
 
-The active anchor is the verified `develop` head after PR #105. The allowed scope below authorizes this documentation rotation, new or updated proposal documents, `database/migrations/blueprints/README.md`, the paths of the UX series and its follow-ups, the SCMDB mirror workflow and precheck tooling, and the owner-approved observation path `data/scmdb-sync/`. Every other path under `data/` remains forbidden; no migration change or execution, no Supabase or Vercel action, and no Production mutation. Current HEAD may advance beyond that anchor only when all recovery invariants pass.
+The active anchor is the verified `develop` head after PR #107. The allowed scope below authorizes this documentation rotation, new or updated proposal documents, `database/migrations/blueprints/README.md`, the paths of the UX series and its follow-ups, the SCMDB mirror workflow and precheck tooling, and the owner-approved observation path `data/scmdb-sync/`. Every other path under `data/` remains forbidden; no migration change, no Production mutation, and no Supabase or Vercel action outside the standing GO of `DB-ENV-12` (Supabase `DEVELOP`, Vercel Preview and Development, inside an assigned work package). Current HEAD may advance beyond that anchor only when all recovery invariants pass.
 
 Allowed scope after the active checkpoint anchor (exactly these paths):
 
@@ -131,6 +131,9 @@ The anchor is intentionally not an exact expected HEAD. The current committed HE
 - PR `#98` (GOV-3, Project Lead evidence governance references v1.2): merged into `develop` on 2026-11-18 as `9dc753c`.
 - PR `#99` (Release 3 `develop` -> `main`, governance documentation only): merged into `main` as merge commit `9cc4b2a`; tag `release-2026-11-18` points to that commit.
 - PR `#101` (privilege hardening migration and contract test): merged into `develop` on 2026-11-18 as `a95dc9c`; migration is recorded and already applied. It reaches `main` only with a separate next release.
+- PRs `#102` to `#105` (ROT-13, DOMAIN-PRECHECK-V1, MIRROR-WORKFLOW-V2, MIRROR-REVIEW-ACK): merged into `develop`; `#105` merge is `5bd0d5b`.
+- PR `#106` (ROT-14 checkpoint rotation): merged into `develop` as `d65e445`.
+- PR `#107` (GOV-4, `DB_ENVIRONMENT_GOVERNANCE_V1_3` FROZEN; `DB-ENV-12` standing GO for the non-production environments): merged into `develop` on 2026-12-13 as `dfc0b59`.
 - PR `#87` (Release 2 `develop` -> `main`): merged into `main` as merge commit `66c531bd`; tag `release-2026-11-17` on `66c531bd`; rollback points tag `pre-release-2026-11-14` on `eb6f108` and the previous `main` `e916f69`. No database, data, dependency or environment change.
 
 No earlier PR is active. Do not reopen or modify them.
@@ -178,7 +181,7 @@ Review evidence must always be associated with the exact commit actually reviewe
 
 ## 5. ACTIVE WORK PACKAGE
 
-`ROT-14` (2026-11-20, documentation only, checkpoint rotation). No feature work package is active. PRs #101 to #105 are merged into `develop` but not on `main`: #101 recorded the privilege hardening migration (already applied; production privilege hardening G6 was completed on 2026-11-18, its evidence is private), #102 rotated the ROT-13 checkpoint, #103 added the domain precheck and recorded the dataset pipeline owner decisions 19 to 22 in section 43 of `docs/proposed/DATASET_PIPELINE_V1.md`, #104 added the mirror workflow and #105 the hash-bound reviewed acknowledgement for site-settings holds. `DB_ENVIRONMENT_GOVERNANCE_V1_2` is FROZEN; the dataset pipeline and the source inventory remain `PROPOSED`. PR #99 completed Release 3 to `main` (merge commit `9cc4b2a`, tag `release-2026-11-18`; `main` = `9cc4b2a`). The release of the privilege hardening migration and of the mirror workflow from `develop` to `main` is a separate owner decision. `main` is not an ancestor of `develop`; it is ahead by the three release merge commits `e916f69` (#79), `66c531b` (#87) and `9cc4b2a` (#99). The back-merge was deliberately not done (optional, its own owner decision). The current merge base is `9dc753c`, so the next release merge retains the merge-commit lineage.
+`ROT-15` (2026-12-13, documentation only, checkpoint rotation). No feature work package is active. PRs #101 to #107 are merged into `develop` but not on `main`: #101 recorded the privilege hardening migration (already applied; production privilege hardening G6 was completed on 2026-11-18, its evidence is private), #102 rotated the ROT-13 checkpoint, #103 added the domain precheck and recorded the dataset pipeline owner decisions 19 to 22 in section 43 of `docs/proposed/DATASET_PIPELINE_V1.md`, #104 added the mirror workflow, #105 the hash-bound reviewed acknowledgement for site-settings holds, #106 rotated the ROT-14 checkpoint and #107 (GOV-4) the standing GO for the non-production environments. `DB_ENVIRONMENT_GOVERNANCE_V1_3` is FROZEN (v1.2 `SUPERSEDED`); the dataset pipeline and the source inventory remain `PROPOSED`. PR #99 completed Release 3 to `main` (merge commit `9cc4b2a`, tag `release-2026-11-18`; `main` = `9cc4b2a`). The release of the privilege hardening migration, the mirror workflow and DB governance v1.3 from `develop` to `main` is a separate owner decision; `DB-ENV-12` is binding on `develop` now and Production-authoritative after that release (`VECTOR_GOVERNANCE_V1.md` §5). `main` is not an ancestor of `develop`; it is ahead by the three release merge commits `e916f69` (#79), `66c531b` (#87) and `9cc4b2a` (#99). The back-merge was deliberately not done (optional, its own owner decision). The current merge base is `9dc753c`, so the next release merge retains the merge-commit lineage.
 
 Open, details with the owner: small follow-ups from the Copilot review of PR #79 (F2, F3 and F5 to F10, already classified as deferred). Backlog (each its own small package): return to the requested page after sign-in (`next` target in `requireUser`, auth change); dataset update (LIVE 4.10.3, PTU separate, workflow sync, only with an explicit owner GO); onboarding of player name / player account and the crew invitation UI; Fabricator / Inventory design according to the mock-ups. More details in `docs/PROJECT_STATE.md`.
 
@@ -482,4 +485,6 @@ See `docs/workflows/AI_ASSISTED_DEVELOPMENT_WORKFLOW.md`. Compact summary:
 ## 10. NEXT STEP
 
 - Before switching the mirror workflow from dry-run (`SCMDB_SYNC_MODE` unset) to publish: structured independent review of the mirror workflow, owner-side GitHub Actions settings check, and owner-side dashboard checks.
-- Release `develop` -> `main` remains a separate owner decision; PRs #101–#105 are not on `main` yet.
+- Release `develop` -> `main` remains a separate owner decision; PRs #101–#107 are not on `main` yet.
+- Not verified: the database binding of Vercel Preview deployments of branches other than `develop`. Until it is verified as `DEVELOP`, no write test runs through such a preview (`DB-ENV-12` 12.3); a read-only check is a small separate step.
+- Optional small package: let the Project Lead evidence generator validate a predecessor CURRENT against the allowlist of its own Snapshot Commit (Copilot finding on PR #107; today the first export after a governance version switch reports the comparison as `NOT_AVAILABLE`, non-blocking).
