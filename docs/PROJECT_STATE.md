@@ -4,10 +4,10 @@
 - **Purpose:** the shortest repository-verified answer to "where is VECTOR right now?", for restarts of the owner, the VECTOR Project Lead and engineering agents
 - **Repository:** `github.com/Kokizzle98/star-citizen-crafting`
 - **Expected primary working branch:** `develop`
-- **Document version:** v19 (counted up from v18; GOV-4 standing GO for the non-production environments, DB governance v1.3, base commit `d65e445626269e787668b526c0c8d5ce720e03a9`; checkpoint not rotated)
-- **State verified through commit:** `5bd0d5b726406f9336beea4a48f1ad042249c852`
-- **Updated by work package:** ROT-14 (checkpoint rotation, documentation only, 2026-11-20). Repository facts and merged PRs were verified with `git` against `origin` at the base commit above. Previous update: ROT-13 (checkpoint rotation after PR #101).
-- **Checkpoint date:** 2026-11-20
+- **Document version:** v20 (counted up from v19; ROT-15 checkpoint rotation, base commit `dfc0b594d6cf650ea86213774d7dfa0d15325561`)
+- **State verified through commit:** `dfc0b594d6cf650ea86213774d7dfa0d15325561`
+- **Updated by work package:** ROT-15 (checkpoint rotation, documentation only, 2026-12-13). Repository facts and merged PRs were verified with `git` against `origin` at the base commit above. Previous update: ROT-14 (checkpoint rotation after PR #105).
+- **Checkpoint date:** 2026-12-13
 
 ## How to read this file
 
@@ -76,6 +76,8 @@
 - DOMAIN-PRECHECK-V1: **DONE**. PR #103 added the fail-closed domain precheck core, CLI and tests; unreadable mirror entries produce `HELD` instead of being dropped. The same PR records DATASET_PIPELINE_V1 v1.2 owner decisions 19 to 22 in `docs/proposed/DATASET_PIPELINE_V1.md`.
 - MIRROR-WORKFLOW-V2: **DONE**. PR #104 syncs SCMDB without direct push; the default mode is dry-run when `SCMDB_SYNC_MODE` is unset.
 - MIRROR-REVIEW-ACK: **DONE**. PR #105 added hash-bound reviewed acknowledgement for site-settings holds.
+- Checkpoint rotation after PR #105: **DONE**. PR #106 (ROT-14), documentation only.
+- GOV-4 standing GO for the non-production environments: **DONE**. PR #107 (`dfc0b59`, owner decision 2026-12-13): `DB_ENVIRONMENT_GOVERNANCE_V1_3.md` FROZEN as full-document successor (v1.2 `SUPERSEDED`); new `DB-ENV-12`: inside an assigned work package engineering agents write to Supabase `DEVELOP` and Vercel Preview and Development without a further owner GO; target check by name, no Production data in `DEVELOP`, writes named in the pull request; every Production gate unchanged. Documentation and evidence-generator allowlist only, no runtime change.
 - Production privilege hardening G6: **DONE** on 2026-11-18 under named per-step owner GOs; DB-ENV-11 is satisfied by PR #101. Evidence is private.
 - Governance / documentation after PR #52: **DONE**. #53 (`b28abe7`) checkpoint rotation and project identifier removed from the active docs; #54 (`2e20cf0`) public-repo rule in `AGENTS.md` and review-before-merge and runtime read access in `AI_OPERATING_MODEL` (v1.2); #55 (`79f7b30`) unofficial fan project notice in `README.md`; #56 (`6586108`) public-repo boundary clarification and checkpoint rotation. Documentation only, no Production mutation.
 
@@ -94,7 +96,9 @@
 ## NEXT
 
 - Before switching the mirror workflow from dry-run (`SCMDB_SYNC_MODE` unset) to publish: structured independent review of the mirror workflow, owner-side GitHub Actions settings check, and owner-side dashboard checks.
-- Release `develop` -> `main` remains a separate owner decision; PRs #101–#105 are not on `main` yet.
+- Release `develop` -> `main` remains a separate owner decision; PRs #101–#107 are not on `main` yet.
+- Not verified: the database binding of Vercel Preview deployments of branches other than `develop`; until verified as `DEVELOP`, no write test runs through them (`DB-ENV-12` 12.3).
+- Optional: evidence generator validates a predecessor CURRENT against the allowlist of its own Snapshot Commit (Copilot finding on PR #107, non-blocking).
 
 ## OPEN DECISIONS
 
