@@ -13,7 +13,7 @@ This document is operational and non-normative.
 
 ### Current work package
 
-- Work package: `ROT-17: checkpoint rotation (documentation only)`. The anchor is the verified `origin/develop` head after PR #114 (ROT-16). Since ROT-16: Vector Desktop asset access is now live in Production: migration `DESKTOP-001` applied under a One-Time GO (postcheck on PR #112), six Edge Functions deployed (`DESKTOP-FN-001`, evidence on PR #115), Production secrets set by the owner, and release PR #115 `develop` -> `main` merged (`main` = `933afee`). Open: `SYSTEM_ADMIN` for the owner's Production account and the first real end-to-end test from Vector Desktop. The next steps are listed under `NEXT STEP`.
+- Work package: `ROT-17: checkpoint rotation (documentation only)`. The anchor is the verified `origin/develop` head after PR #114 (ROT-16). Since ROT-16: Vector Desktop asset access is now live in Production: migration `DESKTOP-001` applied under a One-Time GO (postcheck on PR #112), six Edge Functions deployed (`DESKTOP-FN-001`, evidence on PR #115), Production secrets set by the owner, and release PR #115 `develop` -> `main` merged (`main` = `933afee`). The owner already held `SYSTEM_ADMIN` and released two users. Open: the first real end-to-end test from Vector Desktop. The next steps are listed under `NEXT STEP`.
 - Branch: `claude/project-thread-lkyjry`
 - Base: `develop`
 - Checkpoint date: `2026-12-14`
@@ -189,7 +189,7 @@ Review evidence must always be associated with the exact commit actually reviewe
 
 ## 5. ACTIVE WORK PACKAGE
 
-`ROT-17` (2026-12-14, documentation only, checkpoint rotation). No feature work package is active. Release #115 put PRs #101 to #114 (except the closed #111) on `main` (`933afee`). Desktop asset access is live in Production; open are `SYSTEM_ADMIN` for the owner's Production account and the first real end-to-end test. Earlier detail of ROT-16 is in section 5a and Git history.
+`ROT-17` (2026-12-14, documentation only, checkpoint rotation). No feature work package is active. Release #115 put PRs #101 to #114 (except the closed #111) on `main` (`933afee`). Desktop asset access is live in Production; the owner already held `SYSTEM_ADMIN` and released two users; open is the first real end-to-end test. Earlier detail of ROT-16 is in section 5a and Git history.
 
 Previous: `ROT-16` (2026-12-14, documentation only, checkpoint rotation). No feature work package is active. PRs #101 to #113 (except the closed #111) are merged into `develop` but not on `main`. New since ROT-15: GOV-5 merged (#109), privacy and security categories (#110), Desktop asset access (#112, `DEVELOP` only), Copilot as Reviewer (#113). Earlier detail of ROT-15 is in section 5a and Git history.
 
@@ -496,7 +496,7 @@ See `docs/workflows/AI_ASSISTED_DEVELOPMENT_WORKFLOW.md`. Compact summary:
 
 ## 10. NEXT STEP
 
-- Desktop asset access is live in Production (migration, six Edge Functions, secrets, release #115 / `main` = `933afee`). Open: grant `SYSTEM_ADMIN` to the owner's Production account (needs its own named owner GO) and run the first real end-to-end test from Vector Desktop with a GitHub token and an asset release. Residual risk of direct GitHub downloads is accepted (owner decision 2026-12-14). A self-registration page does not exist yet (open follow-up).
+- Desktop asset access is live in Production (migration, six Edge Functions, secrets, release #115 / `main` = `933afee`). The owner already held `SYSTEM_ADMIN` in Production and released two users. Open: the first real end-to-end test from Vector Desktop with a GitHub token and an asset release. Residual risk of direct GitHub downloads is accepted (owner decision 2026-12-14). A self-registration page does not exist yet (open follow-up).
 - GOV-5 is merged: bootstrap live from `origin/develop` (`AI_OPERATING_MODEL.md` section 3a); the evidence export is an optional recovery backup only. GitHub Copilot is the read-only Reviewer and Governance Partner (GOV-6, #113); reviews run on explicit order only.
 - Before switching the mirror workflow from dry-run (`SCMDB_SYNC_MODE` unset) to publish: structured independent review of the mirror workflow, owner-side GitHub Actions settings check, and owner-side dashboard checks.
 - Release #115 put PRs #101–#114 (except the closed #111) on `main`. The next release stays a separate owner decision.
