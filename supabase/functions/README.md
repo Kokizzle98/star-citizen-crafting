@@ -31,6 +31,17 @@ Error bodies: `{"fehler": "<code>", "text": "<German display text>"}`, codes
   the public source has no fallback. Missing or invalid configuration answers `502 github`.
 - No CORS headers: the functions are called by Vector Desktop and server-side by the web app.
 
+## Accepted residual risks (owner requirement: files come directly from GitHub)
+
+- `asset-link` returns a GitHub signed URL. GitHub does not offer revocation of a single signed
+  URL; it stays usable until it expires (typically a few minutes, set by GitHub). Blocking a user
+  or revoking a device stops every new call immediately, not a URL that was already issued.
+- The daily byte limit counts issued links with the size reported by GitHub, not transferred
+  bytes. Within the URL lifetime the same URL can be fetched again or passed on.
+- Both are bounded by the URL lifetime and the per-device / per-user link limits. A strict
+  byte meter or instant revocation would need a gateway in the download path (for example a
+  separate metering proxy); that is a separate owner decision.
+
 ## Deploy
 
 All six functions are deployed with JWT verification at the gateway turned off
