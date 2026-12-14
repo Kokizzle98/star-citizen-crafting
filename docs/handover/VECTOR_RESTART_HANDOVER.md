@@ -2,7 +2,7 @@
 
 This document is operational and non-normative.
 
-- Document version: v21 (counted up from v20; GOV-5 live Git bootstrap and private local content boundary, base commit `1e2107149255e2982f05d2451388f4b94ec10674`; checkpoint not rotated)
+- Document version: v22 (counted up from v21; ROT-16 checkpoint rotation after PR #113, anchor `1d76d34e9aa5f883b801f6f4a6fb4743b3fc0d3f`; checkpoint rotated)
 
 - Governed repository specifications remain authoritative according to their lifecycle and authority status.
 - This handover exists only to recover the current working state and to locate authoritative evidence.
@@ -13,17 +13,17 @@ This document is operational and non-normative.
 
 ### Current work package
 
-- Work package: `ROT-15: checkpoint rotation (documentation only)`. The anchor is the verified `origin/develop` head after PR #107. PR #106 rotated the ROT-14 checkpoint; #107 (GOV-4) made `DB_ENVIRONMENT_GOVERNANCE_V1_3` FROZEN with `DB-ENV-12`, the standing GO of engineering agents for Supabase `DEVELOP` and Vercel Preview and Development (owner decision 2026-12-13; all Production gates unchanged), registered v1.2 `SUPERSEDED`, updated `AGENTS.md`, `AI_OPERATING_MODEL.md` v1.6 and `RULE_INDEX.md` v1.7, and pointed the Project Lead evidence generator to v1.3. `DATASET_PIPELINE_V1.md` v1.2 and `SCMDB_SOURCE_INVENTORY.md` v1.1 remain `PROPOSED`. The next steps are listed under `NEXT STEP`.
+- Work package: `ROT-16: checkpoint rotation (documentation only)`. The anchor is the verified `origin/develop` head after PR #113. Merged since ROT-15: #108 (ROT-15 itself); #109 (GOV-5, live Git bootstrap and private local content boundary, `AI_OPERATING_MODEL.md` v1.7; **now merged**, no longer in review); #110 (privacy and security named as separate private categories, `AI_OPERATING_MODEL.md` section 5a, v1.8); #112 (Vector Desktop asset access, `ASSET_FREIGABE` v1: migration `database/migrations/desktop/001_desktop_asset_access.sql`, six Supabase Edge Functions in `supabase/functions/`, web pages `/desktop-login` and `/admin/desktop`; **applied and deployed on `DEVELOP` only**, Production gates open); #113 (GOV-6, GitHub Copilot is the read-only platform Reviewer and Governance Partner, not an Engineer, `AI_OPERATING_MODEL.md` v1.9). PR #111 was closed and not merged. `DATASET_PIPELINE_V1.md` v1.2 and `SCMDB_SOURCE_INVENTORY.md` v1.1 remain `PROPOSED`. The next steps are listed under `NEXT STEP`.
 - Branch: `claude/project-thread-o0znx3`
 - Base: `develop`
-- Checkpoint date: `2026-12-13`
-- Work-package base: `dfc0b594d6cf650ea86213774d7dfa0d15325561`
-- Active checkpoint anchor: `dfc0b594d6cf650ea86213774d7dfa0d15325561`
+- Checkpoint date: `2026-12-14`
+- Work-package base: `1d76d34e9aa5f883b801f6f4a6fb4743b3fc0d3f`
+- Active checkpoint anchor: `1d76d34e9aa5f883b801f6f4a6fb4743b3fc0d3f`
 - Working-tree expectation: `CLEAN`
 - Active PR: none at rotation time (the rotation pull request itself is documentation only); every work package opens its own pull request against `develop`
 - PR base: `develop`
 
-The active anchor is the verified `develop` head after PR #107. The allowed scope below authorizes this documentation rotation, new or updated proposal documents, `database/migrations/blueprints/README.md`, the paths of the UX series and its follow-ups, the SCMDB mirror workflow and precheck tooling, and the owner-approved observation path `data/scmdb-sync/`. Every other path under `data/` remains forbidden; no migration change, no Production mutation, and no Supabase or Vercel action outside the standing GO of `DB-ENV-12` (Supabase `DEVELOP`, Vercel Preview and Development, inside an assigned work package). Current HEAD may advance beyond that anchor only when all recovery invariants pass.
+The active anchor is the verified `develop` head after PR #113. The allowed scope below authorizes this documentation rotation, new or updated proposal documents, `database/migrations/blueprints/README.md`, the paths of the UX series and its follow-ups, the SCMDB mirror workflow and precheck tooling, the owner-approved observation path `data/scmdb-sync/`, and the Vector Desktop asset access paths from PR #112 (migration, Edge Functions, desktop login and admin pages). Every other path under `data/` remains forbidden; no migration change, no Production mutation, and no Supabase or Vercel action outside the standing GO of `DB-ENV-12` (Supabase `DEVELOP`, Vercel Preview and Development, inside an assigned work package). Current HEAD may advance beyond that anchor only when all recovery invariants pass.
 
 Allowed scope after the active checkpoint anchor (exactly these paths):
 
@@ -48,6 +48,12 @@ Allowed scope after the active checkpoint anchor (exactly these paths):
 - `scripts/domain-precheck.mjs`
 - `scripts/domain-precheck/`
 - `scripts/scmdb-sync/`
+- `app/desktop-login/`
+- `app/admin/desktop/`
+- `components/account/`
+- `lib/desktop/`
+- `database/migrations/desktop/`
+- `supabase/functions/`
 
 Recovery control block:
 
@@ -181,7 +187,9 @@ Review evidence must always be associated with the exact commit actually reviewe
 
 ## 5. ACTIVE WORK PACKAGE
 
-`ROT-15` (2026-12-13, documentation only, checkpoint rotation). No feature work package is active. PRs #101 to #107 are merged into `develop` but not on `main`: #101 recorded the privilege hardening migration (already applied; production privilege hardening G6 was completed on 2026-11-18, its evidence is private), #102 rotated the ROT-13 checkpoint, #103 added the domain precheck and recorded the dataset pipeline owner decisions 19 to 22 in section 43 of `docs/proposed/DATASET_PIPELINE_V1.md`, #104 added the mirror workflow, #105 the hash-bound reviewed acknowledgement for site-settings holds, #106 rotated the ROT-14 checkpoint and #107 (GOV-4) the standing GO for the non-production environments. `DB_ENVIRONMENT_GOVERNANCE_V1_3` is FROZEN (v1.2 `SUPERSEDED`); the dataset pipeline and the source inventory remain `PROPOSED`. PR #99 completed Release 3 to `main` (merge commit `9cc4b2a`, tag `release-2026-11-18`; `main` = `9cc4b2a`). The release of the privilege hardening migration, the mirror workflow and DB governance v1.3 from `develop` to `main` is a separate owner decision; `DB-ENV-12` is binding on `develop` now and Production-authoritative after that release (`VECTOR_GOVERNANCE_V1.md` §5). `main` is not an ancestor of `develop`; it is ahead by the three release merge commits `e916f69` (#79), `66c531b` (#87) and `9cc4b2a` (#99). The back-merge was deliberately not done (optional, its own owner decision). The current merge base is `9dc753c`, so the next release merge retains the merge-commit lineage.
+`ROT-16` (2026-12-14, documentation only, checkpoint rotation). No feature work package is active. PRs #101 to #113 (except the closed #111) are merged into `develop` but not on `main`. New since ROT-15: GOV-5 merged (#109), privacy and security categories (#110), Desktop asset access (#112, `DEVELOP` only), Copilot as Reviewer (#113). Earlier detail of ROT-15 is in section 5a and Git history.
+
+Previous: `ROT-15` (2026-12-13, documentation only, checkpoint rotation). No feature work package is active. PRs #101 to #107 are merged into `develop` but not on `main`: #101 recorded the privilege hardening migration (already applied; production privilege hardening G6 was completed on 2026-11-18, its evidence is private), #102 rotated the ROT-13 checkpoint, #103 added the domain precheck and recorded the dataset pipeline owner decisions 19 to 22 in section 43 of `docs/proposed/DATASET_PIPELINE_V1.md`, #104 added the mirror workflow, #105 the hash-bound reviewed acknowledgement for site-settings holds, #106 rotated the ROT-14 checkpoint and #107 (GOV-4) the standing GO for the non-production environments. `DB_ENVIRONMENT_GOVERNANCE_V1_3` is FROZEN (v1.2 `SUPERSEDED`); the dataset pipeline and the source inventory remain `PROPOSED`. PR #99 completed Release 3 to `main` (merge commit `9cc4b2a`, tag `release-2026-11-18`; `main` = `9cc4b2a`). The release of the privilege hardening migration, the mirror workflow and DB governance v1.3 from `develop` to `main` is a separate owner decision; `DB-ENV-12` is binding on `develop` now and Production-authoritative after that release (`VECTOR_GOVERNANCE_V1.md` §5). `main` is not an ancestor of `develop`; it is ahead by the three release merge commits `e916f69` (#79), `66c531b` (#87) and `9cc4b2a` (#99). The back-merge was deliberately not done (optional, its own owner decision). The current merge base is `9dc753c`, so the next release merge retains the merge-commit lineage.
 
 Open, details with the owner: small follow-ups from the Copilot review of PR #79 (F2, F3 and F5 to F10, already classified as deferred). Backlog (each its own small package): return to the requested page after sign-in (`next` target in `requireUser`, auth change); dataset update (LIVE 4.10.3, PTU separate, workflow sync, only with an explicit owner GO); onboarding of player name / player account and the crew invitation UI; Fabricator / Inventory design according to the mock-ups. More details in `docs/PROJECT_STATE.md`.
 
@@ -484,8 +492,9 @@ See `docs/workflows/AI_ASSISTED_DEVELOPMENT_WORKFLOW.md`. Compact summary:
 
 ## 10. NEXT STEP
 
-- GOV-5 (live Git bootstrap, private local content boundary) is in review. After the merge, bootstrap live from `origin/develop` (`AI_OPERATING_MODEL.md` section 3a); the evidence export is no longer a routine owner step, and the Project Lead aligns its private operating contract.
+- Desktop asset access (PR #112) is on `DEVELOP` only. Open Production gates, each needing its own named owner GO: apply migration `database/migrations/desktop/001_desktop_asset_access.sql`, deploy the six Edge Functions, set the secrets `GITHUB_ASSETS_TOKEN` and `GITHUB_ASSETS_REPO` (values never in the repository), and a release `develop` -> `main` so that `/desktop-login` exists in Production. Residual risk of direct GitHub downloads is accepted (owner decision 2026-12-14). A self-registration page does not exist yet (open follow-up).
+- GOV-5 is merged: bootstrap live from `origin/develop` (`AI_OPERATING_MODEL.md` section 3a); the evidence export is an optional recovery backup only. GitHub Copilot is the read-only Reviewer and Governance Partner (GOV-6, #113); reviews run on explicit order only.
 - Before switching the mirror workflow from dry-run (`SCMDB_SYNC_MODE` unset) to publish: structured independent review of the mirror workflow, owner-side GitHub Actions settings check, and owner-side dashboard checks.
-- Release `develop` -> `main` remains a separate owner decision; PRs #101–#107 are not on `main` yet.
+- Release `develop` -> `main` remains a separate owner decision; PRs #101–#113 (except the closed #111) are not on `main` yet.
 - Not verified: the database binding of Vercel Preview deployments of branches other than `develop`. Until it is verified as `DEVELOP`, no write test runs through such a preview (`DB-ENV-12` 12.3); a read-only check is a small separate step.
 - Optional small package: let the Project Lead evidence generator validate a predecessor CURRENT against the allowlist of its own Snapshot Commit (Copilot finding on PR #107; today the first export after a governance version switch reports the comparison as `NOT_AVAILABLE`, non-blocking).
