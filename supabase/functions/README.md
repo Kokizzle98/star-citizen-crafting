@@ -27,6 +27,8 @@ Error bodies: `{"fehler": "<code>", "text": "<German display text>"}`, codes
   functions; the `*_server` functions are executable by `service_role` only.
 - `GITHUB_ASSETS_TOKEN` (fine-grained, only the asset repository, Contents read-only) exists only
   as a Supabase Edge Function secret. It is never returned, logged or committed.
+- The asset repository is configured only as the secret `GITHUB_ASSETS_REPO` (`owner/name`);
+  the public source has no fallback. Missing or invalid configuration answers `502 github`.
 - No CORS headers: the functions are called by Vector Desktop and server-side by the web app.
 
 ## Deploy
@@ -37,7 +39,7 @@ All six functions are deployed with JWT verification at the gateway turned off
 ```
 supabase functions deploy desktop-link-create desktop-link-redeem desktop-status \
   asset-manifest asset-link desktop-logout --no-verify-jwt --project-ref <ref>
-supabase secrets set GITHUB_ASSETS_TOKEN=<token> --project-ref <ref>
+supabase secrets set GITHUB_ASSETS_TOKEN=<token> GITHUB_ASSETS_REPO=<owner/name> --project-ref <ref>
 ```
 
 Production deploys and Production secrets need a named owner GO

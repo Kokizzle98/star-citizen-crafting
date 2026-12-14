@@ -98,3 +98,20 @@ test('a missing GitHub secret maps to 502 github, not 500', async () => {
     delete globalThis.Deno
   }
 })
+
+test('the asset repository is not hard-coded and must come from GITHUB_ASSETS_REPO', async () => {
+  const shared = await readFile(new URL('supabase/functions/_shared/desktop.ts', root), 'utf8')
+  assert.doesNotMatch(shared, /Kokizzle98\//)
+  let fetched = false
+  const realFetch = globalThis.fetch
+  globalThis.fetch = async () => { fetched = true; return new Response(null, { status: 200 }) }
+  globalThis.Deno = { env: { get: n => (n === 'GITHUB_ASSETS_TOKEN' ? 'x' : n === 'GITHUB_ASSETS_REPO' ? '../evil' : undefined) } }
+  try {
+    const res = await lib.githubFetch('/releases/latest')
+    assert.equal(res.status, 503)
+    assert.equal(fetched, false)
+  } finally {
+    delete globalThis.Deno
+    globalThis.fetch = realFetch
+  }
+})

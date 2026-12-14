@@ -9,7 +9,6 @@
 //
 // This module has no import side effects so that it can be unit-tested outside Deno.
 
-export const ASSET_REPO_DEFAULT = 'Kokizzle98/vector-desktop-assets'
 export const LINK_VALID_SECONDS = 300
 const MANIFEST_MAX_BYTES = 2 * 1024 * 1024
 
@@ -166,21 +165,24 @@ export async function checkDevice(
   return { device: result.data }
 }
 
-function assetRepo(): string {
-  const repo = Deno.env.get('GITHUB_ASSETS_REPO') || ASSET_REPO_DEFAULT
-  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)) throw new Error('GITHUB_ASSETS_REPO_INVALID')
-  return repo
+// The asset repository ("owner/name") is configured only as the secret GITHUB_ASSETS_REPO;
+// there is deliberately no fallback in this public source.
+function assetRepo(): string | null {
+  const repo = Deno.env.get('GITHUB_ASSETS_REPO') ?? ''
+  const match = /^([A-Za-z0-9-]{1,39})\/([A-Za-z0-9_.-]{1,100})$/.exec(repo)
+  return match && match[2] !== '.' && match[2] !== '..' ? repo : null
 }
 
 // GitHub REST call with the read-only asset token. Redirects are never followed, so the
 // signed download URL can be handed out without fetching the file.
 export async function githubFetch(path: string, accept = 'application/vnd.github+json'): Promise<Response> {
-  if (!Deno.env.get('GITHUB_ASSETS_TOKEN')) {
-    // Secret not set yet: answer like an unreachable GitHub (502 github), never 500.
-    console.error('desktop_github_token_missing')
+  const repo = assetRepo()
+  if (!Deno.env.get('GITHUB_ASSETS_TOKEN') || !repo) {
+    // Secrets not set (or invalid): answer like an unreachable GitHub (502 github), never 500.
+    console.error('desktop_github_config_missing')
     return new Response(null, { status: 503 })
   }
-  return await fetch(`https://api.github.com/repos/${assetRepo()}${path}`, {
+  return await fetch(`https://api.github.com/repos/${repo}${path}`, {
     method: 'GET',
     redirect: 'manual',
     headers: {
