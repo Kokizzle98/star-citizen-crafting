@@ -1,0 +1,51 @@
+name: VECTOR Supabase Keepalive
+
+# Prevents the Supabase free-plan pause after 7 days of inactivity by calling the
+# read-only RPC public.keepalive() (database/migrations/ops/001_keepalive.sql).
+# URL and publishable (anon) key come only from GitHub secrets.
+
+on:
+  schedule:
+    - cron: '17 5 */3 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-keepalive
+  cancel-in-progress: false
+
+jobs:
+  ping:
+    name: Ping ${{ matrix.target }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [develop, production]
+    steps:
+      - name: Call keepalive()
+        env:
+          SUPABASE_URL: ${{ matrix.target == 'production' && secrets.SUPABASE_PRODUCTION_URL || secrets.SUPABASE_DEVELOP_URL }}
+          SUPABASE_ANON_KEY: ${{ matrix.target == 'production' && secrets.SUPABASE_PRODUCTION_ANON_KEY || secrets.SUPABASE_DEVELOP_ANON_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${SUPABASE_URL:-}" ] || [ -z "${SUPABASE_ANON_KEY:-}" ]; then
+            echo "::error::Secrets for target '${{ matrix.target }}' are missing."
+            exit 1
+          fi
+          echo "::add-mask::${SUPABASE_URL}"
+          body="$(curl --silent --show-error --fail --max-time 30 --retry 3 --retry-delay 5 \
+            -X POST "${SUPABASE_URL%/}/rest/v1/rpc/keepalive" \
+            -H "apikey: ${SUPABASE_ANON_KEY}" \
+            -H "Authorization: Bearer ${SUPABASE_ANON_KEY}" \
+            -H "Content-Type: application/json" \
+            -d '{}')"
+          if [ "$body" != '"ok"' ]; then
+            echo "::error::Unexpected keepalive response."
+            exit 1
+          fi
+          echo "keepalive ok (${{ matrix.target }})"
