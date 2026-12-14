@@ -1,7 +1,7 @@
 # VECTOR AI Operating Model v1
 
 - **Status:** OPERATIONAL (non-normative)
-- **Version:** 1.8 (counted up from 1.7; 5a: security and privacy named as two separate categories; 1.7: base commit `1e2107149255e2982f05d2451388f4b94ec10674`; GOV-5: live Git bootstrap replaces the routine evidence export, local synchronization check, private local content boundary)
+- **Version:** 1.9 (counted up from 1.8; GOV-6, owner decision 2026-12-14: GitHub Copilot becomes the platform-wide Reviewer and Governance Partner and no longer implements; 1.8: 5a: security and privacy named as two separate categories; 1.7: base commit `1e2107149255e2982f05d2451388f4b94ec10674`; GOV-5: live Git bootstrap replaces the routine evidence export, local synchronization check, private local content boundary)
 - **Scope:** roles, decision authority and source-of-truth boundaries for the people and AI agents who work on VECTOR
 - **Does not override:** any FROZEN specification in `docs/frozen/`, the authority order in `docs/RULE_INDEX.md`, or the Production write gates in `docs/frozen/DB_ENVIRONMENT_GOVERNANCE_V1_3.md`
 
@@ -15,19 +15,23 @@ VECTOR is built by one owner together with several AI agents. This document is t
 |---|---|---|
 | Owner | the project owner | Final decision authority. Approves work packages, merges, freezes and every Production mutation. |
 | VECTOR Project Lead | Claude (Fleet Commander, Claude project VECTOR – 01 Fleet Commander) | Project leadership, architecture, concepts, governance, decision preparation, work-package definition, evidence evaluation, handoffs to engineering and review agents. |
-| Primary Engineer | Claude (Claude project Vector Terminal - GitHub / Claude Code) | Code-near implementation of approved work packages: code, tests, migrations as reviewed files, documentation, pull requests. |
-| Secondary Engineer / Specialist | GitHub Copilot (optional) | Implements small to medium, clearly bounded, well-testable work packages that the Project Lead explicitly routes to it. Does not replace the Primary Engineer and is not a second Primary Engineer. |
-| Independent Reviewer | GitHub Copilot (optional, punctual) | Optional, punctual independent Stability, Maintainability and Security review of pull requests, plus targeted optimization. |
+| Primary Engineer | Claude (Claude Code engineering threads in the Project Lead's Claude project) | Code-near implementation of approved work packages: code, tests, migrations as reviewed files, documentation, pull requests. Sole implementing engineer. |
+| Reviewer and Governance Partner | GitHub Copilot | Platform-wide (VECTOR web platform and the separate Vector Desktop project), independent review on a concrete assignment: architecture, quality, maintainability, security, governance, evidence and the alignment between modules. Documents findings and recommendations traceably. Does not implement. |
 
-The Project Lead prepares decisions; it does not take them. Every implementing engineer, including the Secondary Engineer, does not approve its own work. The Independent Reviewer reviews and does not merge. The owner decides.
+The Project Lead prepares decisions; it does not take them. The implementing engineer does not approve its own work. The owner decides.
+
+### Reviewer and Governance Partner
+
+- **Read only.** The Reviewer changes no application code, database, deployment, release or configuration of the development projects, and uses their working folders and this repository read-only. It does not push commits, apply suggested changes or open implementation pull requests. Its working documents live in a shared exchange folder outside this repository.
+- **On assignment.** Reviews run on a concrete assignment from the owner, the Project Lead or an engineering thread, not automatically on every pull request. Agents do not request Copilot reviews on their own.
+- **No GO.** A review result is a recommendation. It is never a work-package GO, merge GO, Production GO, release GO or risk acceptance (see also `A.3` of `docs/frozen/DB_ENVIRONMENT_GOVERNANCE_V1_3.md`: a GO is issued only by the owner). Review before merge by the Project Lead (section 4) stays unchanged.
+- **Authority.** Review reports and handovers rank as reviews and handovers in the authority order (`AGENTS.md`); they never override FROZEN specifications or the verified repository state. Findings that apply to the repository are implemented by the Primary Engineer in a normal work package; implementation and an independent re-check are recorded separately.
+- **Public boundary.** Findings about unfixed vulnerabilities and other private evidence are kept privately (section 5), not in public pull request comments or repository files.
 
 ### Engineering routing
 
-- Claude Code is the Primary and default Engineer; when in doubt, work stays with Claude Code.
-- The Project Lead routes by complexity, risk, required repository context, production or security relevance, testability, sensible parallelization, GitHub proximity and AI, token and credit efficiency.
-- Well suited for GitHub Copilot: bug fixes, regression tests, CI and GitHub Actions, GitHub-native repository tasks, mechanical refactorings, small UI packages, repository and tooling tasks.
-- When Copilot is chosen, the work-package handoff states the routing reason briefly.
-- Work involving the database, Supabase or Vercel, Production or security stays with the Primary Engineer by default, unless the owner explicitly decides otherwise.
+- Claude Code implements every work package. GitHub Copilot is not routed implementation work.
+- The Project Lead sizes each work package by complexity, risk, required repository context, production or security relevance and testability, and decides whether a Copilot review is useful for it.
 - An implementer is not automatically its own independent reviewer. When an independent review is required, a different instance or harness, and if needed a different model family, can be recommended. Copilot running a Claude model is not automatically an independent model perspective.
 
 ## 3. Source-of-truth boundary
@@ -60,7 +64,7 @@ The Evidence/CURRENT export (`docs/governance/PROJECT_LEAD_EVIDENCE.md`) is no l
 - **Evidence first.** Verify the repository state (branch, HEAD, remote, working tree) before changing it. Report what was observed, not what was expected.
 - **Stop when blocked.** When a precondition fails, a FROZEN rule conflicts with the task, or a critical design contract cannot be derived from the repository or the assignment, stop, report `BLOCKED` with exact evidence and the smallest required decision, and do not improvise around governance.
 - **No Production bypass.** Every mutation of the Supabase Production environment needs a separate explicit owner GO and follows `DB-ENV-01` to `DB-ENV-12`; an engineer executes Production SQL only with a One-Time Production GO (`DB-ENV-10`). Vercel Production (Production environment variables, promote, rollback, domains) changes only with a named owner GO. UI state is never the security boundary.
-- **Development side is open.** Inside an assigned work package, the Primary Engineer (and the Secondary Engineer in a work package routed to it) holds the standing GO of `DB-ENV-12` for Supabase `DEVELOP` and Vercel Preview and Development: no further owner GO for migrations, write tests, seeds, resets, Preview deployments or Preview/Development-only environment variables. The target is verified by name before every write, no Production data is copied into `DEVELOP`, and the pull request names these writes. The standing GO is never a Production GO.
+- **Development side is open.** Inside an assigned work package, the Primary Engineer holds the standing GO of `DB-ENV-12` for Supabase `DEVELOP` and Vercel Preview and Development: no further owner GO for migrations, write tests, seeds, resets, Preview deployments or Preview/Development-only environment variables. The target is verified by name before every write, no Production data is copied into `DEVELOP`, and the pull request names these writes. The standing GO is never a Production GO.
 - **One work package per conversation.** The repository, not the chat, is the record. Work on a feature branch, open a pull request against `develop`, never push to `develop` or `main` directly.
 - **Smallest sufficient effort.** Use the smallest model, context and review effort that answers the question; escalate only for architecture, data-model or security decisions (`docs/workflows/AI_ASSISTED_DEVELOPMENT_WORKFLOW.md`).
 - **No guessing.** Missing or uncertain data stays visible as an explicit review state. LIVE and PTU datasets stay isolated.
@@ -94,3 +98,4 @@ Agents now work on the owner's computer as well as in the cloud. The owner's pri
 - `docs/governance/PROJECT_LEAD_EVIDENCE.md`: optional commit-bound recovery backup (evidence generator).
 - `docs/workflows/AI_ASSISTED_DEVELOPMENT_WORKFLOW.md`: effort routing, review gates and checkpoint policy.
 - `docs/handover/VECTOR_RESTART_HANDOVER.md`: recovery control block and drift procedure.
+- The shared exchange folder's own rules (outside this repository) define the handover protocol between the Reviewer and the development projects; they supplement this document and do not replace owner GOs or repository contracts.

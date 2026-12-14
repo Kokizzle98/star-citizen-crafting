@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Entry point for contributors and coding agents (Claude, GitHub Copilot as optional secondary engineer and reviewer, others). This file only points to the authoritative documents; it does not restate or override them.
+Entry point for contributors and coding agents (Claude as engineer, GitHub Copilot as read-only reviewer and governance partner, others). This file only points to the authoritative documents; it does not restate or override them.
 
 ## Read first
 
