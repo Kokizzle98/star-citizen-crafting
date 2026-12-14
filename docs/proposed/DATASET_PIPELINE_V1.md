@@ -1,7 +1,7 @@
 # VECTOR Dataset Pipeline v1
 
 **Status:** PROPOSED\
-**Version:** 1.2 (revision 1, 2026-11-18: DB governance reference moved to v1.2 by GOV-2, no content change; revision base `9bf3c7f`)\
+**Version:** 1.2 (revision 5, 2026-11-19: reviewed acknowledgement of a `site-settings.json` hold added to §36.2 and §37.4 for `mirror-review-ack`, status unchanged; revision base `9f49c5d`. Revision 4, 2026-11-19: owner approval of the observation record path recorded in §31 and §38.3, status unchanged. Revision 3, 2026-11-19: §31 and §42 items 2 and 5 updated for `MIRROR-WORKFLOW-V2`, status unchanged; revision base `161697b`. Revision 2, 2026-11-19: owner decisions 19 to 22 recorded in §43 and followed up in §35.3, §36.2, §38.3 and §40.1, status unchanged; revision base `80dc6e0`. Revision 1, 2026-11-18: DB governance reference moved to v1.2 by GOV-2, no content change; revision base `9bf3c7f`)\
 **Base commit:** `8f504ef` (`develop`, merge of PR #93)\
 **Authority Scope:** DATASET_PIPELINE\
 **Approved By:** pending project_owner approval\
@@ -871,7 +871,14 @@ frequent lightweight Update Detection
 
 Git diff may remain useful for mirror/audit purposes but is not authoritative channel revision detection.
 
-The current workflow commits and pushes `data/scmdb/` directly to the checked-out branch. That is incompatible with the protected `develop` and `main` branches (`docs/PROJECT_STATE.md`). A separate later work package replaces it. That replacement must follow §35 (no direct push, no auto-merge, no automatic Production activation), §36 (source set), §37 (precheck) and §38 (observations). v1.2 specifies the target. It does not change the workflow.
+The former workflow committed and pushed `data/scmdb/` directly to the checked-out branch. That was incompatible with the protected `develop` and `main` branches (`docs/PROJECT_STATE.md`). The work package `MIRROR-WORKFLOW-V2` replaces it and follows §35 (no direct push, no auto-merge, no automatic Production activation), §36 (source set), §37 (precheck) and §38 (observations):
+
+- It never pushes to `develop` or `main`, sets no auto-merge, activates nothing in Production and writes to no database. Its token has `contents: write` and `pull-requests: write` only.
+- The mode comes from the repository variable `SCMDB_SYNC_MODE`. `dry-run` is the default when it is unset. In `dry-run` everything is computed and reported, and nothing is pushed and no pull request is opened. A manual run can always force `dry-run`.
+- It records the commit SHA of the upstream clone (§33.2) and compares the working mirror against `origin/develop` with the domain precheck (§37). The decision is made by a tested script, not inside the workflow file: all domains `UNCHANGED` is an observation, a change without any `HELD_FOR_REVIEW` result is a mirror proposal, any `HELD_FOR_REVIEW` result records the observation, creates no mirror commit and no pull request, and fails the job so that it is visible.
+- Observations are appended to a continuous record on the rolling, unprotected branch `automation/scmdb-sync` (§38.3). That branch is created from `develop`, receives `develop` by merge at the start of each run, and is never rebased and never force-pushed. A real change is proposed as a pull request from that branch to `develop`. The pull request names the dataset identity per changed channel and the precheck result per domain (§35.1 rule 5). The owner reviews and merges it by hand.
+- The record location is `data/scmdb-sync/observations.jsonl`, approved by the owner on 2026-11-19. It lies outside `data/scmdb/`, so no mirror consumer and no `data/scmdb/**` path filter fires on it. The extension of the allowed paths in the restart handover is recorded at the next checkpoint rotation (ROT-14), not in the package that introduces the workflow.
+- Pull requests that a workflow opens with the default token do not start `pull_request` workflows. The pull request text asks the reviewer to close and reopen it once to start the checks. No existing workflow is changed for this.
 
 ## 32. Acceptance Criteria
 
@@ -1086,7 +1093,7 @@ Rules:
 
 ### 35.2 Database path
 
-Writing dataset, catalog or activation rows into Supabase Production is a persistent Production mutation under FROZEN `DB_ENVIRONMENT_GOVERNANCE_V1_2.md` `DB-ENV-04`. One precedent is the LIVE blueprint catalog sync recorded in `docs/PROJECT_STATE.md`.
+Writing dataset, catalog or activation rows into Supabase Production is a persistent Production mutation under FROZEN `DB_ENVIRONMENT_GOVERNANCE_V1_3.md` `DB-ENV-04`. One precedent is the LIVE blueprint catalog sync recorded in `docs/PROJECT_STATE.md`.
 
 Rules:
 
@@ -1098,7 +1105,7 @@ Rules:
 
 ### 35.3 Consistency between the paths
 
-The two paths are activated independently. For each channel, the dataset identity effective on each path must be recorded. A divergence, for example the mirror at one build while the database `ACTIVE` dataset is at another, must stay visible. It is never reconciled silently in either direction. Which path is authoritative for which consumer remains an open decision (§43).
+The two paths are activated independently. For each channel, the dataset identity effective on each path must be recorded. A divergence, for example the mirror at one build while the database `ACTIVE` dataset is at another, must stay visible. It is never reconciled silently in either direction. Owner decision 20 (§43) fixes which path is authoritative: every consumer is assigned to exactly one activation path, `FILE_GIT` or `DATABASE`, in the domain register (§37.3). A consumer that reads `data/scmdb/` directly is `FILE_GIT`. A database-backed consumer, such as the blueprint catalog or the crew status, is `DATABASE`. A divergence between the two paths stays visible and is never aligned silently.
 
 ## 36. VECTOR-required SCMDB source set
 
@@ -1115,7 +1122,7 @@ If any condition is uncertain, the file is retained or put to review, never excl
 
 ### 36.2 Current classification
 
-Classes and recommendations come from `docs/proposed/SCMDB_SOURCE_INVENTORY.md` v1.1. **No file is excluded at this time.** An owner decision is pending before the mirror workflow package.
+Classes and recommendations come from `docs/proposed/SCMDB_SOURCE_INVENTORY.md` v1.1. **No file is excluded.** Owner decision 19 (§43): no file is excluded from the mirror.
 
 | File (per channel where applicable) | Inventory class | v1.2 handling |
 |---|---|---|
@@ -1132,8 +1139,10 @@ Classes and recommendations come from `docs/proposed/SCMDB_SOURCE_INVENTORY.md` 
 | `game-versions.json`, `versions.json` | `IDENTITY_INDEX` | Retained; identity input |
 | `local-mirror-manifest.json` | `VECTOR_OWN` | Retained; **never a trigger** (§36.3) |
 | `mema-cache.json` | `VOLATILE_DERIVED_STATISTIC` | Retained; **never a trigger** (§36.3) |
-| `site-settings.json` | mixed, `REVIEW` | Retained; refresh timestamps never a trigger; any other change `HELD_FOR_REVIEW` |
-| `workflow-state.json` | `TECHNICAL_ARTIFACT`, exclusion candidate | Retained until an owner decision; never a trigger |
+| `site-settings.json` | mixed, `REVIEW` | Retained; refresh timestamps never a trigger; a change of any other key, including `scenario_overrides`, is `HELD_FOR_REVIEW` (owner decision 19) |
+| `workflow-state.json` | `TECHNICAL_ARTIFACT` | Retained (owner decision 19); never a trigger |
+
+**Reviewed acknowledgement (the only way to resolve a `site-settings.json` hold).** The `SITE_SETTINGS_CHANGED` finding lists the changed keys with their before and after values (canonical JSON, shortened for display) and a `change_hash`: SHA-256 over the canonical serialization (§37.2) of the array of `{key, before, after}` for every changed key, sorted by key; a side on which a key is absent omits the property, and the non-trigger keys never take part. After the owner has reviewed the change, a manual run of the sync workflow with `accept_site_settings_change = <change_hash>` replaces that finding by the informational `SITE_SETTINGS_CHANGE_ACCEPTED`, which does not hold. The hash is bound to exactly that change: any other hash, or a hash while no site-settings change exists, keeps the hold and adds `SITE_SETTINGS_ACK_MISMATCH`. The acknowledgement applies to that one run only. It is not stored, so the next run holds again if the change is still pending on the baseline. It is never passed by the schedule, needs no new permission and no secret, and releases no other hold. It is recorded in the job summary, in the observation lines (`acknowledgements`) and in the text of the pull request. The change itself reaches `develop` only through the mirror pull request of a PUBLISH run; a run that ends in OBSERVE mirrors nothing, so the hold would return on the next run. Owner decision 19 is unchanged: the hold remains the default.
 
 ### 36.3 Non-trigger files
 
@@ -1211,7 +1220,7 @@ A precheck that cannot prove `UNCHANGED` never reports `UNCHANGED`. The result i
 - a file named in `latest.json` or a consumer has no register entry;
 - a register entry names a section that is absent;
 - a fingerprint cannot be computed;
-- `site-settings.json` changed outside its non-trigger keys (§36.2).
+- `site-settings.json` changed outside its non-trigger keys (§36.2), unless exactly that change was acknowledged by a matching `change_hash` for this run (§36.2, reviewed acknowledgement).
 
 `HELD_FOR_REVIEW` creates no candidate, no dataset revision and no database write. It is reported for review.
 
@@ -1267,9 +1276,9 @@ A no-material-change run is observation only:
 
 ### 38.3 Where observations live
 
-Proposed: a single rolling, unprotected sync branch maintained by automation. It holds the latest mirror state and the observation records. It is never merged automatically. A pull request from it is opened only when a material change exists.
+Owner decision 21 (§43) fixes the place. Observations ("nothing changed") are kept in one continuous, append-only observation record. The record is stored on a single rolling, unprotected sync branch. That branch is never force-pushed and never merged automatically. Each run also writes a summary into the workflow run. When a real change occurs, the pull request carries the earlier observations with it. The details belong to the later mirror workflow package (`MIRROR-WORKFLOW-V2`).
 
-**OPEN (owner decision):** where observations are kept permanently. Options: the rolling sync branch only; workflow run artifacts or logs; a VECTOR-own observation file in the mirror. The decision belongs to the mirror workflow package (§43, item 21).
+The record path `data/scmdb-sync/observations.jsonl` was approved by the owner on 2026-11-19. The allowed scope of the restart handover is extended at the next checkpoint rotation (ROT-14).
 
 ## 39. Domain-level verification
 
@@ -1311,7 +1320,7 @@ Every manifest and every domain revision has exactly one computed class:
 | `RETAINED_RECOVERY` | Not `ACTIVE`, but referenced by a manifest in the recovery set, or by any persistent row, provenance record, audit record or rollback evidence |
 | `HISTORICAL_GC_CANDIDATE` | Referenced by nothing above |
 
-The recovery set is a rule over references and verified rollback targets, not over age. Its exact size per channel is an open decision (§43). Persistent references include, for example, `scmdb_location_mappings.first_dataset_id` and `last_dataset_id`. Catalog rows depend on their dataset row through `ON DELETE CASCADE`, so removing such a dataset row would also remove its catalog.
+The recovery set is a rule over references and verified rollback targets, not over age. Owner decision 22 (§43) fixes the recovery set per channel: the `ACTIVE` manifest, plus the last 2 `SUPERSEDED`, verified rollback targets, plus everything that persistent rows, provenance records, audit records or rollback evidence reference. Everything else is `HISTORICAL_GC_CANDIDATE`. A dry-run report comes first. Deleting needs its own work package and its own one-time GO. Persistent references include, for example, `scmdb_location_mappings.first_dataset_id` and `last_dataset_id`. Catalog rows depend on their dataset row through `ON DELETE CASCADE`, so removing such a dataset row would also remove its catalog.
 
 ### 40.2 Rules
 
@@ -1354,10 +1363,10 @@ Rules:
 These are observations at the base commit. They are not defects introduced by v1.2. They are inputs for the later implementation, workflow and migration packages:
 
 1. **Same-build revisions cannot be stored.** Both dataset tables enforce `UNIQUE (source, channel, version)` on the build string. §33.3 requires a migration, under the `DB-ENV` gates.
-2. **No Source Export Revision is recorded.** The sync workflow clones upstream with `--depth 1` and records neither the upstream commit SHA nor file hashes. `local-mirror-manifest.json` lists file names only.
+2. **No Source Export Revision is recorded.** *Addressed by `MIRROR-WORKFLOW-V2` for the mirror path:* the workflow records the commit SHA of the upstream clone and hands it to the precheck, and every run appends the Source Export Revision and the raw file hashes to the observation record. Before that package, the workflow cloned upstream with `--depth 1` and recorded neither the upstream commit SHA nor file hashes. `local-mirror-manifest.json` lists file names only. Storing a Source Export Revision in the database remains open (§42 item 1).
 3. **No channel manifest exists.** Locations and blueprints are activated per domain table. The channel state today is the set of per-domain `ACTIVE` rows. These are consistent in practice because both key on the same build string, but no recorded manifest ties them together. This is a transitional single-domain model. §34 is the target.
 4. **No dataset-level provenance columns.** The `VECTOR_VERSIONING_V1_1.md` §5 fields (source revision, extracted, validated and activated timestamps, completeness status) are not stored as such in the dataset tables. The rule allows adapted storage names, but the information must remain available. Reconcile this in the migration package.
-5. **The mirror workflow pushes directly** and fails on the protected branches (§31).
+5. **The mirror workflow pushes directly** and fails on the protected branches (§31). *Addressed by `MIRROR-WORKFLOW-V2`:* the workflow pushes only the sync branch and proposes a change through a pull request.
 6. **Version parsing differs across readers** (§33.4).
 
 ## 43. Open implementation decisions before FROZEN
@@ -1383,10 +1392,10 @@ These are observations at the base commit. They are not defects introduced by v1
 
 Added in v1.2:
 
-19. **Owner decision:** exclusion of `workflow-state.json`, and whether `scenario_overrides` in `site-settings.json` is relevant (§36). Required before the mirror workflow package.
-20. **Owner decision:** which activation path is authoritative for which consumer, and how divergence between the paths is surfaced (§35.3).
-21. **OPEN (owner decision):** where no-material-change observations are kept (§38.3). The append-only observation record also holds the verified-through builds (§39), so the chosen place must keep entries append-only and retrievable.
-22. Size of the recovery set per channel (§40.1).
+19. **Owner decision recorded 2026-11-19:** no file is excluded from the mirror. `workflow-state.json` is retained and is a non-trigger file. In `site-settings.json`, a change of `scenario_overrides` or of any key other than `mema_cache_last_refreshed` and `updated_at` is `HELD_FOR_REVIEW` (§36).
+20. **Owner decision recorded 2026-11-19:** every consumer is assigned to exactly one activation path in the domain register: `FILE_GIT` or `DATABASE`. Everything that reads directly from `data/scmdb/` is `FILE_GIT`. Database-backed consumers (blueprint catalog, crew status) are `DATABASE`. A divergence between the two paths stays visible and is never aligned silently (§35.3).
+21. **Owner decision recorded 2026-11-19:** observations ("nothing changed") are kept in a continuous, append-only observation record on a rolling, unprotected sync branch (never force-pushed, never merged automatically). A summary is also written into the workflow run. When a real change occurs, the pull request carries the earlier observations. Details belong to the later `MIRROR-WORKFLOW-V2` package (§38.3, §39).
+22. **Owner decision recorded 2026-11-19:** the recovery set per channel is the `ACTIVE` manifest, plus the last 2 `SUPERSEDED`, verified rollback targets, plus everything that persistent rows, provenance records, audit records or rollback evidence reference. Everything else is `HISTORICAL_GC_CANDIDATE`. A dry-run report comes first. Deleting needs its own work package and its own one-time GO (§40.1).
 23. Storage of the `FAILED` reason code and of the §5 provenance fields (§41, §42).
 24. Migration that allows several Source Export Revisions per build (§42, item 1). Separate migration package under the `DB-ENV` gates.
 25. Canonical serialization details beyond §37.2, such as number formatting and Unicode normalization, before fingerprint code is written.

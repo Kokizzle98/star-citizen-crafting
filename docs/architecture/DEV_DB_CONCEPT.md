@@ -1,6 +1,6 @@
 # VECTOR DEVELOP Database Concept
 
-- **Status:** ACCEPTED (owner decisions of 2026-11-17 recorded in sections 2, 7 and 11; the binding rule is `DB-ENV-09` in `docs/frozen/DB_ENVIRONMENT_GOVERNANCE_V1_2.md`; this document stays a planning document and is not FROZEN)
+- **Status:** ACCEPTED (owner decisions of 2026-11-17 recorded in sections 2, 7 and 11; the binding rule is `DB-ENV-09` in `docs/frozen/DB_ENVIRONMENT_GOVERNANCE_V1_3.md`; this document stays a planning document and is not FROZEN)
 - **Version:** 1.2 (counted up from 1.1; base commit `9bf3c7f0b2010461d77585f720dc253fb8401f91`, WP GOV-2: section 12 aligned with condition 8 of `DB-ENV-09` as amended on 2026-11-18)
 - **Work package:** WP DEV-DB-KONZEPT (read-only analysis and planning), accepted and updated by WP DEV-DB-G0 (documentation only; nothing was created or changed)
 - **Scope:** a second, separate Supabase project `DEVELOP` next to the existing Production project: how to build it, fill it, wire it to Vercel and operate it
@@ -164,7 +164,7 @@ Rules:
 
 - the byte-identical migration file is applied to both projects, in the same order, with the same mechanism;
 - a migration that fails on DEVELOP never goes to Production; it is fixed in a new PR;
-- owner decision 2026-11-17: one GO per work package for changes to DEVELOP, no standing GO. Production keeps its own named GO per change in every case;
+- owner decision 2026-11-17: one GO per work package for changes to DEVELOP, no standing GO (superseded by owner decision 2026-12-13: standing GO for DEVELOP under `DB-ENV-12`). Production keeps its own named GO per change in every case;
 - migration history: Production has no platform migration history today. From the baseline (G7) on, both projects should record applied migrations the same way; marking the baseline as applied on Production is a Production mutation and belongs to the G7 package.
 
 ### 7.2 Drift detection
@@ -258,7 +258,7 @@ Decided by the owner on 2026-11-17 (recorded as conditions of `DB-ENV-09` in `DB
 
 1. One second, ordinary Supabase project `DEVELOP` on the Free plan. Production and DEVELOP are the two active Free projects; no branching, no paid plan, no third project.
 2. `DB-ENV-09` is re-evaluated (from `DEFERRED` to "DEVELOP on the Free plan is allowed"). All other `DB-ENV` rules stay. Production stays the existing project. The deployment-binding sentence of `DB-ENV-01` stays valid until G4.
-3. GO for DEVELOP: one GO per work package, no standing GO. Production: its own named GO per change (`DB-ENV-04`, `DB-ENV-07`).
+3. GO for DEVELOP: one GO per work package, no standing GO (superseded by owner decision 2026-12-13: standing GO under `DB-ENV-12` in v1.3). Production: its own named GO per change (`DB-ENV-04`, `DB-ENV-07`).
 4. Production is not kept awake by a ping for now; re-evaluated when more external testers join.
 5. The owner rotates the Production database password himself in the dashboard after the snapshot.
 6. External auth providers on DEVELOP: later, only with the auth features.

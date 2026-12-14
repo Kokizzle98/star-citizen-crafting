@@ -1,15 +1,17 @@
 # VECTOR Project Lead Evidence v1
 
 - **Status:** OPERATIONAL (non-normative)
-- **Version:** 1.1 (evidence format 1.0)
-- **Base Commit:** `936309c8c14704d62406a3938ef74f95afe50cc5`
+- **Version:** 1.2 (evidence format 1.0; GOV-5: the export is an optional recovery backup, no longer the routine Project Lead bootstrap)
+- **Base Commit:** `1e2107149255e2982f05d2451388f4b94ec10674`
 - **Scope:** the commit-bound evidence pipeline from a local Git checkout to the private evidence folder of the VECTOR Project Lead (Claude Fleet Commander)
 - **Generator:** `scripts/export-project-lead-evidence.ps1`
 - **Tests:** `tests/project-lead-evidence.test.mjs`
 
 ## 1. Purpose
 
-A new VECTOR Project Lead conversation must be able to reconstruct the current project checkpoint within minutes without live GitHub access and without reading the whole repository. The generator turns a verified local checkout into three small, commit-bound files in the private OneDrive evidence folder:
+**Role since GOV-5.** The Project Lead and the engineering threads now read GitHub directly and bootstrap live from `origin/develop` (`docs/governance/AI_OPERATING_MODEL.md` section 3a). The export described here is therefore **not** a routine step any more and is not required before a restart. It stays available as a **recovery backup** for the case that GitHub is unreachable, and an agent may run it on the owner's computer (for example through Remote Control) after a relevant merge. The generator itself is unchanged.
+
+Original purpose: a VECTOR Project Lead conversation must be able to reconstruct the current project checkpoint within minutes even without live GitHub access and without reading the whole repository. The generator turns a verified local checkout into three small, commit-bound files in the private OneDrive evidence folder:
 
 ```text
 GitHub / local Git checkout
@@ -33,7 +35,7 @@ Roles and engineering contracts are defined in `docs/governance/AI_OPERATING_MOD
 
 - `docs/PROJECT_STATE.md`: compact master state (DONE, ACTIVE, PAUSED, BLOCKED, NEXT, OPEN DECISIONS, RELEVANT CONTRACTS). Maintained by hand with each work package. It is copied byte-identically into the snapshot.
 - `docs/governance/AI_OPERATING_MODEL.md`: repository-native, non-private AI operating model.
-- Governance sources embedded verbatim into `GOVERNANCE_CONTEXT.md` (fixed allowlist in the generator): `AGENTS.md`, `docs/RULE_INDEX.md`, `docs/governance/AI_OPERATING_MODEL.md`, `docs/frozen/DB_ENVIRONMENT_GOVERNANCE_V1_2.md`, `docs/handover/VECTOR_RESTART_HANDOVER.md`.
+- Governance sources embedded verbatim into `GOVERNANCE_CONTEXT.md` (fixed allowlist in the generator): `AGENTS.md`, `docs/RULE_INDEX.md`, `docs/governance/AI_OPERATING_MODEL.md`, `docs/frozen/DB_ENVIRONMENT_GOVERNANCE_V1_3.md`, `docs/handover/VECTOR_RESTART_HANDOVER.md`.
 
 The private Project Lead operating contract stays outside the repository. The snapshot does not contain it and does not depend on it.
 
@@ -121,11 +123,11 @@ Only with `-Archive` the validated CURRENT set is additionally copied to `Eviden
 
 ## 11. Feature branch versus post-merge
 
-The productive default (`-ExpectedBranch develop -BaselineRef origin/develop`) refuses to run from any other branch, so CURRENT evidence is never produced from unmerged work. During a work package, tests use isolated temporary repositories and temporary output roots. The first productive export of a merged change is an owner action after the merge: update local `develop` to `origin/develop`, confirm the working tree is clean, run the command from section 5.
+The productive default (`-ExpectedBranch develop -BaselineRef origin/develop`) refuses to run from any other branch, so CURRENT evidence is never produced from unmerged work. During a work package, tests use isolated temporary repositories and temporary output roots. An export after a merge is optional (section 1). When it is wanted, an agent or the owner updates local `develop` to `origin/develop`, confirms the working tree is clean and runs the command from section 5.
 
-## 12. Project Lead bootstrap workflow (Claude Fleet Commander)
+## 12. Recovery bootstrap from a snapshot (Claude Fleet Commander)
 
-Inputs for a new VECTOR Project Lead conversation: the private operating contract (outside the repository), `VECTOR_EVIDENCE.md`, `PROJECT_STATE.md`, `GOVERNANCE_CONTEXT.md`.
+The routine bootstrap is live from the repository (`docs/governance/AI_OPERATING_MODEL.md` section 3a). This section applies only when GitHub cannot be read. Inputs for a recovery bootstrap: the private operating contract (outside the repository), `VECTOR_EVIDENCE.md`, `PROJECT_STATE.md`, `GOVERNANCE_CONTEXT.md`.
 
 1. Read `VECTOR_EVIDENCE.md`. Require `Evidence Status: VERIFIED_AT_GENERATION`, one full Snapshot Commit, and note the generation time and remote-evidence freshness.
 2. Read `PROJECT_STATE.md` for CURRENT BASELINE, active work package, DONE, ACTIVE, PAUSED, BLOCKED, NEXT and OPEN DECISIONS.
