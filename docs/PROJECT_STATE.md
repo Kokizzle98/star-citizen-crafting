@@ -4,9 +4,9 @@
 - **Purpose:** the shortest repository-verified answer to "where is VECTOR right now?", for restarts of the owner, the VECTOR Project Lead and engineering agents
 - **Repository:** `github.com/Kokizzle98/star-citizen-crafting`
 - **Expected primary working branch:** `develop`
-- **Document version:** v22 (counted up from v21; ROT-16 checkpoint rotation after PR #113; checkpoint rotated)
-- **State verified through commit:** `1d76d34e9aa5f883b801f6f4a6fb4743b3fc0d3f`
-- **Updated by work package:** ROT-16 (checkpoint rotation, documentation only, 2026-12-14). Repository facts and merged PRs were verified with `git` against `origin` at the commit above. Previous update: ROT-15.
+- **Document version:** v23 (counted up from v22; ROT-17 checkpoint rotation after the Desktop Production release, PR #115; checkpoint rotated)
+- **State verified through commit:** `388a1b60e8dae7f59b1b01cb8ca510c1d4159b1b`
+- **Updated by work package:** ROT-17 (checkpoint rotation, documentation only, 2026-12-14). Repository facts and merged PRs were verified with `git` against `origin` at the commit above. Previous update: ROT-16.
 - **Checkpoint date:** 2026-12-14
 
 ## How to read this file
@@ -81,14 +81,14 @@
 - GOV-4 standing GO for the non-production environments: **DONE**. PR #107 (`dfc0b59`, owner decision 2026-12-13): `DB_ENVIRONMENT_GOVERNANCE_V1_3.md` FROZEN as full-document successor (v1.2 `SUPERSEDED`); new `DB-ENV-12`: inside an assigned work package engineering agents write to Supabase `DEVELOP` and Vercel Preview and Development without a further owner GO; target check by name, no Production data in `DEVELOP`, writes named in the pull request; every Production gate unchanged. Documentation and evidence-generator allowlist only, no runtime change.
 - GOV-5 live Git bootstrap: **DONE**. PR #109 (owner request 2026-12-13): agents bootstrap live from `origin/develop`, an agent checks the owner's local working tree against `origin/develop`, the evidence export is an optional recovery backup (`AI_OPERATING_MODEL.md` section 3a, `PROJECT_LEAD_EVIDENCE.md` v1.2); private local content never reaches GitHub, backed by `.gitignore` and `tests/repository-public-boundary.test.mjs`.
 - Privacy / security private categories: **DONE**. PR #110 (`AI_OPERATING_MODEL.md` section 5a, v1.8). Documentation only.
-- Vector Desktop asset access (`ASSET_FREIGABE` v1): **DONE on `DEVELOP` only**. PR #112: migration `database/migrations/desktop/001_desktop_asset_access.sql`, six Supabase Edge Functions in `supabase/functions/`, web pages `/desktop-login` and `/admin/desktop`, tests. Applied and deployed on Supabase `DEVELOP` only; **Production is not done** (see NEXT). Residual risk of direct GitHub signed downloads accepted by the owner (2026-12-14).
+- Vector Desktop asset access (`ASSET_FREIGABE` v1): **DONE on `DEVELOP` and Production** (owner GOs 2026-12-14). PR #112: migration `database/migrations/desktop/001_desktop_asset_access.sql`, six Supabase Edge Functions in `supabase/functions/`, web pages `/desktop-login` and `/admin/desktop`, tests. Migration `DESKTOP-001` applied on Production under a One-Time GO (`DB-ENV-10`); postcheck recorded on PR #112. The six Edge Functions deployed to Production (`DESKTOP-FN-001`, evidence on PR #115). The owner set the Production secrets (values never in the repository). Release PR #115 `develop` -> `main` merged (`main` = `933afee`), so `/desktop-login` exists in Production. Residual risk of direct GitHub signed downloads accepted by the owner (2026-12-14). The owner already held `SYSTEM_ADMIN` in Production and released two users for Desktop access (no names recorded here). Still open: see ACTIVE and NEXT.
 - GOV-6 Copilot role: **DONE**. PR #113 (`AI_OPERATING_MODEL.md` v1.9): GitHub Copilot is the read-only platform Reviewer and Governance Partner, not an Engineer; results are recommendations, never a GO. PR #111 was closed and not merged. Documentation only.
 - Production privilege hardening G6: **DONE** on 2026-11-18 under named per-step owner GOs; DB-ENV-11 is satisfied by PR #101. Evidence is private.
 - Governance / documentation after PR #52: **DONE**. #53 (`b28abe7`) checkpoint rotation and project identifier removed from the active docs; #54 (`2e20cf0`) public-repo rule in `AGENTS.md` and review-before-merge and runtime read access in `AI_OPERATING_MODEL` (v1.2); #55 (`79f7b30`) unofficial fan project notice in `README.md`; #56 (`6586108`) public-repo boundary clarification and checkpoint rotation. Documentation only, no Production mutation.
 
 ## ACTIVE
 
-- Desktop asset access, Production gates **open** (each needs its own named owner GO): apply migration `desktop/001`, deploy the six Edge Functions, set secrets `GITHUB_ASSETS_TOKEN` and `GITHUB_ASSETS_REPO`, and release `develop` -> `main` so `/desktop-login` exists in Production. Open follow-up: no self-registration page.
+- Desktop asset access after the Production rollout: the owner already held `SYSTEM_ADMIN` in Production and released two users for Desktop access. Open is the first real end-to-end test from Vector Desktop with a GitHub token and an asset release. Open follow-up: no self-registration page.
 
 - UX series (owner priority: a usable, good-looking app for the owner and the first outside tester). Design mock-ups approved by the owner on 2026-11-13. Order, one work package per session: UX-1 (quality tiers) **DONE**, UX-2 (shell and branding) **DONE**, UX-3a (Mein Inventory / Crew Inventory split, Crew page read-only) **DONE**, UX-3b (material rows with average and range, depth indicator, KPI strip) **DONE**, UX-4 (Crew Inventory overview) **DONE**, UX-5 (global key set) **DONE**, UX-5b (key help) **DONE**, UX-5c (`B` key) **DONE**, UX-5d (Crew edit symbol with jump and return) **DONE**, UX-6a (Fabricator clarity pass, dataset label) **DONE**, UX-6b (dashboard polish) **DONE**. The series is complete as planned; remaining open points are listed under OPEN DECISIONS. Binding specification: `docs/frozen/INVENTORY_UX_V1_2.md`.
 
@@ -103,7 +103,7 @@
 ## NEXT
 
 - Before switching the mirror workflow from dry-run (`SCMDB_SYNC_MODE` unset) to publish: structured independent review of the mirror workflow, owner-side GitHub Actions settings check, and owner-side dashboard checks.
-- Release `develop` -> `main` remains a separate owner decision; PRs #101–#113 (except the closed #111) are not on `main` yet.
+- Release #115 (`develop` -> `main`, `main` = `933afee`) carried PRs #101–#113 (except the closed #111) to `main`. The next release stays a separate owner decision.
 - Not verified: the database binding of Vercel Preview deployments of branches other than `develop`; until verified as `DEVELOP`, no write test runs through them (`DB-ENV-12` 12.3).
 - Optional: evidence generator validates a predecessor CURRENT against the allowlist of its own Snapshot Commit (Copilot finding on PR #107, non-blocking).
 
@@ -120,7 +120,7 @@
 
 ## OPEN INFRASTRUCTURE WORK
 
-- `DEVELOP` instance (owner decision 2026-11-17): a second, ordinary Supabase project on the Free plan for development, preview and safe write tests; **created**, governed by `DB-ENV-09` and `DB-ENV-12` (standing GO for engineering agents, owner decision 2026-12-13) in `DB_ENVIRONMENT_GOVERNANCE_V1_3.md`, planned in `docs/architecture/DEV_DB_CONCEPT.md`. The privilege hardening migration is recorded and already applied; its release to `main` is listed under NEXT. Later steps of the concept remain separate work. Vercel Preview deployments of the branch `develop` use `DEVELOP`; Vercel Production uses the Production database.
+- `DEVELOP` instance (owner decision 2026-11-17): a second, ordinary Supabase project on the Free plan for development, preview and safe write tests; **created**, governed by `DB-ENV-09` and `DB-ENV-12` (standing GO for engineering agents, owner decision 2026-12-13) in `DB_ENVIRONMENT_GOVERNANCE_V1_3.md`, planned in `docs/architecture/DEV_DB_CONCEPT.md`. The privilege hardening migration is recorded, already applied and now on `main` through release #115. Later steps of the concept remain separate work. Vercel Preview deployments of the branch `develop` use `DEVELOP`; Vercel Production uses the Production database.
 - Separate Supabase contexts for `LIVE` and `PTU` (future Spur-B target, owner decision 2026-11-11, not started): **not** a current DB-environment contract and **not** FROZEN. The Free plan does not allow more than two active projects, so this stays a separate future package (concept section 9).
 
 ## RELEVANT CONTRACTS
