@@ -17,22 +17,22 @@ const familyByTag = tag => {
 const names = family => family.variants.map(v => v.components.map(c => catalog.blueprints[c.blueprints[0]].productName))
 
 test('families mirror the F1 hierarchy one to one, plus the unresolved blueprint output', () => {
-  assert.equal(catalog.version, '4.10.2-live.12913470')
+  assert.equal(catalog.version, '4.10.3-live.13220821')
   assert.equal(catalog.families.length, live.hierarchy.families.length + 1)
   assert.deepEqual(catalog.families.slice(0, -1).map(f => f.key), live.hierarchy.families.map(f => f.familyKey))
   const kinds = catalog.families.reduce((m, f) => ({ ...m, [f.kind]: (m[f.kind] ?? 0) + 1 }), {})
-  assert.deepEqual(kinds, { ARMOR_SET: 62, SINGLE: 552, TAG_LINE: 38, UNRESOLVED_OUTPUT: 1 })
-  assert.equal(catalog.families.length, 653)
+  assert.deepEqual(kinds, { ARMOR_SET: 62, SINGLE: 553, TAG_LINE: 41, UNRESOLVED_OUTPUT: 1 })
+  assert.equal(catalog.families.length, 657)
   const referenced = catalog.families.flatMap(f => f.variants.flatMap(v => v.components.flatMap(c => c.blueprints)))
-  assert.equal(referenced.length, 1618)
-  assert.equal(new Set(referenced).size, 1618, 'every blueprint is reachable exactly once')
+  assert.equal(referenced.length, 1634)
+  assert.equal(new Set(referenced).size, 1634, 'every blueprint is reachable exactly once')
 })
 
 test('REVIEW_REQUIRED items stay visible as their own results', () => {
   const review = catalog.families.filter(f => f.status === 'REVIEW_REQUIRED')
   assert.equal(review.length, 23)
   const reasons = review.flatMap(f => f.reviewReasons).reduce((m, r) => ({ ...m, [r]: (m[r] ?? 0) + 1 }), {})
-  assert.deepEqual(reasons, { ARMOR_TAG_UNSUPPORTED: 19, FAMILY_NAME_CONFLICT: 2, MULTIPLE_BLUEPRINTS: 1, BLUEPRINT_OUTPUT_UNRESOLVED: 1, PRODUCT_NAME_MISSING: 1 })
+  assert.deepEqual(reasons, { ARMOR_TAG_UNSUPPORTED: 20, FAMILY_NAME_CONFLICT: 2, BLUEPRINT_OUTPUT_UNRESOLVED: 1, PRODUCT_NAME_MISSING: 1 })
   const suit = familyByTag('BP_CRAFT_cds_combat_superheavy_suit_01_01_01')
   assert.equal(suit.kind, 'SINGLE')
   assert.deepEqual(suit.reviewReasons, ['ARMOR_TAG_UNSUPPORTED'])
@@ -70,19 +70,24 @@ test('Killshot: base and variant under one family; no Payback in this LIVE datas
   assert.notEqual(familyByTag('BP_CRAFT_none_rifle_multi_01_mag').key, killshot.key)
 })
 
-test('Glacis: one component with both blueprints, no default choice encoded', () => {
+test('Glacis and Deterrent: since 4.10.3-live SCMDB names the Polaris shield Deterrent (own entity class), so two single-blueprint families', () => {
+  // 4.10.2-live carried both blueprints under the name Glacis and one entity class
+  // (a CIG data error), which formed one component with MULTIPLE_BLUEPRINTS.
   const glacis = familyByTag('BP_CRAFT_SHLD_ORIG_S04_890J_SCItem')
   assert.equal(glacis.title, 'Glacis')
-  assert.deepEqual(glacis.reviewReasons, ['MULTIPLE_BLUEPRINTS'])
+  assert.deepEqual(glacis.reviewReasons, [])
   const component = glacis.variants[0].components[0]
-  assert.deepEqual(component.blueprints.map(i => catalog.blueprints[i].tag).sort(),
-    ['BP_CRAFT_SHLD_ORIG_S04_890J_SCItem', 'BP_CRAFT_SHLD_RSI_S04_Polaris_SCItem'])
+  assert.deepEqual(component.blueprints.map(i => catalog.blueprints[i].tag), ['BP_CRAFT_SHLD_ORIG_S04_890J_SCItem'])
   assert.equal(component.sizeLabel, 'S4')
+  const deterrent = familyByTag('BP_CRAFT_SHLD_RSI_S04_Polaris_SCItem')
+  assert.equal(deterrent.title, 'Deterrent')
+  assert.notEqual(deterrent.key, glacis.key)
+  assert.deepEqual(deterrent.reviewReasons, [])
 })
 
 test('recipes: deduplicated, exact integer requirements, units and minQuality', () => {
   // F3: recipes now carry their modifier groups, so recipes with equal materials but different modifiers stay distinct.
-  assert.equal(catalog.recipes.length, 480)
+  assert.equal(catalog.recipes.length, 482)
   const js400 = catalog.recipes[catalog.blueprints.find(b => b.tag === 'BP_CRAFT_POWR_AMRS_S02_JS400_SCItem').recipe]
   assert.deepEqual(js400.slots.map(s => [s.name, s.material.name, s.material.unit, s.material.required, s.material.minQuality]), [
     ['Shell', 'Stileron', 'SCU', '1220000', 1], ['Voltage Regulator', 'Beryl', 'SCU', '500000', 1], ['Stator Cores', 'Savrilium', 'SCU', '850000', 1],
@@ -143,9 +148,9 @@ test('display labels (after identity resolution): set, short variant label, comp
 
 test('display labels never invent a name: inconsistent source names yield null, duplicates keep the variant key', () => {
   const multi = catalog.families.filter(f => f.variants.length > 1)
-  assert.equal(multi.reduce((n, f) => n + f.variants.length, 0), 415)
+  assert.equal(multi.reduce((n, f) => n + f.variants.length, 0), 425)
   assert.deepEqual(multi.filter(f => f.variants.some(v => v.label === null)).map(f => [f.title, f.variants.filter(v => v.label === null).length]),
-    [['ADP-mk4', 2], ['ORC-mkX', 2], ['PAB-1', 1], ['Inquisitor', 1], ['Antium', 7], ['DustUp', 1]])
+    [['ADP-mk4', 2], ['ORC-mkX', 2], ['PAB-1', 1], ['Inquisitor', 1], ['Antium', 7], ['Palatino', 1], ['DustUp', 1]])
   for (const family of multi) assert.equal(new Set(labels(family).filter(Boolean)).size, labels(family).filter(Boolean).length, family.key)
   const argus = familyByTag('BP_CRAFT_vgl_armor_light_arms_01_01_10')
   assert.ok(labels(argus).includes('Black/Silver · 01_11') && labels(argus).includes('Black/Silver · 01_15'))
@@ -163,7 +168,7 @@ test('functional classification reaches the client: TrueDef-Pro Arms/Legs White/
     ['Legs', 'TrueDef-Pro Legs White/Silver/Grey', 'FUNCTIONALLY_DIFFERENT'],
   ])
   const all = catalog.families.flatMap(f => f.variants.flatMap(v => v.components.map(c => c.functional)))
-  assert.deepEqual(all.reduce((m, c) => ({ ...m, [c]: (m[c] ?? 0) + 1 }), {}), { FUNCTIONALLY_EQUIVALENT: 973, FUNCTIONALLY_DIFFERENT: 6, UNRESOLVED: 638 })
+  assert.deepEqual(all.reduce((m, c) => ({ ...m, [c]: (m[c] ?? 0) + 1 }), {}), { FUNCTIONALLY_EQUIVALENT: 988, FUNCTIONALLY_DIFFERENT: 6, UNRESOLVED: 640 })
 })
 
 test('label rules: a slot without comparison partner yields no label (full source name instead); parentheses are dropped', () => {

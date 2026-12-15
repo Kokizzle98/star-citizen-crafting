@@ -7,7 +7,7 @@
 //
 //   Apply (a Production mutation: needs its own explicit owner GO, DB-ENV-04):
 //     node --env-file=.env.local scripts/sync-scmdb-blueprint-catalog.mjs \
-//       --apply --expect-version 4.10.2-live.12913470
+//       --apply --expect-version 4.10.3-live.13220821
 //
 // The runner reads only the repository-pinned LIVE mirror in data/scmdb/,
 // builds the payload with lib/blueprints/blueprint-sync-payload.ts and, with

@@ -1,67 +1,67 @@
 {
   "source": "KrovaxCode/SCMDB_DATA",
-  "generatedAt": "2026-10-29T10:00:27.025Z",
+  "generatedAt": "2026-12-15T01:12:56.918Z",
   "totalJsonFiles": 23,
   "datasets": {
     "craftingBlueprints": {
       "live": [
-        "crafting_blueprints-4.10.2-live.12913470.json"
+        "crafting_blueprints-4.10.3-live.13220821.json"
       ],
       "ptu": [
-        "crafting_blueprints-4.10.3-ptu.13032516.json"
+        "crafting_blueprints-5.0.0-ptu.13429580.json"
       ],
       "other": []
     },
     "craftingItems": {
       "live": [
-        "crafting_items-4.10.2-live.12913470.json"
+        "crafting_items-4.10.3-live.13220821.json"
       ],
       "ptu": [
-        "crafting_items-4.10.3-ptu.13032516.json"
+        "crafting_items-5.0.0-ptu.13429580.json"
       ],
       "other": []
     },
     "miningData": {
       "live": [
-        "mining_data-4.10.2-live.12913470.json"
+        "mining_data-4.10.3-live.13220821.json"
       ],
       "ptu": [
-        "mining_data-4.10.3-ptu.13032516.json"
+        "mining_data-5.0.0-ptu.13429580.json"
       ],
       "other": []
     },
     "miningEquipment": {
       "live": [
-        "mining_equipment-4.10.2-live.12913470.json"
+        "mining_equipment-4.10.3-live.13220821.json"
       ],
       "ptu": [
-        "mining_equipment-4.10.3-ptu.13032516.json"
+        "mining_equipment-5.0.0-ptu.13429580.json"
       ],
       "other": []
     },
     "merged": {
       "live": [
-        "merged-4.10.2-live.12913470.json"
+        "merged-4.10.3-live.13220821.json"
       ],
       "ptu": [
-        "merged-4.10.3-ptu.13032516.json"
+        "merged-5.0.0-ptu.13429580.json"
       ],
       "other": []
     },
     "missionHistory": {
       "live": [
-        "mission-history-4.10.2-live.12913470.json"
+        "mission-history-4.10.3-live.13220821.json"
       ],
       "ptu": [
-        "mission-history-4.10.3-ptu.13032516.json"
+        "mission-history-5.0.0-ptu.13429580.json"
       ],
       "other": []
     }
   },
   "staticFiles": [
     "changelog.json",
-    "cig_data_issues-4.10.2-live.12913470.json",
-    "cig_data_issues-4.10.3-ptu.13032516.json",
+    "cig_data_issues-4.10.3-live.13220821.json",
+    "cig_data_issues-5.0.0-ptu.13429580.json",
     "deltas-live.json",
     "deltas-ptu.json",
     "game-versions.json",

@@ -51,7 +51,7 @@ for (const channel of ['LIVE', 'PTU']) {
     assert.deepEqual(keys, Object.keys(data.locationPools).sort((a, b) => a.localeCompare(b)))
     assert.deepEqual(result, prepare(manifest, data, channel))
     if (channel === 'LIVE') {
-      assert.deepEqual(result.counts, { total: 959, valid: 918, quarantined: 15, rejectedTechnical: 26 })
+      assert.deepEqual(result.counts, { total: 958, valid: 917, quarantined: 15, rejectedTechnical: 26 })
     }
   })
 }

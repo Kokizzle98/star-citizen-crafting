@@ -38,7 +38,7 @@ for (const channel of ['LIVE', 'PTU']) {
       assert.equal(row.classification, original.status)
       assert.deepEqual(row.issues, original.issues)
     }
-    if (channel === 'LIVE') assert.deepEqual(dataset.counts, { total: 959, valid: 918, quarantined: 15, rejectedTechnical: 26 })
+    if (channel === 'LIVE') assert.deepEqual(dataset.counts, { total: 958, valid: 917, quarantined: 15, rejectedTechnical: 26 })
   })
 }
 

@@ -7,7 +7,7 @@ import { familyOfTag, loadFabricatorModule, loadLive, productNames } from './fab
 // is `<prefix>` + `<SetNr>`, the edition / variant is the complete remainder,
 // the component is the slot (`attachType`). Only source structure relates
 // items; FCF1, names, mission data and identical recipes never do. Expected
-// values were measured on the LIVE mirror 4.10.2-live.12913470.
+// values were measured on the LIVE mirror 4.10.2-live.12913470 and re-measured on 4.10.3-live.13220821 (one new family, qrt_utility_heavy_*_01).
 
 const live = await loadLive()
 const family = await loadFabricatorModule('fabricator-product-family')
@@ -105,9 +105,9 @@ test('measured V2 consolidations: Morozov, Monde, Tailwind, Antium, Chiron', () 
   assert.deepEqual(monde.variants.map(v => v.variantKey), ['01_01', '04_01', '05_01', '06_01', '07_01', '08_01', '09_01'])
   assert.deepEqual(tally(classes(monde)), { FUNCTIONALLY_EQUIVALENT: 28 })
   const tailwind = familyOfTag(live, 'BP_CRAFT_vgl_flightsuit_helmet_01_02_01')
-  assert.equal(tailwind.variants.length, 9)
+  assert.equal(tailwind.variants.length, 10)
   assert.ok(tailwind.variants.every(v => v.components.map(c => c.slot).join('/') === 'Helmet'))
-  assert.deepEqual(tally(classes(tailwind)), { FUNCTIONALLY_EQUIVALENT: 9 })
+  assert.deepEqual(tally(classes(tailwind)), { FUNCTIONALLY_EQUIVALENT: 10 })
   const antium = familyOfTag(live, 'BP_CRAFT_qrt_specialist_heavy_core_01_01_01')
   assert.deepEqual(antium.variants.map(v => v.variantKey), ['01_01', '01_10', '01_12', '01_13', '01_15', '02_16', '03_01'])
   assert.deepEqual(tally(classes(antium)), { FUNCTIONALLY_EQUIVALENT: 28 })
@@ -129,7 +129,7 @@ test('exactly the measured families combine more than one edition token; every a
     'cds_armor_medium_*_01', 'cds_combat_heavy_*_01', 'cds_combat_medium_*_01', 'cds_combat_superheavy_*_01', 'cds_legacy_armor_heavy_*_01',
     'cds_legacy_armor_medium_*_01', 'fta_medium_*_01', 'kap_combat_heavy_*_01', 'kap_combat_heavy_*_02', 'kap_combat_light_*_02',
     'mrai_flightsuit_*_01', 'omc_utility_heavy_*_01', 'outlaw_legacy_armor_heavy_*_01', 'qrt_combat_medium_*_01', 'qrt_specialist_heavy_*_01',
-    'qrt_specialist_medium_*_01', 'rrs_specialist_heavy_*_01', 'slaver_armor_heavy_*_01', 'vgl_flightsuit_*_01', 'vgl_utility_light_*_01'])
+    'qrt_specialist_medium_*_01', 'qrt_utility_heavy_*_01', 'rrs_specialist_heavy_*_01', 'slaver_armor_heavy_*_01', 'vgl_flightsuit_*_01', 'vgl_utility_light_*_01'])
   assert.equal(hierarchy.families.filter(f => f.reviewReasons.includes('ARMOR_DUPLICATE_VARIANT_SLOT')).length, 0)
   for (const f of hierarchy.families.filter(x => x.kind === 'ARMOR_SET')) assert.equal(f.status, 'RESOLVED', f.familyKey)
 })
@@ -167,7 +167,7 @@ test('no undersuit forms or joins an armor family; no review state is caused by 
   const undersuitFamilies = hierarchy.families.filter(f => f.variants.some(v => v.components.some(c => c.slot === 'Undersuit')))
   assert.ok(undersuitFamilies.every(f => f.kind === 'SINGLE' && f.variants.length === 1 && f.variants[0].components.length === 1))
   assert.equal(undersuitFamilies.filter(f => f.status === 'RESOLVED').length, 13)
-  assert.deepEqual(tally(undersuitFamilies.flatMap(f => f.reviewReasons)), { ARMOR_TAG_UNSUPPORTED: 12 }, 'only unsupported suit tags stay review')
+  assert.deepEqual(tally(undersuitFamilies.flatMap(f => f.reviewReasons)), { ARMOR_TAG_UNSUPPORTED: 13 }, 'only unsupported suit tags stay review')
   assert.equal(hierarchy.families.filter(f => (f.structuralKey ?? '').startsWith('ARMOR:') && f.reviewReasons.includes('FAMILY_NAME_CONFLICT')).length, 0)
   assert.equal(family.ARMOR_SET_SLOTS.has('Undersuit'), false)
 })
@@ -238,11 +238,12 @@ test('negative: undersuits sharing prefix and set number, recipe and fingerprint
     [['ARMOR_SET', ['Torso']], ['SINGLE', ['Undersuit']]], 'an undersuit never becomes a set component')
 })
 
-test('negative: containers, unsupported suits, Glacis and Pioneer keep their review states', () => {
+test('negative: containers, unsupported suits and Pioneer keep their review states; Glacis is single since 4.10.3-live', () => {
   assert.equal(hierarchy.families.filter(f => (f.structuralKey ?? '').startsWith('Container:') && f.reviewReasons.includes('FAMILY_NAME_CONFLICT')).length, 2)
   assert.deepEqual(familyOfTag(live, 'BP_CRAFT_cds_combat_superheavy_suit_01_01_01').reviewReasons, ['ARMOR_TAG_UNSUPPORTED'])
-  assert.equal(hierarchy.families.filter(f => f.reviewReasons.includes('ARMOR_TAG_UNSUPPORTED')).length, 19)
-  assert.deepEqual(familyOfTag(live, 'BP_CRAFT_SHLD_ORIG_S04_890J_SCItem').reviewReasons, ['MULTIPLE_BLUEPRINTS'])
+  assert.equal(hierarchy.families.filter(f => f.reviewReasons.includes('ARMOR_TAG_UNSUPPORTED')).length, 20)
+  // Since 4.10.3-live SCMDB names the Polaris shield Deterrent, so Glacis no longer has two blueprints.
+  assert.deepEqual(familyOfTag(live, 'BP_CRAFT_SHLD_ORIG_S04_890J_SCItem').reviewReasons, [])
   const pioneer = live.byTag.get('BP_CRAFT_COOL_S04_CNOU_Pioneer')
   assert.deepEqual(hierarchy.unresolvedBlueprints, [{ sourceGuid: pioneer.sourceGuid, reason: 'BLUEPRINT_OUTPUT_UNRESOLVED' }])
 })

@@ -1,5 +1,339 @@
 [
   {
+    "version": "1.0.94",
+    "date": "2026-12-14T00:00:00Z",
+    "changes": [
+      {
+        "type": "data",
+        "text": "New PTU data. Seven InterSec bounty missions in Nyx seem to use different ships now: Eliminate Vanduul Ship can bring a Mauler Destroyer and Scythes, Neutralize Vanduul Target seems to have five ships instead of four, and Preemptive Strike On [TARGET] now seems to go after a Redeemer, Paladin, Corsair or Constellation. Tools Stolen from Teach's no longer seems to pay aUEC or reputation, its text still mentions the MISC Pelican. Four new blueprints: the Skarnov Rifle and its Ferrite, Relay and Sparkplug variants; no mission seems to hand them out yet. On Nyx I, loose rock now also seems to hold Feynmaline and Glacosite (ROC or GEO) as well as Beryl, and Dolivine now seems to show up in grassland. Wikelo's Zeus Mk II CL now goes by the name Wikelo Work Special."
+      },
+      {
+        "type": "feat",
+        "text": "🎖 Missions that seem to need more than one rank now list all of them, for example a guild rank on top of the contractor's own. The rank shown for guild board missions now also names the right faction. PTU only for now, LIVE follows with its next data update. Thanks Oshida."
+      },
+      {
+        "type": "improve",
+        "text": "🧭 Rank Path Planner: guild paths now include the guild board missions, count only the reputation that goes to the guild and show which other ranks a mission needs."
+      },
+      {
+        "type": "improve",
+        "text": "⛏ Resources: Carinite now comes as Large (ROC or GEO) and Small (FPS multitool or GEO), and the location card shows both. Plants go by their in-game names, for example Degnous Root. Thanks DarkRod."
+      },
+      {
+        "type": "improve",
+        "text": "🔗 Clicking a material in a recipe now opens Resources with fresh filters, so its locations show up right away. This also works for Pressurized Ice, Saldynium and Degnous Root."
+      },
+      {
+        "type": "improve",
+        "text": "🎯 Resources and Fabricator: the material chips now stay put when you select one, so you can quickly switch them on and off. Quality and Match are always visible and dimmed while they have no effect."
+      },
+      {
+        "type": "improve",
+        "text": "🔔 What's New now also lights up when more is added to the same day's entry. Thanks DarkRod."
+      },
+      {
+        "type": "improve",
+        "text": "🪐 Resources: Nyx I now has its own row in the table view instead of a link above it. With a material selected, it shows the share in the best ground or rock layer. It is part of the CSV export too."
+      }
+    ]
+  },
+  {
+    "version": "1.0.93",
+    "date": "2026-12-11T00:00:00Z",
+    "changes": [
+      {
+        "type": "data",
+        "text": "New PTU data. The United Wayfarers Club refuel missions (CRITICAL REFUEL REQUEST and URGENT CAPITAL FLEET REFUEL) are gone. New is Tools Stolen from Teach's from Hockrow Agency, which according to its text also hands out a MISC Pelican; it doesn't seem to show up on the contract board. Interested in Building a Better Future? from Rayari now seems to be offered in Nyx. 22 of the Verified Bounty missions no longer reward the R97 and Monde blueprints. Eight blueprints that showed up as \"Unknown Item\" now have names: the Adder, Urban, Dire and Copse Camo variants of the Hellion pistol and the Model-K2 rifle. On Nyx I, Aphorite for hand mining now only seems to appear in loose rock, not in rock fields or solid rock. A second PTU update followed in the evening: Tools Stolen from Teach's now seems to need Veteran Contractor standing with Hockrow Agency, can only be done once and can no longer be shared. Interested in Building a Better Future? now asks for Gatala Fungi instead of Marok Gem. The Verdict LMG has five new blueprint variants (Adder, Urban, Dire and Copse Camo plus Derivation), from the same United Resource Workers mission in Nyx that hands out the other Verdict blueprints. Guild standing now seems to go up to Head Contractor."
+      },
+      {
+        "type": "fix",
+        "text": "🔑 Sign-in: after this morning’s maintenance, a tab of SCMDB still open from before it could sign you out again right after signing in, even after a reload. That should no longer happen. If you are signed out once, signing in again is enough; reloading old tabs also helps."
+      },
+      {
+        "type": "improve",
+        "text": "💾 Saving got an extra safety net in case the connection ever acts up. If a change can’t be saved, SCMDB now tells you right away so you can simply try again. While its server is out of reach, the header shows “Saving paused”; missions, crafting and resources keep working as usual. Blueprints the Log Watcher reports in the meantime are kept on your device and saved automatically once the connection is back."
+      },
+      {
+        "type": "fix",
+        "text": "🔄 Updates: after a new version went live, “Reload now” sometimes had to be clicked twice before it showed up. One click should be enough from the next update on."
+      },
+      {
+        "type": "fix",
+        "text": "🧭 Rank Path Planner: one-time missions that rule each other out (for example the same intro offered in several systems) now count only once, so the planned repeat runs should be more realistic. Thanks Oshida."
+      },
+      {
+        "type": "fix",
+        "text": "🏪 Item Catalog and search: Wikelo trades that reward a full set (for example the Geist armor) show up again in the Wikelo tab and are found by the mission search."
+      }
+    ]
+  },
+  {
+    "version": "1.0.92",
+    "date": "2026-12-10T00:00:00Z",
+    "changes": [
+      {
+        "type": "data",
+        "text": "New PTU data. Hauling contracts that listed a cargo without a name now show Hydrogen Fuel there. Eleven radars, including the Agure, Sens, V60-26 and the Surveyor-Go, seem to have a much longer aim assist range, roughly 1.5 times at the near end and up to 2.5 times at the far end."
+      },
+      {
+        "type": "feat",
+        "text": "🛠 A banner now announces planned maintenance ahead of time and shows while it is running. The first one: Friday, December 11, 07:00 to 09:00 UTC. Sign-in and saving will be paused for part of that window. Missions, crafting and resources keep working."
+      }
+    ]
+  },
+  {
+    "version": "1.0.91",
+    "date": "2026-12-09T00:00:00Z",
+    "changes": [
+      {
+        "type": "data",
+        "text": "New PTU data. Break Outlaw Supply Chain, Eliminate Pirate Fuel Cache and Strike Outlaw Fuel Stores (Northrock Service Group) and Cease and Desist and Stop Hostile Takeover (Eckhart Security) no longer seem to reward blueprints. Eliminate Pirate Fuel Cache now asks for Jr. Contractor instead of Applicant. On eleven Hockrow Agency missions the Northrock standing you earn on the side seems to be lower, for example 200 instead of 400 on Generator Strike. One Small Purchase Order: Hand Minded Minerals now asks for Dolivine instead of Hadanite, and the Origin M80 Wikelo Sneak Special can now show up as a target in Eradicate UEE Threat."
+      },
+      {
+        "type": "fix",
+        "text": "⭐ Missions: the favorite and tracked buttons on mission tiles no longer reload the page and open the mission details. They now work like they do in the details view."
+      }
+    ]
+  },
+  {
+    "version": "1.0.90",
+    "date": "2026-12-08T00:00:00Z",
+    "changes": [
+      {
+        "type": "data",
+        "text": "New PTU data. Small and Medium Purchase Orders for ship-mined materials now ask for a tenth of the ore they did before. On Nyx I, hand-mining spots show up for the first time (Aphorite in rocky areas, Sadaryx in stagnant water), and ship-mining rocks seem to start smaller."
+      },
+      {
+        "type": "feat",
+        "text": "🎖 Missions: Required Standing now shows whose reputation counts. The Bit Zeros heists (Easy Pickings, Goods for the Getting, XenoThreat = GoodLoot) need standing with Citizens For Prosperity or Headhunters, not Bit Zeros, and say so in the mission details and the Min Rank column. Thanks Oshida."
+      },
+      {
+        "type": "feat",
+        "text": "⛏ Resources: Nyx I lists its hand-mining spots next to the ship-mining layers, and the FPS filter now finds it."
+      }
+    ]
+  },
+  {
+    "version": "1.0.89",
+    "date": "2026-12-06T00:00:00Z",
+    "changes": [
+      {
+        "type": "feat",
+        "text": "⛏ Route solver: new Quality switch. HQ (the default) only routes to rocks where each resource can reach top quality, which can mean a few more stops. Any quality works as before. Thanks RockClover."
+      },
+      {
+        "type": "fix",
+        "text": "🔗 Route solver: shared routes that include Aaron Halo now open with Aaron Halo included."
+      },
+      {
+        "type": "fix",
+        "text": "⛏ Resources: the Ship, FPS, ROC, Harvest and salvage filters no longer turn the PTU page black, Nyx I now respects the All match mode for resources, and the Cluster and Special location filters, which never showed any locations, are gone. Thanks DarkRod."
+      }
+    ]
+  },
+  {
+    "version": "1.0.88",
+    "date": "2026-12-05T00:00:00Z",
+    "changes": [
+      {
+        "type": "data",
+        "text": "🧪 New PTU build — 5.0.0-ptu.13350365 → 5.0.0-ptu.13359551. The rank ladders got a lot shorter: faction standing now seems to reach Elite Contractor at 21,150 XP instead of 95,250, Hauling reaches Master at 16,600 instead of 237,750, and the Bounty Hunters Guild reaches Guild Steward at 128,550 instead of 480,000. The guild ranks move a bit closer together as well. Rank requirements and lockouts on the missions follow the new steps. The reputation missions pay seems to have been rebalanced too: on about 210 missions it changed, mostly upwards (often doubled), on some it was halved. Need A Few Batteries Hooked Up to Relays now also rewards the Verdict LMG blueprints."
+      }
+    ]
+  },
+  {
+    "version": "1.0.87",
+    "date": "2026-12-04T00:00:00Z",
+    "changes": [
+      {
+        "type": "data",
+        "text": "🧪 New PTU build — 5.0.0-ptu.13340069 → 5.0.0-ptu.13350365. Eleven Nyx mission board rewards that showed up as \"Unknown Item\" now name a real blueprint, and Multi-Location Demolition Run and Return Stolen Goods to Owner can also reward the LH86 \"Voyager\" pistol. The new blueprints are mostly gadgets and multi-tool attachments, such as the MaxLift tractor beam, OptiMax, BoreMax, Okunis, Sabir, Stalwart and Waveshift, plus ParaMed, LifeGuard and Cambio SRT refills. They show up under a new 🔧 Utility filter in the Fabricator, and most of them are crafted from a new material, Recycled Material Composite. Retake Platforms From Nine Tails now seems to be a one-time mission, and the Headhunters Cargo Retrieval run now uses 8 SCU boxes instead of 32 SCU."
+      }
+    ]
+  },
+  {
+    "version": "1.0.86",
+    "date": "2026-12-03T00:00:00Z",
+    "changes": [
+      {
+        "type": "data",
+        "text": "🧪 New PTU build — 5.0.0-ptu.13329268 → 5.0.0-ptu.13340069. Four more Mercenary Guild missions now come with blueprint rewards: Clear the Board, Multi-Location Demolition Run, Outlaw Supply Raid and Return Stolen Goods to Owner. Some of their possible rewards still show up as \"Unknown Item\". The Bounty Hunters Guild tracker certifications now list their target group twice, so the ship counts shown have doubled, for example 14–18 instead of 7–9 for the Advanced Tracker License. Whether twice as many ships really spawn in-game isn't confirmed yet."
+      },
+      {
+        "type": "fix",
+        "text": "⛏ Resources: the Nyx I page can be scrolled again when Table view is selected. Thanks DarkRod."
+      }
+    ]
+  },
+  {
+    "version": "1.0.85",
+    "date": "2026-12-02T00:00:00Z",
+    "changes": [
+      {
+        "type": "data",
+        "text": "🧪 New PTU build — 5.0.0-ptu.13320575 → 5.0.0-ptu.13329268. A small one: the Ling cargo, ore and delivery missions now show Ling Family Hauling as their contractor; before, they were listed under the Interstellar Transport Guild. Otherwise no mission, reward or blueprint changes turned up."
+      }
+    ]
+  },
+  {
+    "version": "1.0.84",
+    "date": "2026-12-01T00:00:00Z",
+    "changes": [
+      {
+        "type": "data",
+        "text": "🧪 New PTU build — 5.0.0-ptu.13284307 → 5.0.0-ptu.13320575. United Resource Workers now seem to offer Adagio's \"Salvager Needed\" jobs at their guild terminal too: nine new variants that pay URW guild XP, but without the blueprint reward of the regular versions. Foxwell Enforcement's \"Ship Under Attack\" contracts in Pyro now appear to take place around asteroid mining bases and asteroid clusters instead of near the planets. In \"Eliminate Vanduul Ship\" the target and its reinforcements now come as six ships instead of four, and the Scythe no longer shows up. A few outlaw fuel and courier missions drop some ships from their opponent lists, such as the Drake Herald and the Origin 315p. The Shattered Blade bounty now shows the Skarnov Rifle Battery as its second blueprint reward. Three more Nyx blueprint rewards point to blueprints that don't seem to exist in the game files yet and show up as \"Unknown Item\"."
+      }
+    ]
+  },
+  {
+    "version": "1.0.83",
+    "date": "2026-11-29T00:00:00Z",
+    "changes": [
+      {
+        "type": "fix",
+        "text": "🔍 Rank filter: missions without a rank requirement, like the one-time claim intro missions, no longer disappear as soon as you set a rank range. They count as open from the first rank. Thanks TBBle."
+      }
+    ]
+  },
+  {
+    "version": "1.0.82",
+    "date": "2026-11-26T00:00:00Z",
+    "changes": [
+      {
+        "type": "data",
+        "text": "🧪 New PTU build — 5.0.0-ptu.13273298 → 5.0.0-ptu.13284307. About 30 missions from the Nyx mission boards now come with blueprint rewards, among them Mercenary Guild, Interstellar Transport Guild and United Resource Workers jobs. 53 new blueprints come with them, for example the Model-K2 rifle, the Verdict LMG, the Hellion pistol, the GP-33 MOD grenade launcher, the FSK-8 combat knife and the Venture \"Rust Society\" armor, plus a range of scopes, suppressors and other attachments. A few of these reward pools point to a blueprint that doesn't seem to exist in the game files yet; those show up as \"Unknown Item\"."
+      },
+      {
+        "type": "feat",
+        "text": "🎖 Guild XP (PTU): missions that also pay guild XP now show it next to the base XP, for example \"+100 AoS\". The table has an optional Guild XP column you can sort by, and the calculator shows how many missions each guild rank takes. The guild ranks currently seem to borrow the contractor rank names, and whether guild XP is split in a party isn't known yet."
+      },
+      {
+        "type": "feat",
+        "text": "⛏ Resources: Nyx I now shows up in the resource view. Its rocks seem to depend on the terrain (ground and rock types) rather than the planet as a whole, so SCMDB lists which rocks turn up on each terrain type instead of an overall percentage. Ship mining only for now."
+      }
+    ]
+  },
+  {
+    "version": "1.0.81",
+    "date": "2026-11-24T00:00:00Z",
+    "changes": [
+      { "type": "data", "text": "🧪 New PTU build — 5.0.0-ptu.13260598 → 5.0.0-ptu.13273298. Wikelo has five new vehicle trades: the Drake Ironclad Assault Wikelo War Special and Ironclad Wikelo Work Special, the Drake Pitbull Wikelo Sneak Special, the MISC Starlite Wikelo Work Special and the Aegis Tiburon Wikelo War Special. They are paid in Metamaterial Tests, and six new ones (#173, #174, #176, #188, #191 and #192) show up in the Fabricator, crafted from Savrilium, WiDoW and Pouchweed or from Carinite (Pure) with Elespo or Valakkar Fang (Apex). \"Clipper Fight Now\" and \"Extra Special Wolf\" seem to have swapped the Metamaterial Test they ask for: the Clipper now takes #146 and the Alpha Wolf #152." }
+    ]
+  },
+  {
+    "version": "1.0.80",
+    "date": "2026-11-23T00:00:00Z",
+    "changes": [
+      { "type": "data", "text": "🧪 New PTU build — 5.0.0-ptu.13248297 → 5.0.0-ptu.13260598. The Origin 890 Jump seems to have been shuffled between missions: it now turns up in about 64 Mercenary and bounty missions, for example for Headhunters and Foxwell Enforcement, and no longer in about 61 others, many of them for Citizens For Prosperity. In many bounty and Mercenary missions the target and its reinforcements or defenders now spawn as a single group; the number of ships stays the same. The Metamaterial Test #146 and #152 recipes change, and two Hockrow Agency recovery missions get new briefing text." }
+    ]
+  },
+  {
+    "version": "1.0.79",
+    "date": "2026-11-22T00:00:00Z",
+    "changes": [
+      { "type": "data", "text": "🧪 New PTU build — 5.0.0-ptu.13238477 → 5.0.0-ptu.13248297, a small update. Six Eckhart Security missions in Stanton seem to be gone: two \"Deal with [TARGET] and Support Forces\", three \"Expel Outlaws\" and one \"High-Risk Bounty\". Mission board missions that can send you anywhere in the system now show their reach as Intra-System instead of Solar, and the Reach filter follows." }
+    ]
+  },
+  {
+    "version": "1.0.78",
+    "date": "2026-11-20T00:00:00Z",
+    "changes": [
+      { "type": "data", "text": "📦 New LIVE build — 4.10.3-live.13165946 → 4.10.3-live.13220821, a hotfix. No changes to missions, blueprints or mining in the data." },
+      { "type": "improve", "text": "🗂 Filters: the filter sidebars on Missions, Resources and the Fabricator are now grouped into sections you can fold away. Each section shows how many of its filters are active and has its own ✕, and a section opens by itself when a shared link or another page sets a filter inside it. On Missions, ⚙ Filters under the search hides sections you never use, the mission board filters sit under Mission as Terminal and Reach, and the Accept At column is now called Board Terminal." }
+    ]
+  },
+  {
+    "version": "1.0.77",
+    "date": "2026-11-19T00:00:00Z",
+    "changes": [
+      { "type": "data", "text": "🧪 New PTU build — 5.0.0-ptu.13228337 → 5.0.0-ptu.13238477. Every ship shield now starts regenerating sooner after taking damage or going down, roughly a fifth earlier, while size 2 shields such as the FR-76, Rampart and Sheut lose about a fifth of their strength. The Revenant Gatling hits for about 30 % less per round, and the Multi-Delivery and Multi-Pickup Supply Runs now carry Construction Materials instead of Molina Ventilation Filters." },
+      { "type": "improve", "text": "🎯 Rank Path Planner: when a rank needs a one-time starter mission first, often in another system, the planner now names it instead of showing \"No missions available\". Mission names in the planner also open in a new tab with a middle click." }
+    ]
+  },
+  {
+    "version": "1.0.76",
+    "date": "2026-11-18T00:00:00Z",
+    "changes": [
+      { "type": "data", "text": "🧪 New PTU build — 5.0.0-ptu.13215521 → 5.0.0-ptu.13228337, a small update. The RSI Constellation Mk IV Andromeda now turns up in several Mercenary missions such as \"Reprisal Attack\" and \"Tricky Ambush\", while \"Tactical Strike Group Needed\" drops most of its larger ships, among them the Idris-M, Polaris, Carrack and 890 Jump. The Aegis Hammerhead joins \"Combat Gauntlet - Scenario #7\". Package retrieval missions in New Babbage and Orison now point to the landing pad's storage instead of a locker, and the mining favour missions no longer list a cargo amount." },
+      { "type": "fix", "text": "⛏ Mining Solver: the laser list splits evenly into two columns again. A long laser name could stretch one column and add a sideways scrollbar." },
+      { "type": "fix", "text": "🔗 Shared PTU mission links open the mission again. If your last visit was on LIVE, they loaded the PTU but showed no mission." }
+    ]
+  },
+  {
+    "version": "1.0.75",
+    "date": "2026-11-17T00:00:00Z",
+    "changes": [
+      { "type": "data", "text": "🧪 New PTU build — 5.0.0-ptu.13189690 → 5.0.0-ptu.13201184. New board missions include three \"Luminalia Present Delivery\" runs in Stanton, new Interstellar Transport Guild hauling and courier jobs, and six Wikelo vehicle trades that still lack proper names in the game files and, for now, all seem to list the Drake Clipper Wikelo War Special as their reward. FTL Courier, Covalex, Red Wind Linehaul and Ling Family Hauling missions now run under the Interstellar Transport Guild, Adagio Holdings under United Resource Workers and Northrock Service Group under the Mercenary Guild, and many of them now need a higher rank. Courier and hauling missions mostly pay a little less but allow more time, twelve Mercenary missions now show a reward at all, and the construction runs carry more cargo. The FTL ship blueprints moved from several courier missions to Mercenary strikes on outlaw supplies. Several \"Salvager Needed\" orders are gone, and salvage missions no longer seem tied to Nyx." },
+      { "type": "data", "text": "🧪 New PTU build — 5.0.0-ptu.13201184 → 5.0.0-ptu.13215521. The six unnamed Wikelo vehicle trades are gone again, along with \"Assist People's Alliance Vessel Tranquility\" and four Orange, Red and Yellow Level contracts. Shubin Interstellar mining purchase orders now run under United Resource Workers; most ship mining orders pay more and many need a lower rank, while several hand mining and salvage orders no longer give blueprints. Over twenty favour missions such as \"Calm My Nerves\" and \"Homestead Emergency\" now show a reward, the Drake Marauder joins \"Eradicate UEE Threat\", and \"Small Purchase Order: Vehicle Mined Materials\" is new." }
+    ]
+  },
+  {
+    "version": "1.0.74",
+    "date": "2026-11-14T00:00:00Z",
+    "changes": [
+      { "type": "data", "text": "🧪 New PTU build — 5.0.0-ptu.13189690, back on 5.0 after the 4.10.3 PTU. 34 new board missions, among them Mercenary Guild tracker licence certifications from Beginner's Permit to Master, URW jobs powering up and fixing mining extractors, antennas, relays and sprinklers on a new URW career board, and \"Save Nonna's Hot Sauce!\". Eckhart Security, Hockrow Agency and Bounty Hunters Guild missions now run under the Mercenary Guild, and Ling Family Hauling under the Interstellar Transport Guild. 26 missions have new names, such as \"Break Outlaw Supply Chain\" and \"Criminal Blackout\". Many board missions pay more or now show a reward at all, several need a higher rank, and the FTL courier missions no longer give blueprints. Weapons now come with distinct combat ranges, and many ship shields have new strength, regeneration and resistance values. \"Missing: [TARGET]\" is gone." },
+      { "type": "improve", "text": "📊 InterSec Defense Solutions: the mission calculator now splits reputation across the party for shared contracts, following the 4.10.3 patch notes. Earlier patches seemed to give every party member the full amount; that hasn't been confirmed in-game for 4.10.3 yet." }
+    ]
+  },
+  {
+    "version": "1.0.73",
+    "date": "2026-11-12T00:00:00Z",
+    "changes": [
+      { "type": "data", "text": "📦 New LIVE patch — 4.10.2-live.12913470 → 4.10.3-live.13165946, matching the last PTU almost exactly. Twelve new InterSec Defense Solutions missions in Nyx go up against the Vanduul and the Shattered Blade, most of them tied to the Ship Battles V3 scenario, with Raider Camo versions of the Corbel and Palatino armour, the M3A, M4A and M5A cannons, the Tailwind flight suit and the Skarnov rifle as blueprint rewards. Bounty Hunters Guild's \"Verified Bounty\" missions no longer cost reputation when failed, the RSI Aurora Mk I and the Aegis Hammerhead turn up in far fewer mission encounters, and the Polaris shield blueprint now crafts the RSI Deterrent. New since the last PTU: the Drake Marauder joins \"Eradicate UEE Threat\", and a new size 1 mining laser appears in the Mining Solver, still without a proper name." }
+    ]
+  },
+  {
+    "version": "1.0.72",
+    "date": "2026-11-12T00:00:00Z",
+    "changes": [
+      { "type": "data", "text": "🧪 New PTU build — 4.10.3-ptu.13160301. Two of the three \"Seek and Destroy Super Stingers\" missions are now \"Draw Out Maulers\" and \"Interdict Vanduul Maulers\", each with a new briefing. \"Handle Vanduul Attack on Ship\" and \"Pilot Under Fire From Vanduul\" no longer spawn the Vanduul Mauler, and the MISC Prospector can now turn up as the wreck in salvage claims." },
+      { "type": "fix", "text": "🔍 The \"Released since\" list counted missions that are no longer in the game data, so a patch could promise one more new mission than it shows. Thanks DarkRod and Oshida." }
+    ]
+  },
+  {
+    "version": "1.0.71",
+    "date": "2026-11-10T00:00:00Z",
+    "changes": [
+      { "type": "data", "text": "🧪 New PTU build — 4.10.3-ptu.13145606. A small one: \"Eradicate UEE Threat: [TARGET]\" can now spawn more ships, mostly Hornet variants plus the Vanduul Glaive and Scythe." },
+      { "type": "fix", "text": "📡 Log Watcher 0.1.10: missions that set no map marker, like Recco Battaglia's mining jobs, are now recognised by their title instead of showing up as unknown. If several missions share that title, SCMDB asks which one you played. Thanks TBBle." }
+    ]
+  },
+  {
+    "version": "1.0.70",
+    "date": "2026-11-07T00:00:00Z",
+    "changes": [
+      { "type": "data", "text": "🧪 New PTU build — 4.10.3-ptu.13132336. The PTU is back on 4.10.3 for now, so the 5.0 missions and mission boards aren't shown until 5.0 returns. \"Target Shattered Blade: [TARGET]\" now also gives the Skarnov Rifle Battery (30 cap) blueprint, and the Polaris shield blueprint crafts the RSI Deterrent instead of the Glacis here as well." }
+    ]
+  },
+  {
+    "version": "1.0.69",
+    "date": "2026-11-06T00:00:00Z",
+    "changes": [
+      { "type": "data", "text": "🧪 New PTU build — 5.0.0-ptu.13119881, the first 5.0 PTU. It brings 282 new missions, nearly all in Nyx, and most of them come from the new mission boards: guild terminals of the United Resource Workers, the Interstellar Transport Guild, the Mercenary Guild and the Academy of Science, plus a local noticeboard. Shubin, Adagio, Hockrow, FTL, Ling, Covalex, Red Wind, Eckhart, Northrock, Rayari and the Bounty Hunters Guild all post work there. \"Opportunity for Independent Cargo Hauler\" is gone." },
+      { "type": "data", "text": "🧪 Foxwell Enforcement's Yellow, Orange and Red contracts now only ask for the Foxwell introduction mission; Orange work no longer needs a chain of earlier jobs. The lowest Standing rank is now called \"Applicant\" instead of \"Neutral\", Cornerstone Developments now posts the \"Orison Relief\" orders, and the Origin M80 turns up in many more mission encounters." },
+      { "type": "data", "text": "🧪 Armour takes less impact force across most pieces — for example 0.4 instead of 0.65 — and most armour now has an IR signature. The Polaris shield blueprint now crafts the RSI Deterrent instead of the Glacis, and the Fresnel LMGs are listed under VOLT." },
+      { "type": "feat", "text": "📋 Mission boards: missions you take at a guild terminal or the noticeboard instead of the mobiGlas now carry a BOARD or NOTICE badge. The detail view says where to take them and how far the board reaches (Local, Regional, Global or Solar), and the filters can show or hide board missions by guild and reach. In the table, \"Accept At\" and \"Board Reach\" are available as columns." },
+      { "type": "improve", "text": "⚙ Opening a mission no longer blurs the page behind it. The blur kept the graphics card busy for as long as the popup was open, which some players noticed while running Star Citizen at the same time. Thanks Letronik." }
+    ]
+  },
+  {
+    "version": "1.0.68",
+    "date": "2026-11-04T00:00:00Z",
+    "changes": [
+      { "type": "data", "text": "🧪 New PTU build — 4.10.3-ptu.13107423. Bounty Hunters Guild's \"Verified Bounty\" missions no longer cost reputation when failed, and five of them now give 4,000 reputation instead of 2,000. \"Living Vanduul Sample\" is back with a contractor rank requirement, and \"Target Shattered Blade: [TARGET]\" now needs the Ship Battles V3 scenario. \"Eradicate UEE Threat\" no longer has the Idris in its final wave, and the last wave of \"Intercept Vanduul Fleet\" drops from 21 to 19 ships. The Skarnov \"Raider Camo\" Rifle builds up more heat per shot." },
+      { "type": "data", "text": "🧪 New PTU build — 4.10.3-ptu.13093654. The three \"Seek and Destroy Maulers\" missions are now \"Seek and Destroy Super Stingers\", \"Raid Shattered Blade Base\" is now \"Target Shattered Blade: [TARGET]\", and \"Living Vanduul Sample\" is gone. The RSI Aurora Mk I and the Aegis Hammerhead no longer turn up in a large share of the missions that listed them." },
+      { "type": "fix", "text": "🚀 Ships that defend a mission's target, like the \"Defenders\" in bounty missions, were listed as friendly. Going by their role and classification they appear to be opponents, so about 150 missions now count them as hostile in the badges and in the Combat tab. Ships you protect yourself stay friendly. Thanks mucki." },
+      { "type": "fix", "text": "⛏ Mining Solver: share links now keep crafted laser values, so a shared loadout opens with the same laser power. \"Clear all\" resets them too. Thanks BobBoSG." }
+    ]
+  },
+  {
+    "version": "1.0.67",
+    "date": "2026-10-30T00:00:00Z",
+    "changes": [
+      { "type": "data", "text": "🧪 New PTU build — 4.10.3-ptu.13055118. The blueprint rewards of the new InterSec Defense Solutions missions in Nyx now have names: Raider Camo versions of the Corbel and Palatino armour, the M3A, M4A and M5A cannons and the Tailwind flight suit and helmet. Pay and time limits were reworked — the three \"Seek and Destroy Maulers\" levels now pay 403,500, 1,291,250 and 2,004,000 aUEC, while \"Vanduul Strike Group Detected\" drops to 112,250 — and the missions ask for a contractor rank again, from Jr. Contractor up to Elite Contractor." }
+    ]
+  },
+  {
     "version": "1.0.66",
     "date": "2026-10-29T00:00:00Z",
     "changes": [

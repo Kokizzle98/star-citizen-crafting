@@ -12,14 +12,14 @@ const recipeModule = await loadFabricatorModule('fabricator-recipe')
 const adapter = await loadFabricatorModule('fabricator-modifier-adapter')
 const baseline = await loadFabricatorModule('fabricator-baseline')
 const { source } = live
-const VERSION = '4.10.2-live.12913470'
+const VERSION = '4.10.3-live.13220821'
 
 const recipes = source.blueprints.map(b => b.recipe.recipe)
 const materials = recipes.flatMap(r => r.slots.map(s => s.material))
 
 test('every LIVE recipe reads strictly, with exactly one material option per slot', () => {
   assert.ok(source.blueprints.every(b => b.recipe.status === 'RESOLVED'))
-  assert.equal(materials.length, 4316)
+  assert.equal(materials.length, 4357)
   assert.equal(recipes.flatMap(r => r.slots).filter(s => s.modifiers.length > 0).length > 0, true)
 })
 
@@ -46,7 +46,7 @@ test('units, amounts and minQuality are kept exactly', () => {
   assert.deepEqual(collector.slots.map(s => [s.material.name, s.material.unit, s.material.amount, s.material.amountMicroScu, s.material.minQuality]), [
     ['Titanium', 'SCU', 2, 2000000, 900], ['Riccite', 'SCU', 2, 2000000, 800], ['Yormandi Eye', 'COUNT', 4, null, 0],
   ])
-  assert.equal(materials.filter(m => m.minQuality > 0).length, 1399)
+  assert.equal(materials.filter(m => m.minQuality > 0).length, 1409)
   assert.ok(materials.filter(m => m.unit === 'COUNT').every(m => Number.isInteger(m.amount) && m.kind === 'ITEM'))
   assert.equal(recipeModule.scuToMicroScu(0.0000001), null)
 })
@@ -102,8 +102,8 @@ test('strict modifiers: invalid fields, overlaps, mixed operations and unknown p
 
 test('modifier coverage is recorded exactly as the source states it', () => {
   const groups = recipes.flatMap(r => r.slots.flatMap(s => s.modifiers))
-  assert.equal(groups.length, 5251)
-  assert.equal(groups.filter(g => g.fullCoverage).length, 4998)
+  assert.equal(groups.length, 5293)
+  assert.equal(groups.filter(g => g.fullCoverage).length, 5040)
   assert.equal(groups.filter(g => g.operation === 'ADDITIVE').length, 150)
 })
 
