@@ -24,5 +24,16 @@ test('workflow uses secrets only and has schedule and workflow_dispatch', () => 
   assert.doesNotMatch(wf, /https:\/\/[a-z0-9]+\.supabase\.co/)
   assert.doesNotMatch(wf, /eyJ[A-Za-z0-9_-]{10,}/)
   assert.match(wf, /secrets\.SUPABASE_DEVELOP_URL/)
+  assert.doesNotMatch(wf, /&&\s*secrets\./, 'no ternary secret selection (falls back silently when empty)')
   assert.match(wf, /secrets\.SUPABASE_PRODUCTION_ANON_KEY/)
+})
+
+test('workflow fails closed: per-target secrets, explicit checks, no cross-target fallback', () => {
+  assert.match(wf, /set -euo pipefail/)
+  assert.match(wf, /develop\) SUPABASE_URL="\$\{DEVELOP_URL:-\}"/)
+  assert.match(wf, /production\) SUPABASE_URL="\$\{PRODUCTION_URL:-\}"/)
+  assert.match(wf, /Unknown target/)
+  assert.match(wf, /-z "\$\{SUPABASE_URL\}"/)
+  assert.match(wf, /--fail/)
+  assert.match(wf, /\[ "\$body" != '"ok"' \]/)
 })

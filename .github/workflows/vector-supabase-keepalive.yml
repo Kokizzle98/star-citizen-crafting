@@ -28,13 +28,23 @@ jobs:
     steps:
       - name: Call keepalive()
         env:
-          SUPABASE_URL: ${{ matrix.target == 'production' && secrets.SUPABASE_PRODUCTION_URL || secrets.SUPABASE_DEVELOP_URL }}
-          SUPABASE_ANON_KEY: ${{ matrix.target == 'production' && secrets.SUPABASE_PRODUCTION_ANON_KEY || secrets.SUPABASE_DEVELOP_ANON_KEY }}
+          TARGET: ${{ matrix.target }}
+          DEVELOP_URL: ${{ secrets.SUPABASE_DEVELOP_URL }}
+          DEVELOP_ANON_KEY: ${{ secrets.SUPABASE_DEVELOP_ANON_KEY }}
+          PRODUCTION_URL: ${{ secrets.SUPABASE_PRODUCTION_URL }}
+          PRODUCTION_ANON_KEY: ${{ secrets.SUPABASE_PRODUCTION_ANON_KEY }}
         shell: bash
         run: |
           set -euo pipefail
-          if [ -z "${SUPABASE_URL:-}" ] || [ -z "${SUPABASE_ANON_KEY:-}" ]; then
-            echo "::error::Secrets for target '${{ matrix.target }}' are missing."
+          # Fail closed: pick the target's own secrets explicitly. No fallback to
+          # another target's secrets if one is missing or empty.
+          case "${TARGET}" in
+            develop) SUPABASE_URL="${DEVELOP_URL:-}"; SUPABASE_ANON_KEY="${DEVELOP_ANON_KEY:-}" ;;
+            production) SUPABASE_URL="${PRODUCTION_URL:-}"; SUPABASE_ANON_KEY="${PRODUCTION_ANON_KEY:-}" ;;
+            *) echo "::error::Unknown target '${TARGET}'."; exit 1 ;;
+          esac
+          if [ -z "${SUPABASE_URL}" ] || [ -z "${SUPABASE_ANON_KEY}" ]; then
+            echo "::error::Secrets for target '${TARGET}' are missing."
             exit 1
           fi
           echo "::add-mask::${SUPABASE_URL}"
@@ -48,4 +58,4 @@ jobs:
             echo "::error::Unexpected keepalive response."
             exit 1
           fi
-          echo "keepalive ok (${{ matrix.target }})"
+          echo "keepalive ok (${TARGET})"
