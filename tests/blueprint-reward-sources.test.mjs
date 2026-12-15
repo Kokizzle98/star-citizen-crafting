@@ -38,35 +38,20 @@ const expected = {
     duplicates: 4,
   },
   PTU: {
-    rewards: 7502,
-    blueprints: 693,
-    pools: 125,
-    contracts: 680,
-    knownIssue: 86,
+    rewards: 7404,
+    blueprints: 783,
+    pools: 163,
+    contracts: 699,
+    knownIssue: 82,
     duplicates: 4,
   },
 }
 
-// The PTU merged dataset references blueprint identities that the PTU blueprint
-// catalog of the same revision does not contain. This is a source-side
-// referential gap: it is reported, never invented, and never completed from the
-// LIVE catalog.
-const unresolvedPtuRewardBlueprints = [
-  '018a29dc-d128-4697-b181-a885c60ee29c',
-  '04fa9b45-45a6-4dae-a21d-7a865053fccc',
-  '06e3f3bc-a75b-4d12-8dd6-fadc0184b88e',
-  '41f5d2b5-3bbe-42d7-bce6-6c5a4662e51f',
-  '4394e0c5-8ffc-47aa-be0c-062f3213aa89',
-  '4454b4bc-fc57-4421-a689-cd4ac8599649',
-  '61666d7d-06ca-48d2-8dbd-9e245cc129a3',
-  '62646684-53f5-4ef3-95f8-2022da314aaf',
-  '98ef4a00-9d0b-4504-8246-178440327138',
-  'b33bdfb5-6d25-4a7a-86f6-fdf6da4362bb',
-  'b356eedd-43f0-4c0e-9797-2a864da94735',
-  'd5737fc2-fd2e-42d4-8246-76bc624c390e',
-  'e6234718-dfc7-45c5-968e-c8dd1b390caa',
-  'f43fcac4-3bb2-4cb4-bd01-2768b585209d',
-]
+// PTU 4.10.3-ptu referenced 14 blueprint identities that its own catalog did not
+// contain (a source-side referential gap). PTU 5.0.0-ptu.13429580 has no such
+// gap any more. The test keeps asserting that any gap is reported, never
+// invented, and never completed from the LIVE catalog.
+const unresolvedPtuRewardBlueprints = []
 
 for (const channel of ['LIVE', 'PTU']) {
   const metadata = () => manifest.channels[channel.toLowerCase()]

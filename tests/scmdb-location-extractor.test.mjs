@@ -70,7 +70,7 @@ test('extracts the real PTU locationPools contract', async () => {
   assert.equal(result.channel, 'PTU')
   assert.equal(result.version, manifest.channels.ptu.version)
   assert.equal(result.sourceFile, filename)
-  assert.equal(result.locations.length, 958)
+  assert.equal(result.locations.length, 990)
 })
 
 test('fails closed on version mismatch and malformed rows', () => {

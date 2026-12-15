@@ -34,7 +34,7 @@ const manifest = JSON.parse(manifestText)
 // blueprints without a product name.
 const expected = {
   LIVE: { total: 1634, reviewRequired: 7, productNameMissing: 4 },
-  PTU: { total: 1619, reviewRequired: 7, productNameMissing: 4 },
+  PTU: { total: 1721, reviewRequired: 7, productNameMissing: 4 },
 }
 
 for (const channel of ['LIVE', 'PTU']) {
