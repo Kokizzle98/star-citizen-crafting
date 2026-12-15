@@ -2,7 +2,7 @@
 
 This document is operational and non-normative.
 
-- Document version: v24 (counted up from v23; ROT-18 checkpoint rotation after the Supabase keepalive (PR #117), anchor `732e3d4a6fac2332cc8cc07e06c7e56cf8a940a3`; checkpoint rotated)
+- Document version: v25 (counted up from v24; ROT-19 checkpoint rotation after the LIVE 4.10.3 mirror (PR #119), the keepalive fail-closed fix (PR #121) and release PR #120, anchor `1f06bb014e1cc7d8e410a936eaf3749572cfe13c`; checkpoint rotated)
 
 - Governed repository specifications remain authoritative according to their lifecycle and authority status.
 - This handover exists only to recover the current working state and to locate authoritative evidence.
@@ -13,17 +13,19 @@ This document is operational and non-normative.
 
 ### Current work package
 
-- Work package: `ROT-18: checkpoint rotation after keepalive (#117), documentation only`. The anchor is the verified `origin/develop` head after PR #117. PR #117 added `.github/workflows/vector-supabase-keepalive.yml` and `database/migrations/ops/`, which lie outside the previous allowed path set and caused `DRIFT_DETECTED`; the new anchor lies after #117, so those paths drop out of `anchor..HEAD`. The allowed path set is unchanged (owner decision O2 = A, 2026-12-15): any later change to the keepalive files is drift again and needs its own rotation. The new control revision is not confirmed until the owner confirms it separately. The next steps are listed under `NEXT STEP`.
-- Branch: `claude/project-thread-3gknwn`
+- Work package: `ROT-19: checkpoint rotation after #119, #121 and release #120, documentation only`. The anchor is the verified `origin/develop` head after PR #121. PRs #119 (LIVE `4.10.3-live.13220821` mirror and pin, PTU `5.0.0-ptu.13429580` mirror) and #121 (keepalive workflow fail-closed) changed `data/scmdb/`, `build/release/RELEASE.json`, `lib/blueprints/blueprint-sync-payload.ts`, `scripts/sync-scmdb-blueprint-catalog.mjs` and `.github/workflows/vector-supabase-keepalive.yml`, which lie outside the allowed path set and caused `DRIFT_DETECTED` against the ROT-18 anchor `732e3d4`; the new anchor lies after #121, so those paths drop out of `anchor..HEAD`. The allowed path set is unchanged: any later change to these paths is drift again and needs its own rotation. The new control revision is not confirmed until the owner confirms it separately. The next steps are listed under `NEXT STEP`.
+- Branch: `claude/project-thread-yw97sv`
 - Base: `develop`
 - Checkpoint date: `2026-12-15`
-- Work-package base: `732e3d4a6fac2332cc8cc07e06c7e56cf8a940a3`
-- Active checkpoint anchor: `732e3d4a6fac2332cc8cc07e06c7e56cf8a940a3`
+- Work-package base: `1f06bb014e1cc7d8e410a936eaf3749572cfe13c`
+- Active checkpoint anchor: `1f06bb014e1cc7d8e410a936eaf3749572cfe13c`
 - Working-tree expectation: `CLEAN`
 - Active PR: none at rotation time (the rotation pull request itself is documentation only); every work package opens its own pull request against `develop`
 - PR base: `develop`
 
-The active anchor is the verified `develop` head after PR #117. The allowed scope below authorizes this documentation rotation, new or updated proposal documents, `database/migrations/blueprints/README.md`, the paths of the UX series and its follow-ups, the SCMDB mirror workflow and precheck tooling, the owner-approved observation path `data/scmdb-sync/`, and the Vector Desktop asset access paths from PR #112 (migration, Edge Functions, desktop login and admin pages). Every other path under `data/` remains forbidden; no migration change, no Production mutation, and no Supabase or Vercel action outside the standing GO of `DB-ENV-12` (Supabase `DEVELOP`, Vercel Preview and Development, inside an assigned work package). Current HEAD may advance beyond that anchor only when all recovery invariants pass.
+Branch field (owner interpretation 2026-12-15, recorded on PR #118, made explicit here): while the rotation pull request is unmerged, `Branch` is the expected branch of that pull request. Once the checkpoint is merged, `Branch` names the historical rotation branch only; recovery then checks against `Base` (`develop`): HEAD is a checkout of `origin/develop` and the LVCR is an ancestor of HEAD.
+
+The active anchor is the verified `develop` head after PR #121. The allowed scope below authorizes this documentation rotation, new or updated proposal documents, `database/migrations/blueprints/README.md`, the paths of the UX series and its follow-ups, the SCMDB mirror workflow and precheck tooling, the owner-approved observation path `data/scmdb-sync/`, and the Vector Desktop asset access paths from PR #112 (migration, Edge Functions, desktop login and admin pages). Every other path under `data/` remains forbidden; no migration change, no Production mutation, and no Supabase or Vercel action outside the standing GO of `DB-ENV-12` (Supabase `DEVELOP`, Vercel Preview and Development, inside an assigned work package). Current HEAD may advance beyond that anchor only when all recovery invariants pass.
 
 Allowed scope after the active checkpoint anchor (exactly these paths):
 
@@ -141,6 +143,8 @@ The anchor is intentionally not an exact expected HEAD. The current committed HE
 - PR `#106` (ROT-14 checkpoint rotation): merged into `develop` as `d65e445`.
 - PRs `#108` to `#110`, `#112`, `#113`, `#114` (ROT-15, GOV-5, privacy categories, Desktop asset access, GOV-6, ROT-16): merged into `develop` on 2026-12-13 / 2026-12-14; PR #111 closed, not merged.
 - PR `#116` (ROT-17) and PR `#117` (Supabase keepalive, documented in `docs/PROJECT_STATE.md`): merged into `develop` on 2026-12-14 / 2026-12-15; #117 as `732e3d4`.
+- PR `#118` (ROT-18) merged into `develop` on 2026-12-15 as `d3932ed`; the owner confirmed `d3932ed` as the ROT-18 control revision (comment on PR #118). PR `#119` (LIVE `4.10.3-live.13220821` mirror and pin, merged as `42bff95`) and PR `#121` (keepalive workflow fail-closed, merged as `1f06bb0`): merged into `develop` on 2026-12-15.
+- PR `#120` (release `develop` -> `main`, carries #116 to #119): merged into `main` on 2026-12-15 as merge commit `e7f4fe3`; PR #121 was merged into `develop` before #120 and is in `main` (`1f06bb0` is an ancestor of `e7f4fe3`).
 - PR `#115` (release `develop` -> `main`, carries #101 to #114 except #111; Desktop asset access in Production): merged into `main` on 2026-12-14 as merge commit `933afee`.
 - PR `#107` (GOV-4, `DB_ENVIRONMENT_GOVERNANCE_V1_3` FROZEN; `DB-ENV-12` standing GO for the non-production environments): merged into `develop` on 2026-12-13 as `dfc0b59`.
 - PR `#87` (Release 2 `develop` -> `main`): merged into `main` as merge commit `66c531bd`; tag `release-2026-11-17` on `66c531bd`; rollback points tag `pre-release-2026-11-14` on `eb6f108` and the previous `main` `e916f69`. No database, data, dependency or environment change.
@@ -190,7 +194,9 @@ Review evidence must always be associated with the exact commit actually reviewe
 
 ## 5. ACTIVE WORK PACKAGE
 
-`ROT-18` (2026-12-15, documentation only, checkpoint rotation). No feature work package is active. PR #117 (keepalive) is merged into `develop` and caused the drift this rotation resolves; the allowed path set stays unchanged. Earlier detail of ROT-17 is in Git history.
+`ROT-19` (2026-12-15, documentation only, checkpoint rotation). No feature work package is active. PRs #119 and #121 are merged into `develop` and caused the drift this rotation resolves; release #120 put them on `main` (`e7f4fe3`). The allowed path set stays unchanged.
+
+Previous: `ROT-18` (2026-12-15, documentation only, checkpoint rotation). No feature work package is active. PR #117 (keepalive) is merged into `develop` and caused the drift this rotation resolves; the allowed path set stays unchanged. Earlier detail of ROT-17 is in Git history.
 
 Previous: `ROT-17` (2026-12-14, documentation only, checkpoint rotation). No feature work package is active. Release #115 put PRs #101 to #114 (except the closed #111) on `main` (`933afee`). Desktop asset access is live in Production; the owner already held `SYSTEM_ADMIN` and released two users; open is the first real end-to-end test. Earlier detail of ROT-16 is in section 5a and Git history.
 
@@ -347,7 +353,7 @@ Fail-closed: recovery produces `RECOVERY_STATE = DRIFT_DETECTED` when the LVCR c
 6. Run `git branch --show-current`.
 7. Run `git rev-parse HEAD` (informational; HEAD is not compared literally).
 8. Run `git fetch origin`.
-9. Verify the expected branch.
+9. Verify the expected branch (unmerged checkpoint: the `Branch` field; merged checkpoint: a checkout of `origin/develop`, see the Branch field note in `CURRENT CHECKPOINT`).
 10. Determine the LVCR: merged checkpoint, verified `origin/develop`; unmerged checkpoint, the exact owner-confirmed commit from the active PR description.
 11. If the LVCR cannot be determined, emit `RECOVERY_STATE = DRIFT_DETECTED`.
 12. Run `git merge-base --is-ancestor <LVCR> HEAD` and require exit code `0`.
@@ -499,11 +505,12 @@ See `docs/workflows/AI_ASSISTED_DEVELOPMENT_WORKFLOW.md`. Compact summary:
 
 ## 10. NEXT STEP
 
-- ROT-18 (this rotation): the owner confirms the new control revision (the concrete 40-character commit of the rotation branch) and merges; until then recovery reports `DRIFT_DETECTED` by design. After the merge the merged `origin/develop` head is the LVCR and recovery should report `MATCH`.
-- Keepalive (PR #117, merged as `732e3d4`): read-only `public.keepalive()` (`database/migrations/ops/001_keepalive.sql`), scheduled workflow `.github/workflows/vector-supabase-keepalive.yml` (every 3 days, targets `develop` and `production`, repository secrets only by name) and `tests/keepalive-migration.test.mjs`. Repository state is verified; the Production runtime (migration applied, scheduled runs) is reported by the owner and PR #117 and was **not re-verified** by ROT-18. Vector Desktop has its own parallel workflow `supabase-keepalive`, not reviewed here.
+- ROT-19 (this rotation): the owner confirms the new control revision (the concrete 40-character commit of the rotation branch) and merges; until then recovery reports `DRIFT_DETECTED` by design. After the merge the merged `origin/develop` head is the LVCR; recovery must be run again and `MATCH` is only claimed after that run.
+- LIVE 4.10.3 (PR #119): repository pin `4.10.3-live.13220821`; PTU mirror `5.0.0-ptu.13429580`. The `DEVELOP` and Production blueprint sync to 4.10.3 and the Production release #120 are reported by the owner and the engineering thread and were **not re-verified** by ROT-19. Open: SCMDB location sync for 4.10.3 (own package and owner GO); PTU test adaptation for `5.0.0-ptu.13429580` (own package).
+- Keepalive (PR #117, merged as `732e3d4`): read-only `public.keepalive()` (`database/migrations/ops/001_keepalive.sql`), scheduled workflow `.github/workflows/vector-supabase-keepalive.yml` (every 3 days, targets `develop` and `production`, repository secrets only by name) and `tests/keepalive-migration.test.mjs`. Repository state is verified; the Production runtime (migration applied, scheduled runs) is reported by the owner and PR #117 and was **not re-verified** by ROT-18 or ROT-19. PR #121 (`1f06bb0`) makes the workflow fail closed (explicit per-target secrets, no silent fallback to the `DEVELOP` secrets). Vector Desktop has its own parallel workflow `supabase-keepalive`, not reviewed here.
 - Desktop asset access is live in Production (migration, six Edge Functions, secrets, release #115 / `main` = `933afee`). The owner already held `SYSTEM_ADMIN` in Production and released two users. Open: the first real end-to-end test from Vector Desktop with a GitHub token and an asset release. Residual risk of direct GitHub downloads is accepted (owner decision 2026-12-14). A self-registration page does not exist yet (open follow-up).
 - GOV-5 is merged: bootstrap live from `origin/develop` (`AI_OPERATING_MODEL.md` section 3a); the evidence export is an optional recovery backup only. GitHub Copilot is the read-only Reviewer and Governance Partner (GOV-6, #113); reviews run on explicit order only.
 - Before switching the mirror workflow from dry-run (`SCMDB_SYNC_MODE` unset) to publish: structured independent review of the mirror workflow, owner-side GitHub Actions settings check, and owner-side dashboard checks.
-- Release #115 put PRs #101–#114 (except the closed #111) on `main`. The next release stays a separate owner decision.
+- Release #120 put PRs #116 to #119 and #121 on `main` (`e7f4fe3`); release #115 had carried #101 to #114 (except the closed #111). The next release stays a separate owner decision.
 - Not verified: the database binding of Vercel Preview deployments of branches other than `develop`. Until it is verified as `DEVELOP`, no write test runs through such a preview (`DB-ENV-12` 12.3); a read-only check is a small separate step.
 - Optional small package: let the Project Lead evidence generator validate a predecessor CURRENT against the allowlist of its own Snapshot Commit (Copilot finding on PR #107; today the first export after a governance version switch reports the comparison as `NOT_AVAILABLE`, non-blocking).
