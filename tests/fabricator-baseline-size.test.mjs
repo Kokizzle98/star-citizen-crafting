@@ -18,7 +18,7 @@ test('baseline statuses over every LIVE blueprint x modified stat', () => {
     return [...keys].map(key => baseline.resolveFabricatorBaseline(key, item, source.properties))
   })
   assert.deepEqual(tally(results.map(r => r.status)), {
-    REVIEW_REQUIRED: 1867, RESOLVED: 2592, SOURCE_DATA_MISSING: 111, UNRESOLVED: 10,
+    REVIEW_REQUIRED: 1883, RESOLVED: 2612, SOURCE_DATA_MISSING: 114, UNRESOLVED: 10,
   })
   for (const r of results) {
     assert.equal(r.value === null, r.status !== 'RESOLVED', 'only RESOLVED carries a value')
@@ -71,7 +71,7 @@ test('representative statuses and reasons', () => {
 test('size: only component sizes, never synthesized', () => {
   const sizes = [...source.items.values()].map(item => size.normalizeFabricatorSize(item))
   assert.deepEqual(tally(sizes.map(s => s.status === 'RESOLVED' ? s.label : s.status)), {
-    S0: 29, S1: 135, S2: 145, S3: 103, S4: 25, S5: 7, S6: 8, NOT_APPLICABLE: 1164,
+    S0: 29, S1: 136, S2: 146, S3: 104, S4: 26, S5: 7, S6: 8, NOT_APPLICABLE: 1177,
   })
   const js400 = source.items.get(live.byTag.get('BP_CRAFT_POWR_AMRS_S02_JS400_SCItem').productEntityClass)
   assert.deepEqual(size.normalizeFabricatorSize(js400), { status: 'RESOLVED', value: 2, label: 'S2' })

@@ -33,8 +33,8 @@ const manifest = JSON.parse(manifestText)
 // which also ships a suggested replacement name. LIVE has five and PTU four
 // blueprints without a product name.
 const expected = {
-  LIVE: { total: 1618, reviewRequired: 8, productNameMissing: 5 },
-  PTU: { total: 1619, reviewRequired: 7, productNameMissing: 4 },
+  LIVE: { total: 1634, reviewRequired: 7, productNameMissing: 4 },
+  PTU: { total: 1721, reviewRequired: 7, productNameMissing: 4 },
 }
 
 for (const channel of ['LIVE', 'PTU']) {

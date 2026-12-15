@@ -60,7 +60,7 @@ test('plans real LIVE data against an explicitly empty snapshot', async t => {
   const data = JSON.parse(await read(`data/scmdb/${manifest.channels.live.files.merged}`))
   const evaluation = evaluate(prepare(manifest, data, 'LIVE'))
   const result = plan('LIVE', evaluation, [], [])
-  assert.equal(result.counts.promotable, 294)
+  assert.equal(result.counts.promotable, 293)
   assert.equal(result.counts.promotable, result.counts.alreadyMapped + result.counts.safeNew + result.counts.conflicts)
   const reasons = Object.fromEntries(['EXISTING_VECTOR_NAME', 'DUPLICATE_SCMDB_NAME'].map(reason => [reason, result.conflicts.filter(c => c.reason === reason).length]))
   t.diagnostic(`LIVE, empty mapping/location snapshot: ${JSON.stringify({ ...result.counts, reasons })}`)

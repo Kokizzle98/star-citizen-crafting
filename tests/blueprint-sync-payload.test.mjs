@@ -32,21 +32,21 @@ const rejects = (fn, code) => assert.throws(fn, new RegExp(`^Error: SCMDB_BLUEPR
 
 test('PR 3: the pinned LIVE dataset builds with the expected counts', () => {
   assert.deepEqual({ ...pin }, {
-    channel: 'LIVE', version: '4.10.2-live.12913470', blueprintTotal: 1618, blueprintValid: 1610,
-    blueprintReviewRequired: 8, rewardTotal: 7480, duplicateSourceRows: 4,
+    channel: 'LIVE', version: '4.10.3-live.13220821', blueprintTotal: 1634, blueprintValid: 1627,
+    blueprintReviewRequired: 7, rewardTotal: 7503, duplicateSourceRows: 4,
   })
   assert.equal(payload.p_source, 'SCMDB')
   assert.equal(payload.p_channel, 'LIVE')
-  assert.equal(payload.p_version, '4.10.2-live.12913470')
-  assert.equal(payload.p_catalog_source_file, 'crafting_blueprints-4.10.2-live.12913470.json')
-  assert.equal(payload.p_reward_source_file, 'merged-4.10.2-live.12913470.json')
-  assert.equal(payload.p_blueprint_total, 1618)
-  assert.equal(payload.p_blueprint_valid, 1610)
-  assert.equal(payload.p_blueprint_review_required, 8)
-  assert.equal(payload.p_reward_total, 7480)
+  assert.equal(payload.p_version, '4.10.3-live.13220821')
+  assert.equal(payload.p_catalog_source_file, 'crafting_blueprints-4.10.3-live.13220821.json')
+  assert.equal(payload.p_reward_source_file, 'merged-4.10.3-live.13220821.json')
+  assert.equal(payload.p_blueprint_total, 1634)
+  assert.equal(payload.p_blueprint_valid, 1627)
+  assert.equal(payload.p_blueprint_review_required, 7)
+  assert.equal(payload.p_reward_total, 7503)
   assert.equal(payload.p_duplicate_source_rows, 4)
-  assert.equal(payload.p_blueprints.length, 1618)
-  assert.equal(payload.p_rewards.length, 7480)
+  assert.equal(payload.p_blueprints.length, 1634)
+  assert.equal(payload.p_rewards.length, 7503)
 })
 
 test('PR 3: the output is deterministic and independent of the input order', () => {
@@ -127,9 +127,9 @@ test('PR 3: PTU and channel conflicts are rejected', () => {
     'CHANNEL_UNSUPPORTED')
 })
 
-test('PR 3 fix: the dataset pin is fixed to 4.10.2-live.12913470 and cannot be replaced', () => {
+test('PR 3 fix: the dataset pin is fixed to 4.10.3-live.13220821 and cannot be replaced', () => {
   // Exactly the pinned LIVE dataset is accepted.
-  assert.equal(build(live.catalog, live.rewards).p_version, '4.10.2-live.12913470')
+  assert.equal(build(live.catalog, live.rewards).p_version, '4.10.3-live.13220821')
   assert.equal(build.length, 2, 'the builder takes no pin parameter')
 
   // Another LIVE dataset version is rejected, also when a caller tries to
@@ -143,7 +143,7 @@ test('PR 3 fix: the dataset pin is fixed to 4.10.2-live.12913470 and cannot be r
   // The exported pin is frozen; it cannot be changed at runtime.
   assert.ok(Object.isFrozen(pin))
   assert.throws(() => { pin.version = other }, TypeError)
-  assert.equal(pin.version, '4.10.2-live.12913470')
+  assert.equal(pin.version, '4.10.3-live.13220821')
 })
 
 test('PR 3 fix: blueprint source GUIDs must be canonical lowercase UUIDs, uncorrected', () => {
@@ -180,7 +180,7 @@ test('PR 3: catalog and rewards must come from the same dataset version', () => 
 
 test('PR 3: an unresolved reward reference is rejected, never mapped', () => {
   const rewards = clone(live.rewards)
-  rewards.rewards[0].blueprintSourceGuid = '018a29dc-d128-4697-b181-a885c60ee29c' // a known PTU-only identity
+  rewards.rewards[0].blueprintSourceGuid = '00a9ef92-74ff-495a-b1ce-183572802882' // an identity of the current PTU mirror that LIVE does not contain
   rejects(() => build(live.catalog, rewards), 'UNRESOLVED_REFERENCE')
 
   const catalog = clone(live.catalog)
@@ -238,15 +238,17 @@ test('PR 3: wrong counts and anything but the pinned dataset are rejected', () =
 })
 
 test('PR 3: the builder reproduces the former fixture mapping exactly', () => {
-  // SHA-256 of the PR 2 fixture mapping (tests/blueprint-db-fixture.mjs at
-  // develop debcd4e) for the pinned LIVE dataset, rows in the builder's order.
-  // Recorded once instead of keeping a second mapping implementation.
+  // SHA-256 of the builder output for the pinned LIVE dataset, rows in the
+  // builder's order. Recorded once instead of keeping a second mapping
+  // implementation. Re-recorded for 4.10.3-live.13220821 (the former value
+  // 0b29a6c6 covered 4.10.2-live.12913470 and was derived from the PR 2 fixture
+  // mapping at develop debcd4e); the mapping code is unchanged, only the data.
   const meta = [payload.p_source, payload.p_channel, payload.p_version, payload.p_catalog_source_file,
     payload.p_reward_source_file, payload.p_blueprint_total, payload.p_blueprint_valid,
     payload.p_blueprint_review_required, payload.p_reward_total, payload.p_duplicate_source_rows]
   const hash = createHash('sha256')
     .update(JSON.stringify({ meta, blueprints: payload.p_blueprints, rewards: payload.p_rewards })).digest('hex')
-  assert.equal(hash, '0b29a6c6bd7c6ffda79a2e671147199b546ec34c7b844f97685b71962e4d38a7')
+  assert.equal(hash, 'ac5e430671eafb330b4741a8c5e7c6ec9b45ae50ed392bfe34fe622e507cac5c')
 })
 
 test('PR 3: the builder is pure (no network, no environment, no client)', async () => {
@@ -270,10 +272,10 @@ test('PR 3: builder output → PGlite sync → ACTIVE, idempotent, duplicates ke
   assert.equal(dataset.status, 'ACTIVE')
   assert.equal(dataset.channel, 'LIVE')
   assert.equal(dataset.version, pin.version)
-  assert.equal(dataset.blueprint_total, 1618)
-  assert.equal(dataset.blueprint_valid, 1610)
-  assert.equal(dataset.blueprint_review_required, 8)
-  assert.equal(dataset.reward_total, 7480)
+  assert.equal(dataset.blueprint_total, 1634)
+  assert.equal(dataset.blueprint_valid, 1627)
+  assert.equal(dataset.blueprint_review_required, 7)
+  assert.equal(dataset.reward_total, 7503)
   assert.equal(dataset.duplicate_source_rows, 4)
 
   const snapshot = async () => (await db.query(`SELECT
@@ -287,9 +289,9 @@ test('PR 3: builder output → PGlite sync → ACTIVE, idempotent, duplicates ke
     (SELECT array_agg(id ORDER BY id) FROM public.scmdb_blueprint_reward_sources) AS reward_ids`)).rows[0]
   const before = await snapshot()
   assert.equal(before.datasets, 1)
-  assert.equal(before.blueprints, 1618)
-  assert.equal(before.catalog, 1618)
-  assert.equal(before.rewards, 7480)
+  assert.equal(before.blueprints, 1634)
+  assert.equal(before.catalog, 1634)
+  assert.equal(before.rewards, 7503)
   assert.equal(before.defaults, 8)
   assert.equal(before.ownership, 0, 'scmdb_is_default creates no ownership')
 

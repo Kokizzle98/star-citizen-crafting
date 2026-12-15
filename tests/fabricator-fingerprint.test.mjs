@@ -31,7 +31,7 @@ test('fingerprint content: version, dataset, slot, recipe, modifiers and resolve
   const item = source.items.get(blueprint.productEntityClass)
   const parsed = JSON.parse(fingerprintOf(tag))
   assert.equal(parsed.version, 'FCF1')
-  assert.equal(parsed.dataset, '4.10.2-live.12913470')
+  assert.equal(parsed.dataset, '4.10.3-live.13220821')
   assert.equal(parsed.slot, 'Char_Armor_Arms')
   assert.deepEqual(parsed.recipe.map(s => [s.slot, s.kind, s.material, s.unit, s.amount, s.minQuality]),
     blueprint.recipe.recipe.slots.map(s => [s.name, s.material.kind, s.material.name, s.material.unit, s.material.amountMicroScu, s.material.minQuality]))
@@ -144,10 +144,10 @@ test('negative: container line stays unresolved, suits stay review; _crus01 / _h
 
 test('measured totals of the refined resolution', () => {
   const kinds = tally(hierarchy.families.map(f => `${f.kind}/${f.status}`))
-  assert.deepEqual(kinds, { 'ARMOR_SET/RESOLVED': 62, 'SINGLE/RESOLVED': 530, 'SINGLE/REVIEW_REQUIRED': 22, 'TAG_LINE/RESOLVED': 38 })
-  assert.deepEqual(tally(hierarchy.families.flatMap(f => f.reviewReasons)), { ARMOR_TAG_UNSUPPORTED: 19, FAMILY_NAME_CONFLICT: 2, MULTIPLE_BLUEPRINTS: 1 })
+  assert.deepEqual(kinds, { 'ARMOR_SET/RESOLVED': 62, 'SINGLE/RESOLVED': 531, 'SINGLE/REVIEW_REQUIRED': 22, 'TAG_LINE/RESOLVED': 41 })
+  assert.deepEqual(tally(hierarchy.families.flatMap(f => f.reviewReasons)), { ARMOR_TAG_UNSUPPORTED: 20, FAMILY_NAME_CONFLICT: 2 })
   const all = hierarchy.families.flatMap(classes)
-  assert.deepEqual(tally(all), { FUNCTIONALLY_EQUIVALENT: 973, FUNCTIONALLY_DIFFERENT: 6, UNRESOLVED: 637 })
+  assert.deepEqual(tally(all), { FUNCTIONALLY_EQUIVALENT: 988, FUNCTIONALLY_DIFFERENT: 6, UNRESOLVED: 639 })
   assert.ok(hierarchy.families.filter(f => f.kind === 'SINGLE').every(f => classes(f).every(c => c === 'UNRESOLVED')))
   assert.ok(hierarchy.families.filter(f => f.kind === 'TAG_LINE').every(f => classes(f).every(c => c === 'FUNCTIONALLY_EQUIVALENT')))
 })

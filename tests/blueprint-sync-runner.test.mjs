@@ -7,7 +7,7 @@ import { parseArgs, run } from '../scripts/sync-scmdb-blueprint-catalog.mjs'
 // scripts/sync-scmdb-blueprint-catalog.mjs. Network, environment and the
 // Supabase client are injected or trapped; nothing here reaches Production.
 
-const VERSION = '4.10.2-live.12913470'
+const VERSION = '4.10.3-live.13220821'
 const SECRET = 'sb_secret_TEST-ONLY-0123456789abcdefghijklmnop'
 const URL_ = 'https://example.invalid'
 const ENV = { NEXT_PUBLIC_SUPABASE_URL: URL_, SUPABASE_SECRET_KEY: SECRET }
@@ -55,8 +55,8 @@ test('PR 3 runner: the dry run needs no client, no environment and no network', 
     assert.equal(code, 0, err)
     assert.match(out, /DRY RUN \(no network, no database\)/)
     assert.match(out, new RegExp(`version: ${VERSION}`))
-    assert.match(out, /blueprints: 1618 \(valid 1610, review required 8\)/)
-    assert.match(out, /rewards: 7480 \(duplicate source rows 4\)/)
+    assert.match(out, /blueprints: 1634 \(valid 1627, review required 7\)/)
+    assert.match(out, /rewards: 7503 \(duplicate source rows 4\)/)
     assert.match(out, /payload: valid/)
     assert.equal(err, '')
   } finally {
@@ -69,13 +69,13 @@ test('PR 3 runner: --apply requires --expect-version with the pinned version', a
   const client = fakeClient()
   let r = await exec(['--apply'], { createClient: client.createClient })
   assert.equal(r.code, 2)
-  assert.match(r.err, /--apply requires --expect-version 4\.10\.2-live\.12913470/)
+  assert.match(r.err, /--apply requires --expect-version 4\.10\.3-live\.13220821/)
 
   r = await exec(['--apply', '--expect-version', '4.10.3-ptu.13032516'], { createClient: client.createClient })
   assert.equal(r.code, 2)
   assert.match(r.err, /SCMDB_BLUEPRINT_SYNC_VERSION_MISMATCH/)
 
-  r = await exec(['--apply', '--expect-version=4.10.2-live.1'], { createClient: client.createClient })
+  r = await exec(['--apply', '--expect-version=4.10.3-live.1'], { createClient: client.createClient })
   assert.equal(r.code, 2)
   r = await exec(['--expect-version', VERSION], { createClient: client.createClient })
   assert.equal(r.code, 2)
@@ -124,14 +124,14 @@ test('PR 3 runner: apply makes exactly one RPC call to sync_scmdb_blueprint_cata
     'p_reward_total', 'p_duplicate_source_rows', 'p_blueprints', 'p_rewards'])
   assert.equal(args.p_channel, 'LIVE')
   assert.equal(args.p_version, VERSION)
-  assert.equal(args.p_blueprints.length, 1618)
-  assert.equal(args.p_rewards.length, 7480)
+  assert.equal(args.p_blueprints.length, 1634)
+  assert.equal(args.p_rewards.length, 7503)
   assert.equal(args.p_duplicate_source_rows, 4)
   // PR 3 fix: the successful apply output is the dataset id and the counts only.
   assert.deepEqual(out.split('\n').filter(Boolean), [
     `dataset id: ${DATASET_ID}`,
-    'blueprints: 1618 (valid 1610, review required 8)',
-    'rewards: 7480 (duplicate source rows 4)',
+    'blueprints: 1634 (valid 1627, review required 7)',
+    'rewards: 7503 (duplicate source rows 4)',
   ])
   assert.doesNotMatch(out, /\.json|crafting_blueprints|merged-|data\/scmdb|channel|version|https?:/i)
   assert.equal(err, '')
