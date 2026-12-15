@@ -6,10 +6,10 @@
   "sourceBranch": "develop",
   "scmdb": {
     "channel": "LIVE",
-    "version": "4.10.2-live.12913470",
+    "version": "4.10.3-live.13220821",
     "manifest": "data/scmdb/local-mirror-manifest.json",
-    "blueprints": "data/scmdb/crafting_blueprints-4.10.2-live.12913470.json",
-    "items": "data/scmdb/crafting_items-4.10.2-live.12913470.json"
+    "blueprints": "data/scmdb/crafting_blueprints-4.10.3-live.13220821.json",
+    "items": "data/scmdb/crafting_items-4.10.3-live.13220821.json"
   },
   "requiredGates": [
     "scaffold",
