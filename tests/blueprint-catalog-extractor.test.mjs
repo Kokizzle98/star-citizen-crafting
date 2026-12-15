@@ -31,7 +31,7 @@ async function realDataset(channel) {
 }
 
 const expected = {
-  LIVE: { total: 1618, isDefault: 8 },
+  LIVE: { total: 1634, isDefault: 8 },
   PTU: { total: 1619, isDefault: 8 },
 }
 

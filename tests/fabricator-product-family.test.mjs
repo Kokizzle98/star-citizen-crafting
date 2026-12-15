@@ -17,7 +17,7 @@ test('every LIVE blueprint appears exactly once: in one family component or as u
   const guids = [...allComponents.flatMap(c => c.blueprintGuids), ...hierarchy.unresolvedBlueprints.map(u => u.sourceGuid)]
   assert.equal(guids.length, source.blueprints.length)
   assert.equal(new Set(guids).size, source.blueprints.length)
-  assert.equal(source.blueprints.length, 1618)
+  assert.equal(source.blueprints.length, 1634)
 })
 
 test('Killshot: structural tag line with base and one variant; the magazine is not part of it', () => {
@@ -36,7 +36,7 @@ test('Killshot: structural tag line with base and one variant; the magazine is n
 test('personal weapons and vehicle weapons form only verified tag lines', () => {
   const lines = hierarchy.families.filter(f => f.kind === 'TAG_LINE')
   const byAttach = lines.reduce((m, f) => ({ ...m, [f.familyKey.split(':')[0]]: (m[f.familyKey.split(':')[0]] ?? 0) + 1 }), {})
-  assert.deepEqual(byAttach, { WeaponGun: 3, WeaponPersonal: 35 })
+  assert.deepEqual(byAttach, { WeaponGun: 6, WeaponPersonal: 35 })
   for (const line of lines) {
     assert.equal(line.variants.filter(v => v.isBase).length, 1, line.familyKey)
     assert.equal(line.variants[0].isBase, true)
@@ -102,23 +102,19 @@ test('unsupported armor tag shapes (suits) stay visible as REVIEW_REQUIRED singl
   const suit = familyOfTag(live, 'BP_CRAFT_cds_combat_superheavy_suit_01_01_01')
   assert.equal(suit.kind, 'SINGLE')
   assert.deepEqual(suit.reviewReasons, ['ARMOR_TAG_UNSUPPORTED'])
-  assert.equal(hierarchy.families.filter(f => f.reviewReasons.includes('ARMOR_TAG_UNSUPPORTED')).length, 19)
+  assert.equal(hierarchy.families.filter(f => f.reviewReasons.includes('ARMOR_TAG_UNSUPPORTED')).length, 20)
 })
 
-test('item -> blueprint: Glacis keeps both blueprints without choosing one; Pioneer stays unresolved', () => {
+test('item -> blueprint: every real LIVE item has one blueprint since 4.10.3-live (Glacis/Deterrent split); Pioneer stays unresolved', () => {
   const statuses = [...hierarchy.itemBlueprints.values()].reduce((m, r) => ({ ...m, [r.status]: (m[r.status] ?? 0) + 1 }), {})
-  assert.deepEqual(statuses, { UNIQUE: 1615, MULTIPLE: 1 })
+  assert.deepEqual(statuses, { UNIQUE: 1633 })
 
-  const glacisBlueprints = source.blueprints.filter(b => b.productName === 'Glacis')
-  assert.equal(glacisBlueprints.length, 2)
-  const glacisItem = glacisBlueprints[0].productEntityClass
-  assert.deepEqual(hierarchy.itemBlueprints.get(glacisItem), {
-    status: 'MULTIPLE', blueprintGuids: glacisBlueprints.map(b => b.sourceGuid).sort(),
-  })
-  const glacis = hierarchy.families.find(f => f.familyKey === `ITEM:${glacisItem}`)
-  assert.equal(glacis.status, 'REVIEW_REQUIRED')
-  assert.deepEqual(glacis.reviewReasons, ['MULTIPLE_BLUEPRINTS'])
-  assert.equal(glacis.variants[0].components[0].blueprintGuids.length, 2)
+  // 4.10.2-live carried two blueprints named Glacis on one entity class (one MULTIPLE item).
+  // 4.10.3-live names the Polaris shield Deterrent with its own entity class.
+  assert.equal(source.blueprints.filter(b => b.productName === 'Glacis').length, 1)
+  const deterrent = source.blueprints.filter(b => b.productName === 'Deterrent')
+  assert.equal(deterrent.length, 1)
+  assert.equal(hierarchy.itemBlueprints.get(deterrent[0].productEntityClass).status, 'UNIQUE')
 
   const pioneer = live.byTag.get('BP_CRAFT_COOL_S04_CNOU_Pioneer')
   assert.deepEqual(hierarchy.unresolvedBlueprints, [{ sourceGuid: pioneer.sourceGuid, reason: 'BLUEPRINT_OUTPUT_UNRESOLVED' }])
@@ -135,6 +131,17 @@ const blueprint = (n, tag, productName) => ({ sourceGuid: uuid(1000 + n), source
 const build = rows => family.buildFabricatorProductHierarchy(
   rows.map(([n, , tag, name]) => blueprint(n, tag, name)),
   new Map(rows.map(([n, attachType, , name]) => [uuid(n), item(n, attachType, name)])))
+
+test('MULTIPLE stays the no-guess state when two blueprints build the same item (no longer present in real LIVE data)', () => {
+  const rows = [[1, 'WeaponPersonal', 'BP_CRAFT_abc_rifle_01', 'Foo Rifle'], [2, 'WeaponPersonal', 'BP_CRAFT_xyz_rifle_02', 'Foo Rifle']]
+  const blueprints = rows.map(([n, , tag, name]) => ({ ...blueprint(n, tag, name), productEntityClass: uuid(1) }))
+  const result = family.buildFabricatorProductHierarchy(blueprints, new Map([[uuid(1), item(1, 'WeaponPersonal', 'Foo Rifle')]]))
+  assert.equal(result.itemBlueprints.get(uuid(1)).status, 'MULTIPLE')
+  const component = result.families.find(f => f.familyKey === `ITEM:${uuid(1)}`)
+  assert.equal(component.status, 'REVIEW_REQUIRED')
+  assert.deepEqual(component.reviewReasons, ['MULTIPLE_BLUEPRINTS'])
+  assert.equal(component.variants[0].components[0].blueprintGuids.length, 2)
+})
 
 test('no name-only relation: identical names without a structural tag relation stay separate', () => {
   const result = build([

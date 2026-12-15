@@ -9,7 +9,7 @@ const live = await loadLive()
 const sourceModule = await loadFabricatorModule('fabricator-live-source')
 const guardModule = await loadFabricatorModule('fabricator-dataset-guard')
 const cacheModule = await loadFabricatorModule('fabricator-live-source-cache')
-const VERSION = '4.10.2-live.12913470'
+const VERSION = '4.10.3-live.13220821'
 const clone = value => structuredClone(value)
 const code = fn => { try { fn(); return null } catch (e) { return e.message } }
 
@@ -19,11 +19,11 @@ test('the pinned LIVE mirror prepares with the verified counts', () => {
   assert.equal(source.version, VERSION)
   assert.equal(source.blueprintFile, `crafting_blueprints-${VERSION}.json`)
   assert.equal(source.itemFile, `crafting_items-${VERSION}.json`)
-  assert.equal(source.blueprints.length, 1618)
-  assert.equal(source.items.size, 1616)
+  assert.equal(source.blueprints.length, 1634)
+  assert.equal(source.items.size, 1633)
   assert.equal(source.properties.size, 29)
   assert.deepEqual([...source.pools.keys()].sort(), ['ammoIndex', 'damageResistanceIndex', 'fireModesIndex', 'magazineIndex', 'signaturesIndex'])
-  assert.deepEqual([...source.pools.values()].map(pool => pool.length), [7, 14, 90, 128, 57])
+  assert.deepEqual([...source.pools.values()].map(pool => pool.length), [7, 14, 91, 129, 57])
 })
 
 test('LIVE only: PTU files are never selected and there is no PTU fallback', () => {
@@ -59,17 +59,17 @@ test('both documents must carry exactly the manifest LIVE version', () => {
     'FABRICATOR_SOURCE_ITEMS_DUPLICATE_ENTITY_CLASS')
 })
 
-const mirror = { channel: 'LIVE', version: VERSION, blueprintTotal: 1618 }
+const mirror = { channel: 'LIVE', version: VERSION, blueprintTotal: 1634 }
 const row = extra => ({ id: 'd5a91245-a5d4-4836-9265-d30cd32527c9', source: 'SCMDB', channel: 'LIVE', version: VERSION,
-  status: 'ACTIVE', blueprint_total: 1618, ...extra })
+  status: 'ACTIVE', blueprint_total: 1634, ...extra })
 const guard = (rows, m = mirror) => guardModule.guardFabricatorDataset(m, rows)
 
 test('version guard: only an exact match of the single ACTIVE LIVE dataset passes', () => {
   assert.deepEqual(guard([row()]), { status: 'MATCH', datasetId: row().id, version: VERSION })
   assert.deepEqual(guard([row({ version: '4.10.3-live.1' })]),
     { status: 'VERSION_MISMATCH', mirrorVersion: VERSION, databaseVersion: '4.10.3-live.1' })
-  assert.deepEqual(guard([row({ blueprint_total: 1617 })]),
-    { status: 'BLUEPRINT_TOTAL_MISMATCH', mirrorTotal: 1618, databaseTotal: 1617 })
+  assert.deepEqual(guard([row({ blueprint_total: 1633 })]),
+    { status: 'BLUEPRINT_TOTAL_MISMATCH', mirrorTotal: 1634, databaseTotal: 1633 })
   assert.equal(guard([row({ channel: 'PTU' })]).status, 'CHANNEL_MISMATCH')
   assert.equal(guard([row()], { ...mirror, channel: 'PTU' }).status, 'CHANNEL_MISMATCH')
   assert.equal(guard([]).status, 'DATASET_UNAVAILABLE')
@@ -87,8 +87,8 @@ test('module-level cache: the large documents are read and parsed once per proce
   const c = await load()
   assert.equal(a, b)
   assert.equal(a, c)
-  assert.deepEqual(reads.sort(), ['crafting_blueprints-4.10.2-live.12913470.json', 'crafting_items-4.10.2-live.12913470.json', 'latest.json'])
-  assert.equal(a.source.blueprints.length, 1618)
+  assert.deepEqual(reads.sort(), ['crafting_blueprints-4.10.3-live.13220821.json', 'crafting_items-4.10.3-live.13220821.json', 'latest.json'])
+  assert.equal(a.source.blueprints.length, 1634)
   assert.equal(a.hierarchy.families.length, live.hierarchy.families.length)
   assert.equal('blueprintDocument' in a, false, 'raw documents are not retained')
 

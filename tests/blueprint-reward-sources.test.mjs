@@ -30,10 +30,10 @@ const manifest = JSON.parse(manifestText)
 // collapsed.
 const expected = {
   LIVE: {
-    rewards: 7480,
-    blueprints: 678,
-    pools: 110,
-    contracts: 672,
+    rewards: 7503,
+    blueprints: 694,
+    pools: 126,
+    contracts: 680,
     knownIssue: 86,
     duplicates: 4,
   },

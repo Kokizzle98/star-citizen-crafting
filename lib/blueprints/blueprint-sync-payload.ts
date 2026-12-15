@@ -37,11 +37,11 @@ export type ScmdbBlueprintSyncPin = {
  */
 export const SCMDB_BLUEPRINT_LIVE_SYNC_PIN: Readonly<ScmdbBlueprintSyncPin> = Object.freeze({
   channel: 'LIVE',
-  version: '4.10.2-live.12913470',
-  blueprintTotal: 1618,
-  blueprintValid: 1610,
-  blueprintReviewRequired: 8,
-  rewardTotal: 7480,
+  version: '4.10.3-live.13220821',
+  blueprintTotal: 1634,
+  blueprintValid: 1627,
+  blueprintReviewRequired: 7,
+  rewardTotal: 7503,
   duplicateSourceRows: 4,
 })
 

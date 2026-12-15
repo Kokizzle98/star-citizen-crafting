@@ -84,7 +84,7 @@ test('narrow widths: summaries wrap, bodies can shrink, no horizontal page scrol
 test('topbar shows LIVE with the game version from the existing pin, no PTU, no selection', () => {
   assert.match(topbar, /import \{ SCMDB_BLUEPRINT_LIVE_SYNC_PIN \} from '@\/lib\/blueprints\/blueprint-sync-payload'/)
   assert.doesNotMatch(code(label), /\d+\.\d+\.\d+/, 'no hard-coded version in the label helper')
-  assert.match(pin, /version: '4\.10\.2-live\.12913470'/)
+  assert.match(pin, /version: '4\.10\.3-live\.13220821'/)
   assert.match(topbar, /liveDatasetLabel\(SCMDB_BLUEPRINT_LIVE_SYNC_PIN\.version\)/)
   assert.match(topbar, /<strong className="vector-topbar__live">● \{datasetText\}<\/strong>/)
   assert.match(topbar, /const datasetText = dataset\.gameVersion \? `LIVE · \$\{dataset\.gameVersion\}` : 'LIVE'/)
