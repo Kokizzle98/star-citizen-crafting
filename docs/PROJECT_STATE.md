@@ -4,10 +4,10 @@
 - **Purpose:** the shortest repository-verified answer to "where is VECTOR right now?", for restarts of the owner, the VECTOR Project Lead and engineering agents
 - **Repository:** `github.com/Kokizzle98/star-citizen-crafting`
 - **Expected primary working branch:** `develop`
-- **Document version:** v23 (counted up from v22; ROT-17 checkpoint rotation after the Desktop Production release, PR #115; checkpoint rotated)
-- **State verified through commit:** `388a1b60e8dae7f59b1b01cb8ca510c1d4159b1b`
-- **Updated by work package:** ROT-17 (checkpoint rotation, documentation only, 2026-12-14). Repository facts and merged PRs were verified with `git` against `origin` at the commit above. Previous update: ROT-16.
-- **Checkpoint date:** 2026-12-14
+- **Document version:** v24 (counted up from v23; ROT-18 checkpoint rotation after the Supabase keepalive, PR #117; checkpoint rotated)
+- **State verified through commit:** `732e3d4a6fac2332cc8cc07e06c7e56cf8a940a3`
+- **Updated by work package:** ROT-18 (checkpoint rotation, documentation only, 2026-12-15). Repository facts and merged PRs were verified with `git` against `origin` at the commit above. Previous update: ROT-17.
+- **Checkpoint date:** 2026-12-15
 
 ## How to read this file
 
@@ -82,6 +82,7 @@
 - GOV-5 live Git bootstrap: **DONE**. PR #109 (owner request 2026-12-13): agents bootstrap live from `origin/develop`, an agent checks the owner's local working tree against `origin/develop`, the evidence export is an optional recovery backup (`AI_OPERATING_MODEL.md` section 3a, `PROJECT_LEAD_EVIDENCE.md` v1.2); private local content never reaches GitHub, backed by `.gitignore` and `tests/repository-public-boundary.test.mjs`.
 - Privacy / security private categories: **DONE**. PR #110 (`AI_OPERATING_MODEL.md` section 5a, v1.8). Documentation only.
 - Vector Desktop asset access (`ASSET_FREIGABE` v1): **DONE on `DEVELOP` and Production** (owner GOs 2026-12-14). PR #112: migration `database/migrations/desktop/001_desktop_asset_access.sql`, six Supabase Edge Functions in `supabase/functions/`, web pages `/desktop-login` and `/admin/desktop`, tests. Migration `DESKTOP-001` applied on Production under a One-Time GO (`DB-ENV-10`); postcheck recorded on PR #112. The six Edge Functions deployed to Production (`DESKTOP-FN-001`, evidence on PR #115). The owner set the Production secrets (values never in the repository). Release PR #115 `develop` -> `main` merged (`main` = `933afee`), so `/desktop-login` exists in Production. Residual risk of direct GitHub signed downloads accepted by the owner (2026-12-14). The owner already held `SYSTEM_ADMIN` in Production and released two users for Desktop access (no names recorded here). Still open: see ACTIVE and NEXT.
+- Supabase keepalive: **MERGED** (PR #117, `732e3d4`). Keepalive (PR #117, merged as `732e3d4`): read-only `public.keepalive()` (`database/migrations/ops/001_keepalive.sql`), scheduled workflow `.github/workflows/vector-supabase-keepalive.yml` (every 3 days, targets `develop` and `production`, repository secrets only by name) and `tests/keepalive-migration.test.mjs`. Repository state is verified; the Production runtime (migration applied, scheduled runs) is reported by the owner and PR #117 and was **not re-verified** by ROT-18. Vector Desktop has its own parallel workflow `supabase-keepalive`, not reviewed here.
 - GOV-6 Copilot role: **DONE**. PR #113 (`AI_OPERATING_MODEL.md` v1.9): GitHub Copilot is the read-only platform Reviewer and Governance Partner, not an Engineer; results are recommendations, never a GO. PR #111 was closed and not merged. Documentation only.
 - Production privilege hardening G6: **DONE** on 2026-11-18 under named per-step owner GOs; DB-ENV-11 is satisfied by PR #101. Evidence is private.
 - Governance / documentation after PR #52: **DONE**. #53 (`b28abe7`) checkpoint rotation and project identifier removed from the active docs; #54 (`2e20cf0`) public-repo rule in `AGENTS.md` and review-before-merge and runtime read access in `AI_OPERATING_MODEL` (v1.2); #55 (`79f7b30`) unofficial fan project notice in `README.md`; #56 (`6586108`) public-repo boundary clarification and checkpoint rotation. Documentation only, no Production mutation.
