@@ -8,6 +8,10 @@
 // never merges and never decides anything: a PASS is evidence for the owner,
 // not a GO. Every uncertainty is a STOP.
 //
+// PROPOSED, NOT DECIDED: the manifest schema below (field names, hash objects, package_kind, objects,
+// expected_deploy_trigger, UTF-8/LF rules) is this script's own proposal. The K1 plan does not fix a
+// format. It is no binding package contract and no GO basis until the owner decides a versioned schema.
+//
 // Manifest file: UTF-8 JSON, LF line ends, no BOM, no field with its own hash
 // (the manifest SHA-256 stands only outside, in the GO line).
 //
@@ -16,9 +20,14 @@
 // A field named *_sha256 must hold SHA256, a field named *_gitoid must hold GITOID.
 //
 // Usage (all modes print PASS or STOP lines; exit 0 = PASS, 2 = STOP, 1 = usage):
-//   node scripts/k1-manifest-check.mjs --manifest <file> [--go-line "<line>"] [--first-package]
-//       [--repo <dir>] [--check-develop] [--sql <stepId>=<file>]... [--verify-payload]
-//       [--post-merge <stepId> --main-tree <oid>]
+//   node scripts/k1-manifest-check.mjs --manifest <file> --package-kind first|later [--go-line "<line>"]
+//       [--repo <dir>] [--develop-ref <remote>/<branch>] [--sql <stepId>=<file>]... [--verify-payload]
+//       [--pre-merge <stepId> --develop-ref <r/b> --main-ref <r/b> --merge-method merge|squash|rebase]
+//       [--post-merge <stepId> --main-ref <r/b>]
+//   --package-kind is mandatory and must equal the manifest's package_kind (fail closed).
+//   Revisions are read from the repository and must be remote-tracking refs (<remote>/<branch>);
+//   each is verified against the live remote head (git ls-remote, no ref update) or the check is STOP.
+//   There is no way to pass a tree, head or "proven" flag as an argument.
 //   GO line: GO package=<id> workpackage=<id> target="<display name>" manifest-sha256=<64 hex>
 
 import { createHash } from 'node:crypto'
@@ -166,9 +175,16 @@ export function checkNoLocation(manifest) {
 }
 
 /** Structure, sequence rule, step lines and DEVELOP evidence (sections 3.1, 3.2, 4.2.2). */
-export function checkManifestStructure(manifest, { successorInForce = false, firstPackage = false } = {}) {
+export function checkManifestStructure(manifest, { successorInForce = false, packageKind } = {}) {
   const findings = []
   const need = (cond, code, message) => { if (!cond) findings.push(stop(code, message)) }
+  // Fail closed: the kind must be stated by the caller and agree with the manifest.
+  if (packageKind !== 'first' && packageKind !== 'later') {
+    findings.push(stop('PACKAGE_KIND_MISSING', 'package kind (first or later) must be stated explicitly; a missing value is never read as "not the first package"'))
+  } else if (manifest.package_kind !== packageKind) {
+    findings.push(stop('PACKAGE_KIND_MISMATCH', `manifest package_kind ${JSON.stringify(manifest.package_kind)} differs from the stated kind ${packageKind}`))
+  }
+  const firstPackage = packageKind !== 'later'
   for (const key of ['package_id', 'workpackage_id', 'target_display_name']) {
     need(isString(manifest[key]), 'MANIFEST_STRUCTURE', `${key} missing`)
   }
@@ -219,6 +235,7 @@ export function checkManifestStructure(manifest, { successorInForce = false, fir
     }
     if (step.type === 'SQL' || step.type === 'OWNER_RPC') {
       const key = step.type === 'SQL' ? 'sql_sha256' : 'payload_sha256'
+      if (step.type === 'SQL') need(Array.isArray(step.objects) && step.objects.length > 0 && step.objects.every(isString), 'STEP_BINDING', `${p}.objects (database objects the SQL touches) missing`)
       const err = checkHashStatement(step[key], 'SHA256', `${p}.${key}`)
       if (err) findings.push(stop('HASH_INVALID', err))
       const ev = step.develop_evidence
@@ -239,6 +256,7 @@ export function checkManifestStructure(manifest, { successorInForce = false, fir
     if (step.type === 'OWNER_MERGE') {
       need(firstPackage === false, 'OWNER_MERGE_FIRST_PACKAGE', `${p}: the first K1 package excludes OWNER_MERGE (WP-I)`)
       need(Number.isInteger(step.pr_number), 'STEP_BINDING', `${p}.pr_number missing`)
+      need(isString(step.expected_deploy_trigger), 'STEP_BINDING', `${p}.expected_deploy_trigger missing (an unknown deploy trigger blocks the merge)`)
       need(['merge', 'squash', 'rebase'].includes(step.merge_method), 'STEP_BINDING', `${p}.merge_method must be merge, squash or rebase`)
       for (const key of ['develop_head_gitoid', 'develop_tree_gitoid', 'base_main_gitoid', 'expected_merge_tree_gitoid']) {
         const err = checkHashStatement(step[key], 'GITOID', `${p}.${key}`)
@@ -263,7 +281,7 @@ export function checkManifest(bytes, options = {}) {
     ...checkManifestStructure(manifest, options),
     ...checkAllHashes(manifest),
     ...checkSelfReference(manifest, bytes),
-    ...checkNoLocation(manifest),
+    ...(options.packageKind === 'later' ? [] : checkNoLocation(manifest)),
   ]
   // Report each message once.
   const seen = new Set()
@@ -315,14 +333,38 @@ export function gitReader(repo = '.') {
     blobBytes: oid => run(['cat-file', 'blob', oid]),
     // Merge result of two commits, computed locally without publication or ref update.
     mergeTree: (a, b) => text(['merge-tree', '--write-tree', a, b]).split('\n')[0],
+    lsRemote: (remote, branch) => text(['ls-remote', '--exit-code', remote, `refs/heads/${branch}`]).split(/\s+/)[0],
+    remoteTrackingExists: (remote, branch) => { try { run(['rev-parse', '--verify', '--quiet', `refs/remotes/${remote}/${branch}^{commit}`]); return true } catch { return false } },
     commitsBetween: (from, to) => text(['rev-list', `${from}..${to}`]).split('\n').filter(Boolean),
   }
 }
 
+/**
+ * Origin and freshness of a revision (T-35): `ref` must be a remote-tracking ref `<remote>/<branch>`
+ * and equal the live remote head (git ls-remote; no ref is updated). Anything else, including a
+ * failing remote call, is STOP: a stale or unverifiable local ref is never a basis.
+ * Returns { findings, commit }.
+ */
+export function resolveFreshRef(git, ref) {
+  const m = /^([^/\s]+)\/(\S+)$/.exec(String(ref))
+  if (!m || ref.startsWith('refs/')) return { findings: [stop('REF_NOT_REMOTE_TRACKING', `${ref}: use a remote-tracking ref <remote>/<branch>; local branches carry no proof of currency`)], commit: null }
+  const [, remote, branch] = m
+  if (!git.remoteTrackingExists(remote, branch)) return { findings: [stop('REF_NOT_REMOTE_TRACKING', `${ref} is not a remote-tracking ref of this repository`)], commit: null }
+  const local = git.revParse(`refs/remotes/${remote}/${branch}`)
+  let live
+  try { live = git.lsRemote(remote, branch) } catch (e) {
+    return { findings: [stop('REF_FRESHNESS_UNKNOWN', `${ref}: live remote head could not be read (${String(e.message).split('\n')[0]}); currency not proven`)], commit: null }
+  }
+  if (live !== local) return { findings: [stop('REF_STALE', `${ref} is ${local} locally but ${live} on the remote; fetch and repeat the check`)], commit: null }
+  return { findings: [], commit: local }
+}
+
 /** T-07: the develop head (and tree) must still be the bound ones; otherwise the package is invalid. */
-export function checkDevelopBinding(manifest, git, developRef = 'origin/develop') {
+export function checkDevelopBinding(manifest, git, developRef) {
   const findings = []
-  const head = git.revParse(developRef)
+  const fresh = resolveFreshRef(git, developRef)
+  if (fresh.findings.length) return fresh.findings
+  const head = fresh.commit
   if (head !== manifest.develop_head_gitoid?.value) {
     findings.push(stop('DEVELOP_HEAD_CHANGED', `develop head is ${head}, bound ${manifest.develop_head_gitoid?.value}; package invalid, a new DEVELOP run is required`))
   }
@@ -398,6 +440,39 @@ export function checkPostMergeTree(step, mainTree) {
   }
 }
 
+/**
+ * Read-only pre-merge check (T-35) from the repository. Revisions come from fresh remote-tracking
+ * refs, the merge tree is computed locally without publication, "further commits" are counted
+ * against the bound head and base. The WP-I safeguard is not delivered, so the result is
+ * always STOP (MERGE_SAFEGUARD_UNPROVEN) even when everything else matches. No merge action exists here.
+ */
+export function runPreMerge(step, git, { developRef, mainRef, mergeMethod }) {
+  const dev = resolveFreshRef(git, developRef)
+  const main = resolveFreshRef(git, mainRef)
+  const findings = [...dev.findings, ...main.findings]
+  if (findings.length) return findings
+  let observed
+  try {
+    observed = observeForMerge(git, {
+      developRef: dev.commit, mainRef: main.commit,
+      checkedDevelop: step.develop_head_gitoid.value, checkedMain: step.base_main_gitoid.value,
+      mergeMethod, deployTriggerKnown: isString(step.expected_deploy_trigger),
+    })
+  } catch (e) {
+    return [stop('MERGE_OBSERVATION_FAILED', `could not read the merge facts from the repository: ${String(e.message).split('\n')[0]}`)]
+  }
+  return checkPreMerge(step, observed, { safeguardProven: false })
+}
+
+/** Post-merge evidence: the tree of the fresh main ref is read from the repository, never passed in. */
+export function runPostMerge(step, git, { mainRef }) {
+  const fresh = resolveFreshRef(git, mainRef)
+  if (fresh.findings.length) return { ok: false, findings: fresh.findings }
+  const tree = git.treeOf(fresh.commit)
+  const r = checkPostMergeTree(step, tree)
+  return { ...r, commit: fresh.commit, tree }
+}
+
 // --- STOP and continuation (section 5.4, T-36) -------------------------------------
 
 /**
@@ -449,6 +524,42 @@ export function mayStart(manifest, stepId, state) {
   return findings
 }
 
+/**
+ * T-33 on the bytes actually bound: SQL that is not valid UTF-8, or that mentions location
+ * (sync, tables, functions; comments included, deliberately conservative), is STOP.
+ * Unclassifiable bytes are STOP, not PASS.
+ */
+export function classifySqlBytes(step, bytes) {
+  let text
+  try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes) } catch {
+    return [stop('SQL_UNCLASSIFIABLE', `step ${step.id}: SQL bytes are not valid UTF-8; cannot be classified, STOP`)]
+  }
+  return /locat/i.test(text) ? [stop('LOCATION_IN_PACKAGE', `step ${step.id}: bound SQL mentions location; location sync or location objects are excluded from the first K1 package`)] : []
+}
+
+/** Every SQL step needs its bytes: hash match first, then classification. Missing bytes = STOP. */
+export function checkSqlArtifacts(manifest, files, { first = true } = {}) {
+  const findings = []
+  for (const step of manifest.steps.filter(s => s.type === 'SQL')) {
+    const bytes = files[step.id]
+    if (!bytes) { findings.push(stop('SQL_BYTES_MISSING', `step ${step.id}: SQL bytes not supplied (--sql ${step.id}=<file>); cannot check or classify, STOP`)); continue }
+    const bound = checkBoundBytes(step, bytes)
+    findings.push(...bound)
+    if (first && bound.length === 0) findings.push(...classifySqlBytes(step, bytes))
+  }
+  for (const id of Object.keys(files)) {
+    if (!manifest.steps.some(s => s.id === id && s.type === 'SQL')) findings.push(stop('SQL_STEP_UNKNOWN', `--sql ${id}: not an SQL step of the manifest`))
+  }
+  return findings
+}
+
+/** Key names (not values) of a payload, recursively: reward or blueprint data may legitimately mention places. */
+export function payloadKeyNames(value, into = new Set()) {
+  if (Array.isArray(value)) value.forEach(v => payloadKeyNames(v, into))
+  else if (value && typeof value === 'object') for (const [k, v] of Object.entries(value)) { into.add(k); payloadKeyNames(v, into) }
+  return into
+}
+
 // --- Payload rebuild (reuses the WP-C runner; no duplicate of its gates) -------------
 
 export async function checkPayloadAgainstManifest(step, { root } = {}) {
@@ -456,6 +567,8 @@ export async function checkPayloadAgainstManifest(step, { root } = {}) {
   const built = await runner.buildPinnedLivePayload(root ? { root } : {})
   const sha = runner.serializeSyncPayload(built.payload).sha256
   const findings = []
+  const locationKey = [...payloadKeyNames(built.payload)].find(k => /locat/i.test(k))
+  if (locationKey || /locat/i.test(step.rpc ?? '')) findings.push(stop('LOCATION_IN_PACKAGE', `payload or RPC carries a location field (${locationKey ?? step.rpc}); excluded from the first K1 package`))
   if (sha !== step.payload_sha256?.value) findings.push(stop('PAYLOAD_MISMATCH', `payload rebuilt from the mirror (${sha}) differs from the bound SHA256`))
   if (step.expect_version !== built.pin?.version) findings.push(stop('VERSION_MISMATCH', `pinned version ${built.pin?.version} differs from the bound expect_version`))
   return findings
@@ -464,24 +577,29 @@ export async function checkPayloadAgainstManifest(step, { root } = {}) {
 // --- CLI -----------------------------------------------------------------------------
 
 function parseCli(argv) {
-  const o = { sql: [], firstPackage: false, checkDevelop: false, verifyPayload: false }
+  const o = { sql: [], verifyPayload: false }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     const val = () => { if (i + 1 >= argv.length) throw new Error(`${a} needs a value`); return argv[++i] }
     switch (a) {
       case '--manifest': o.manifest = val(); break
+      case '--package-kind': o.packageKind = val(); break
       case '--go-line': o.goLine = val(); break
       case '--repo': o.repo = val(); break
-      case '--first-package': o.firstPackage = true; break
-      case '--check-develop': o.checkDevelop = true; break
+      case '--develop-ref': o.developRef = val(); break
+      case '--main-ref': o.mainRef = val(); break
+      case '--merge-method': o.mergeMethod = val(); break
       case '--verify-payload': o.verifyPayload = true; break
       case '--sql': o.sql.push(val()); break
+      case '--pre-merge': o.preMerge = val(); break
       case '--post-merge': o.postMerge = val(); break
-      case '--main-tree': o.mainTree = val(); break
       default: throw new Error(`unknown argument ${a}`)
     }
   }
   if (!o.manifest) throw new Error('--manifest <file> is required')
+  if (o.packageKind !== 'first' && o.packageKind !== 'later') throw new Error('--package-kind first|later is required')
+  if (o.preMerge && (!o.developRef || !o.mainRef || !['merge', 'squash', 'rebase'].includes(o.mergeMethod))) throw new Error('--pre-merge needs --develop-ref, --main-ref and --merge-method merge|squash|rebase')
+  if (o.postMerge && !o.mainRef) throw new Error('--post-merge needs --main-ref')
   return o
 }
 
@@ -489,25 +607,37 @@ export async function main(argv, { out = s => process.stdout.write(s), err = s =
   let o
   try { o = parseCli(argv) } catch (e) { err(`USAGE: ${e.message}\n`); return 1 }
   const bytes = readFileSync(o.manifest)
-  const checked = checkManifest(bytes, { firstPackage: o.firstPackage })
+  const checked = checkManifest(bytes, { packageKind: o.packageKind })
   const findings = [...checked.findings]
   out(`manifest sha256 (external value for the GO line): ${checked.sha256}\n`)
   if (checked.manifest) {
-    if (o.goLine) findings.push(...checkGoLine(o.goLine, bytes, checked.manifest))
-    const git = (o.checkDevelop || o.sql.length || o.postMerge) ? gitReader(o.repo ?? '.') : null
-    if (o.checkDevelop) findings.push(...checkDevelopBinding(checked.manifest, git))
-    for (const spec of o.sql) {
-      const [id, file] = spec.split('=')
-      const step = checked.manifest.steps.find(s => s.id === id)
-      findings.push(...(step ? checkBoundBytes(step, readFileSync(file)) : [stop('STEP_UNKNOWN', `step ${id} is not in the manifest`)]))
-    }
-    if (o.verifyPayload) {
-      for (const step of checked.manifest.steps.filter(s => s.type === 'OWNER_RPC')) findings.push(...await checkPayloadAgainstManifest(step))
-    }
-    if (o.postMerge) {
-      const step = checked.manifest.steps.find(s => s.id === o.postMerge && s.type === 'OWNER_MERGE')
-      if (!step || !o.mainTree) findings.push(stop('USAGE', '--post-merge needs an OWNER_MERGE step id and --main-tree <oid>'))
-      else findings.push(...checkPostMergeTree(step, o.mainTree).findings)
+    const m = checked.manifest
+    if (o.goLine) findings.push(...checkGoLine(o.goLine, bytes, m))
+    const git = (o.developRef || o.preMerge || o.postMerge) ? gitReader(o.repo ?? '.') : null
+    try {
+      if (o.developRef && !o.preMerge) findings.push(...checkDevelopBinding(m, git, o.developRef))
+      if (o.sql.length || m.steps?.some(s => s.type === 'SQL')) {
+        const files = {}
+        for (const spec of o.sql) { const k = spec.indexOf('='); files[spec.slice(0, k)] = readFileSync(spec.slice(k + 1)) }
+        findings.push(...checkSqlArtifacts(m, files, { first: o.packageKind === 'first' }))
+      }
+      if (o.verifyPayload) for (const step of m.steps.filter(s => s.type === 'OWNER_RPC')) findings.push(...await checkPayloadAgainstManifest(step))
+      if (o.preMerge) {
+        const step = m.steps.find(s => s.id === o.preMerge && s.type === 'OWNER_MERGE')
+        if (!step) findings.push(stop('STEP_UNKNOWN', `${o.preMerge} is not an OWNER_MERGE step of the manifest`))
+        else findings.push(...runPreMerge(step, git, o))
+      }
+      if (o.postMerge) {
+        const step = m.steps.find(s => s.id === o.postMerge && s.type === 'OWNER_MERGE')
+        if (!step) findings.push(stop('STEP_UNKNOWN', `${o.postMerge} is not an OWNER_MERGE step of the manifest`))
+        else {
+          const r = runPostMerge(step, git, o)
+          findings.push(...r.findings)
+          if (r.commit) out(`main ${r.commit} tree ${r.tree} (read from the repository)${r.note ? `: ${r.note}` : ''}\n`)
+        }
+      }
+    } catch (e) {
+      findings.push(stop('CHECK_FAILED', `a read-only check failed and is treated as STOP: ${String(e.message).split('\n')[0]}`))
     }
   }
   for (const f of findings) out(`STOP ${f.code}: ${f.message}\n`)
