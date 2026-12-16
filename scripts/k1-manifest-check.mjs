@@ -26,7 +26,9 @@
 //        Runs: bytes+structure+hashes+self reference+location (manifest), GO line, develop head/tree,
 //        bound SQL bytes + analysable-subset classification + object list, and for every OWNER_RPC step
 //        the runner file and migration artifacts (Git blobs) and the payload rebuilt through the WP-C runner.
-//   --mode continue --manifest <f> --step <id> --state <file>     (T-36, section 5.4)
+//   --mode continue --manifest <f> --step <id> --state <file>     (T-36, section 5.4; checks the consistency of a
+//        caller-supplied state file, not its origin or truth)
+//   --runner-root <dir> (bind): checkout whose files are executed/read for the payload (default --repo)
 //   --mode pre-merge  --rehearsal ... --step <id> --develop-ref <r/b> --main-ref <r/b> --merge-method <m>
 //   --mode post-merge --rehearsal ... --step <id> --main-ref <r/b>
 //   There is no package kind argument: OWNER_MERGE and location are excluded for every package here, and a
@@ -40,6 +42,7 @@
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
+import { join, posix, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 export const STEP_TYPES = ['SQL', 'OWNER_RPC', 'OWNER_MERGE', 'AUTO_DEPLOY']
@@ -235,7 +238,17 @@ export function checkManifestStructure(manifest, { successorInForce = false, reh
     }
     if (step.type === 'SQL' || step.type === 'OWNER_RPC') {
       const key = step.type === 'SQL' ? 'sql_sha256' : 'payload_sha256'
-      if (step.type === 'SQL') need(Array.isArray(step.objects) && step.objects.length > 0 && step.objects.every(isString), 'STEP_BINDING', `${p}.objects (database objects the SQL touches) missing`)
+      if (step.type === 'SQL') {
+        need(Array.isArray(step.objects) && step.objects.length > 0 && step.objects.every(isString), 'STEP_BINDING', `${p}.objects (database objects the SQL touches) missing`)
+        // Effects of referenced objects (functions, views, triggers, rules, policies) cannot be seen from the SQL text.
+        // Without a separate, named dependency review covering exactly the objects: STOP. The review is an attestation
+        // recorded in the manifest, not something this script verifies.
+        const r = step.dependency_review
+        const same = r && Array.isArray(r.objects) && Array.isArray(step.objects) && JSON.stringify([...r.objects].map(x => String(x).toLowerCase()).sort()) === JSON.stringify([...step.objects].map(x => String(x).toLowerCase()).sort())
+        if (!r || r.result !== 'PASS' || !/^\d{4}-\d{2}-\d{2}$/.test(r.date ?? '') || !isString(r.scope) || !same) {
+          findings.push(stop('SQL_EFFECTS_UNVERIFIED', `${p}.dependency_review needs result PASS, date, scope and exactly the step's objects: indirect effects (functions, views, triggers) are not visible from SQL text, so no exclusion is claimed without it`))
+        }
+      }
       const err = checkHashStatement(step[key], 'SHA256', `${p}.${key}`)
       if (err) findings.push(stop('HASH_INVALID', err))
       const ev = step.develop_evidence
@@ -253,6 +266,15 @@ export function checkManifestStructure(manifest, { successorInForce = false, reh
       need(isString(step.rpc) && step.rpc.startsWith('public.'), 'STEP_BINDING', `${p}.rpc must be schema-qualified`)
       need(isString(step.expect_version), 'STEP_BINDING', `${p}.expect_version missing`)
       need(isString(step.runner_file_path) && isString(step.migration_file_path), 'STEP_BINDING', `${p}.runner_file_path and migration_file_path missing`)
+      if (!Array.isArray(step.payload_inputs) || step.payload_inputs.length === 0) {
+        findings.push(stop('STEP_BINDING', `${p}.payload_inputs missing: every file the payload rebuild reads (runner, TypeScript modules, mirror data, lock file) must be bound`))
+      } else {
+        step.payload_inputs.forEach((x, k) => {
+          need(isString(x?.path), 'STEP_BINDING', `${p}.payload_inputs[${k}].path missing`)
+          const err = checkHashStatement(x?.sha256, 'SHA256', `${p}.payload_inputs[${k}].sha256`)
+          if (err) findings.push(stop('HASH_INVALID', err))
+        })
+      }
     }
     if (step.type === 'OWNER_MERGE') {
       need(rehearsal === true, 'OWNER_MERGE_NOT_EXECUTABLE', `${p}: OWNER_MERGE is not executable (WP-I safeguard unproven; the first K1 package excludes it); allowed only as an explicit rehearsal`)
@@ -642,15 +664,93 @@ export function payloadKeyNames(value, into = new Set()) {
 
 // --- Payload rebuild (reuses the WP-C runner; no duplicate of its gates) -------------
 
-export async function checkPayloadAgainstManifest(step, { root } = {}) {
-  const runner = await import('./sync-scmdb-blueprint-catalog.mjs')
-  const built = await runner.buildPinnedLivePayload(root ? { root } : {})
-  const sha = runner.serializeSyncPayload(built.payload).sha256
+const TS_ENTRY_MODULES = ['lib/blueprints/blueprint-dataset.ts', 'lib/blueprints/blueprint-reward-extractor.ts', 'lib/blueprints/blueprint-sync-payload.ts']
+const FIXED_INPUTS = ['package-lock.json']
+
+/**
+ * Every file the WP-C runner reads for the payload rebuild, derived from the Git blobs at the bound
+ * commit (never from the working copy): the runner, the TypeScript module closure (same relative-import
+ * rule as the runner), the mirror files of the LIVE channel, the lock file (it pins the TypeScript
+ * version the runner transpiles with; node_modules is not tracked in Git, see checkTypescriptPin). Returns sorted repository paths.
+ */
+export function payloadInputPaths(git, commit, runnerPath) {
+  const text = path => git.blobBytes(git.blobOid(commit, path)).toString('utf8')
+  const paths = new Set([runnerPath, ...FIXED_INPUTS])
+  const seen = new Set()
+  const visit = file => {
+    if (seen.has(file)) return
+    seen.add(file); paths.add(file)
+    const out = text(file)
+    for (const m of out.matchAll(/from\s+(['"])(\.{1,2}\/[^'"]+)\1/g)) {
+      visit(posix.join(posix.dirname(file), `${m[2]}.ts`))
+    }
+  }
+  TS_ENTRY_MODULES.forEach(visit)
+  const latest = JSON.parse(text('data/scmdb/latest.json'))
+  const files = latest?.channels?.live?.files
+  if (!files?.crafting_blueprints || !files?.merged) throw new Error('mirror manifest has no LIVE channel files')
+  paths.add('data/scmdb/latest.json'); paths.add(`data/scmdb/${files.crafting_blueprints}`); paths.add(`data/scmdb/${files.merged}`)
+  return [...paths].sort()
+}
+
+/** Working-copy bytes of each bound input must equal the Git blob at the commit and the bound SHA256. */
+export function verifyBoundInputs(git, root, commit, inputs) {
   const findings = []
+  for (const input of inputs) {
+    let blobSha
+    try { blobSha = sha256Hex(git.blobBytes(git.blobOid(commit, input.path))) } catch { findings.push(stop('INPUT_BLOB_MISSING', `${input.path}: not in the bound commit`)); continue }
+    let disk
+    try { disk = sha256Hex(readFileSync(join(root, input.path))) } catch { findings.push(stop('INPUT_DISK_MISSING', `${input.path}: not readable in the runner root`)); continue }
+    if (blobSha !== input.sha256?.value) findings.push(stop('INPUT_BLOB_MISMATCH', `${input.path}: Git blob at the bound commit differs from the bound SHA256`))
+    if (disk !== blobSha) findings.push(stop('INPUT_DISK_MISMATCH', `${input.path}: the file that would be executed or read differs from the Git blob at the bound commit`))
+  }
+  return findings
+}
+
+/** The installed TypeScript (untracked node_modules) must be the version pinned by the bound lock file; its bytes are not hashed. */
+export function checkTypescriptPin(git, root, commit) {
+  try {
+    const lock = JSON.parse(git.blobBytes(git.blobOid(commit, 'package-lock.json')).toString('utf8'))
+    const pinned = lock?.packages?.['node_modules/typescript']?.version
+    const installed = JSON.parse(readFileSync(join(root, 'node_modules/typescript/package.json'), 'utf8')).version
+    if (!pinned || pinned !== installed) return [stop('TYPESCRIPT_MISMATCH', `installed typescript ${installed} differs from the version pinned by the bound lock file (${pinned}); run npm ci first`)]
+    return []
+  } catch (e) {
+    return [stop('TYPESCRIPT_UNKNOWN', `typescript pin could not be verified (${String(e.message).split('\n')[0]}); STOP`)]
+  }
+}
+
+/**
+ * Rebuilds the payload with exactly the bound runner. The rebuild is run only after the runner and
+ * every payload input (bound list equals the derived list) are proven byte-identical to the bound
+ * Git blobs; the runner is imported from the runner root, not from the checker's own directory;
+ * the files are re-hashed afterwards and any change during the rebuild is STOP. Unverified code is never imported.
+ */
+export async function checkPayloadAgainstManifest(step, { git, root }) {
+  const findings = []
+  const commit = step.runner_commit_gitoid.value
+  let derived
+  try { derived = payloadInputPaths(git, commit, step.runner_file_path) } catch (e) {
+    return [stop('PAYLOAD_INPUTS_UNKNOWN', `step ${step.id}: payload inputs cannot be derived from the bound commit (${String(e.message).split('\n')[0]}); STOP`)]
+  }
+  const bound = (step.payload_inputs ?? []).map(x => x.path).sort()
+  if (JSON.stringify(bound) !== JSON.stringify(derived)) {
+    return [stop('PAYLOAD_INPUTS_MISMATCH', `step ${step.id}: bound payload_inputs differ from the files the rebuild reads (missing ${JSON.stringify(derived.filter(x => !bound.includes(x)))}, extra ${JSON.stringify(bound.filter(x => !derived.includes(x)))})`)]
+  }
+  const inputs = step.payload_inputs
+  findings.push(...verifyBoundInputs(git, root, commit, inputs), ...checkTypescriptPin(git, root, commit))
+  if (!inputs.some(x => x.path === step.runner_file_path && x.sha256.value === step.runner_file_sha256?.value)) {
+    findings.push(stop('RUNNER_INPUT_MISMATCH', `step ${step.id}: the bound runner file hash is not the one listed in payload_inputs`))
+  }
+  if (findings.length) return findings
+  const runner = await import(pathToFileURL(join(root, step.runner_file_path)).href)
+  const built = await runner.buildPinnedLivePayload({ root: pathToFileURL(`${resolve(root)}/`) })
+  const sha = runner.serializeSyncPayload(built.payload).sha256
   const locationKey = [...payloadKeyNames(built.payload)].find(k => /locat/i.test(k))
-  if (locationKey || /locat/i.test(step.rpc ?? '')) findings.push(stop('LOCATION_IN_PACKAGE', `payload or RPC carries a location field (${locationKey ?? step.rpc}); excluded from the first K1 package`))
-  if (sha !== step.payload_sha256?.value) findings.push(stop('PAYLOAD_MISMATCH', `payload rebuilt from the mirror (${sha}) differs from the bound SHA256`))
+  if (locationKey || /locat/i.test(step.rpc ?? '')) findings.push(stop('LOCATION_IN_PACKAGE', `payload or RPC carries a location field (${locationKey ?? step.rpc}); excluded`))
+  if (sha !== step.payload_sha256?.value) findings.push(stop('PAYLOAD_MISMATCH', `payload rebuilt with the bound runner (${sha}) differs from the bound SHA256`))
   if (step.expect_version !== built.pin?.version) findings.push(stop('VERSION_MISMATCH', `pinned version ${built.pin?.version} differs from the bound expect_version`))
+  findings.push(...verifyBoundInputs(git, root, commit, inputs).map(f => ({ ...f, message: `changed during the rebuild: ${f.message}` })))
   return findings
 }
 
@@ -668,6 +768,7 @@ function parseCli(argv) {
       case '--manifest': o.manifest = val(); break
       case '--go-line': o.goLine = val(); break
       case '--repo': o.repo = val(); break
+      case '--runner-root': o.runnerRoot = val(); break
       case '--develop-ref': o.developRef = val(); break
       case '--main-ref': o.mainRef = val(); break
       case '--merge-method': o.mergeMethod = val(); break
@@ -705,16 +806,18 @@ export async function main(argv, { out = s => process.stdout.write(s), err = s =
     try {
       if (o.mode === 'bind') {
         const git = gitReader(o.repo)
+        const runnerRoot = o.runnerRoot ?? o.repo
+        const runnerGit = gitReader(runnerRoot)
         findings.push(...checkGoLine(o.goLine, bytes, m)); ran.push('GO line binding')
         findings.push(...checkDevelopBinding(m, git, o.developRef)); ran.push('develop head/tree/algorithm against the live remote')
         const files = {}
         for (const spec of o.sql) { const k = spec.indexOf('='); files[spec.slice(0, k)] = readFileSync(spec.slice(k + 1)) }
-        findings.push(...checkSqlArtifacts(m, files)); ran.push('SQL bytes, analysable-subset classification, object list')
+        findings.push(...checkSqlArtifacts(m, files)); ran.push('SQL bytes, analysable-subset classification, object list, attested dependency review present')
         for (const step of m.steps.filter(x => x.type === 'OWNER_RPC')) {
-          findings.push(...checkGitArtifact(git, step.runner_commit_gitoid.value, step.runner_file_path, { gitoid: step.runner_file_gitoid, sha256: step.runner_file_sha256 }, `step ${step.id} runner`))
+          findings.push(...checkGitArtifact(runnerGit, step.runner_commit_gitoid.value, step.runner_file_path, { gitoid: step.runner_file_gitoid, sha256: step.runner_file_sha256 }, `step ${step.id} runner`))
           findings.push(...checkGitArtifact(git, m.develop_head_gitoid.value, step.migration_file_path, { sha256: step.migration_sha256 }, `step ${step.id} migration`))
-          findings.push(...await checkPayloadAgainstManifest(step))
-          ran.push(`step ${step.id}: runner and migration Git blobs, payload rebuilt through the WP-C runner`)
+          findings.push(...await checkPayloadAgainstManifest(step, { git: runnerGit, root: runnerRoot }))
+          ran.push(`step ${step.id}: runner and migration Git blobs, all payload inputs byte-identical to the bound blobs, payload rebuilt with exactly that runner`)
         }
       } else if (o.mode === 'continue') {
         const state = JSON.parse(readFileSync(o.state, 'utf8'))
@@ -736,7 +839,11 @@ export async function main(argv, { out = s => process.stdout.write(s), err = s =
     }
   }
   for (const f of findings) out(`STOP ${f.code}: ${f.message}\n`)
-  if (findings.length === 0) out(`PASS (mode ${o.mode}${o.rehearsal ? ', rehearsal only, nothing is executable' : ''}): ${ran.join('; ')}. Evidence for exactly these checks, no other claim, no GO, no merge or production release\n`)
+  const limits = {
+    bind: ' Limits: location exclusion is a textual and declared-object check plus an ATTESTED dependency review; effects of referenced database objects (functions, views, triggers) are not verified by this script. The installed TypeScript is checked by version against the lock file, not by bytes. Revisions are a point-in-time observation, not an atomic safeguard.',
+    continue: ' Limits: this checks the consistency of the supplied state file only; the origin and actual validity of status, session and preconditions are NOT verified, so this PASS is no confirmed status and no release.',
+  }[o.mode] ?? ''
+  if (findings.length === 0) out(`PASS (mode ${o.mode}${o.rehearsal ? ', rehearsal only, nothing is executable' : ''}): ${ran.join('; ')}. Evidence for exactly these checks, no other claim, no GO, no merge or production release.${limits}\n`)
   return findings.length === 0 ? 0 : 2
 }
 

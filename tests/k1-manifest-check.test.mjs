@@ -3,10 +3,11 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, writeFileSync, readFileSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import {
   checkBoundBytes, checkDevelopBinding, checkGitArtifact, checkGoLine, checkHashStatement, checkManifest, checkPayloadAgainstManifest,
-  checkPostMergeTree, checkPreMerge, checkSqlArtifacts, classifySqlBytes, gitReader, main, mayStart, observeForMerge, resolveFreshRef, runPostMerge, runPreMerge, sha256Hex,
+  checkPostMergeTree, checkPreMerge, checkSqlArtifacts, classifySqlBytes, gitReader, main, mayStart, observeForMerge, payloadInputPaths, resolveFreshRef, runPostMerge, runPreMerge, sha256Hex, verifyBoundInputs,
 } from '../scripts/k1-manifest-check.mjs'
 
 // K1 work package WP-D: manifest check script (plan tests T-05 to T-08 and T-33 to T-38).
@@ -23,7 +24,7 @@ function baseManifest() {
     id, order, type: 'SQL', actor: 'engineer', target: 'DEVELOP - Synthetic Target',
     depends_on: [], resumable_after_stop: false, preconditions: ['precheck PASS'],
     expected_state: 'state after step', postcheck: 'read-only count check',
-    objects: ["public.synthetic_table"], sql_sha256: sha('1'), develop_evidence: { result: 'PASS', date: '2026-12-16', sha256: sha('1') },
+    objects: ['public.synthetic_table'], dependency_review: { result: 'PASS', date: '2026-12-16', scope: 'triggers, views, functions, rules, policies', objects: ['public.synthetic_table'] }, sql_sha256: sha('1'), develop_evidence: { result: 'PASS', date: '2026-12-16', sha256: sha('1') },
     ...extra,
   })
   return {
@@ -365,14 +366,66 @@ test('T-36: missing or empty identities and hashes are refused, never "equal"', 
 
 // --- WP-C reuse and CLI ---------------------------------------------------------------
 
-test('payload check reuses the WP-C runner serialization', async () => {
+const REAL_ROOT = fileURLToPath(new URL('../', import.meta.url))
+const RUNNER_PATH = 'scripts/sync-scmdb-blueprint-catalog.mjs'
+
+/** An OWNER_RPC step bound to the real runner at the real HEAD, with every payload input bound. */
+let realStepCache
+async function realRpcStep(mutate = () => {}) {
+  if (realStepCache) { const step = structuredClone(realStepCache.step); mutate(step); return { ...realStepCache, step } }
+  const reader = gitReader(REAL_ROOT)
+  const head = reader.revParse('HEAD')
   const runner = await import('../scripts/sync-scmdb-blueprint-catalog.mjs')
   const built = await runner.buildPinnedLivePayload()
-  const sha256 = runner.serializeSyncPayload(built.payload).sha256
-  const step = { id: 'R', type: 'OWNER_RPC', payload_sha256: { type: 'SHA256', value: sha256 }, expect_version: built.pin.version }
-  assert.deepEqual(await checkPayloadAgainstManifest(step), [])
-  assert.deepEqual(codes(await checkPayloadAgainstManifest({ ...step, payload_sha256: sha('0') })), ['PAYLOAD_MISMATCH'])
-  assert.deepEqual(codes(await checkPayloadAgainstManifest({ ...step, expect_version: '0.0.0' })), ['VERSION_MISMATCH'])
+  const payloadSha = { type: 'SHA256', value: runner.serializeSyncPayload(built.payload).sha256 }
+  const blobSha = path => ({ type: 'SHA256', value: sha256Hex(reader.blobBytes(reader.blobOid(head, path))) })
+  const step = {
+    id: 'R', order: 4, type: 'OWNER_RPC', actor: 'owner', target: 'PRODUCTION - Synthetic Target', depends_on: ['A'],
+    resumable_after_stop: false, preconditions: ['p'], expected_state: 's', postcheck: 'counts',
+    rpc: 'public.sync_scmdb_blueprint_catalog', expect_version: built.pin.version,
+    runner_commit_gitoid: { type: 'GITOID', algorithm: 'sha1', value: head }, runner_file_path: RUNNER_PATH,
+    runner_file_gitoid: { type: 'GITOID', algorithm: 'sha1', value: reader.blobOid(head, RUNNER_PATH) }, runner_file_sha256: blobSha(RUNNER_PATH),
+    migration_file_path: 'database/migrations/m.sql', migration_sha256: sha('7'),
+    payload_inputs: payloadInputPaths(reader, head, RUNNER_PATH).map(path => ({ path, sha256: blobSha(path) })),
+    payload_sha256: payloadSha, develop_evidence: { result: 'PASS', date: '2026-12-16', sha256: payloadSha },
+  }
+  realStepCache = { step: structuredClone(step), reader, head }
+  mutate(step)
+  return { step, reader, head }
+}
+
+test('payload rebuild: all inputs bound, byte-identical to the blobs, rebuilt with exactly the bound runner', async () => {
+  const { step, reader } = await realRpcStep()
+  const paths = step.payload_inputs.map(x => x.path)
+  for (const needed of [RUNNER_PATH, 'lib/blueprints/blueprint-sync-payload.ts', 'data/scmdb/latest.json', 'package-lock.json']) assert.ok(paths.includes(needed), needed)
+  assert.ok(paths.some(x => /^data\/scmdb\/.+\.json$/.test(x) && x !== 'data/scmdb/latest.json'))
+  assert.deepEqual(await checkPayloadAgainstManifest(step, { git: reader, root: REAL_ROOT }), [])
+})
+
+test('payload rebuild: runner/blob/input divergence is STOP and nothing unverified is imported', async () => {
+  const stop = async (mutate, code, opts) => {
+    const { step, reader } = await realRpcStep(mutate)
+    assert.ok(codes(await checkPayloadAgainstManifest(step, { git: reader, root: REAL_ROOT, ...opts })).includes(code), code)
+  }
+  await stop(step => { step.payload_sha256 = sha('9') }, 'PAYLOAD_MISMATCH')
+  await stop(step => { step.expect_version = '0.0.0' }, 'VERSION_MISMATCH')
+  await stop(step => { step.payload_inputs.pop() }, 'PAYLOAD_INPUTS_MISMATCH')
+  await stop(step => { step.payload_inputs.push({ path: 'extra.txt', sha256: sha('1') }) }, 'PAYLOAD_INPUTS_MISMATCH')
+  await stop(step => { step.payload_inputs.find(x => x.path.startsWith('lib/blueprints/blueprint-sync-payload')).sha256 = sha('9') }, 'INPUT_BLOB_MISMATCH')
+  await stop(step => { step.payload_inputs.find(x => x.path === RUNNER_PATH).sha256 = sha('9') }, 'RUNNER_INPUT_MISMATCH')
+  // The verified runner (bound commit) and the one that would be used (another checkout) fall apart: no import, no PASS.
+  const other = remoteFixture()
+  other.commit('x.txt', 'x\n', 'x')
+  await stop(() => {}, 'PAYLOAD_INPUTS_UNKNOWN', { git: gitReader(other.dir) })
+  // Same commit, different bytes on disk, or files missing in the runner root.
+  const { dir, commit } = fixtureRepo()
+  const head = commit('scripts/runner.mjs', 'bound\n', 'c1')
+  const rg = gitReader(dir)
+  const inputs = [{ path: 'scripts/runner.mjs', sha256: { type: 'SHA256', value: sha256Hex(Buffer.from('bound\n')) } }]
+  assert.deepEqual(verifyBoundInputs(rg, dir, head, inputs), [])
+  writeFileSync(join(dir, 'scripts/runner.mjs'), 'other runner\n')
+  assert.deepEqual(codes(verifyBoundInputs(rg, dir, head, inputs)), ['INPUT_DISK_MISMATCH'])
+  assert.deepEqual(codes(verifyBoundInputs(rg, mkdtempSync(join(tmpdir(), 'k1-wpd-empty-')), head, inputs)), ['INPUT_DISK_MISSING'])
 })
 
 const cli = async argv => { let text = ''; const code = await main(argv, { out: s => { text += s }, err: s => { text += s } }); return { code, text } }
@@ -412,25 +465,16 @@ async function bindScenario({ sql = {}, mutate = () => {} } = {}) {
   const gitoid = v => ({ type: 'GITOID', algorithm: 'sha1', value: v })
   const m = baseManifest()
   m.develop_head_gitoid = gitoid(dev); m.develop_tree_gitoid = gitoid(reader.treeOf(dev)); m.base_main_gitoid = gitoid(g('rev-parse', 'main'))
-  const runnerSha = { type: 'SHA256', value: sha256Hex(Buffer.from('runner\n')) }
-  const runtimeRunner = await import('../scripts/sync-scmdb-blueprint-catalog.mjs')
-  const built = await runtimeRunner.buildPinnedLivePayload()
-  const payloadSha = { type: 'SHA256', value: runtimeRunner.serializeSyncPayload(built.payload).sha256 }
-  m.steps.push({
-    id: 'R', order: 4, type: 'OWNER_RPC', actor: 'owner', target: 'PRODUCTION - Synthetic Target', depends_on: ['A'],
-    resumable_after_stop: false, preconditions: ['p'], expected_state: 's', postcheck: 'counts',
-    rpc: 'public.sync_scmdb_blueprint_catalog', expect_version: built.pin.version,
-    runner_commit_gitoid: gitoid(dev), runner_file_path: 'scripts/runner.mjs', runner_file_gitoid: gitoid(reader.blobOid(dev, 'scripts/runner.mjs')), runner_file_sha256: runnerSha,
-    migration_file_path: 'database/migrations/m.sql', migration_sha256: { type: 'SHA256', value: sha256Hex(Buffer.from(migrationBytes)) },
-    payload_sha256: payloadSha, develop_evidence: { result: 'PASS', date: '2026-12-16', sha256: payloadSha },
-  })
+  const migrationSha = { type: 'SHA256', value: sha256Hex(Buffer.from(migrationBytes)) }
+  const { step } = await realRpcStep(x => { x.migration_sha256 = migrationSha })
+  m.steps.push(step)
   void runner
   mutate(m, { reader, dev })
   const out = mkdtempSync(join(tmpdir(), 'k1-wpd-bind-'))
   const sqlArgs = bindSql(out, m, sql)
   const file = writeManifest(out, m)
   const go = `GO package=${m.package_id} workpackage=${m.workpackage_id} target="${m.target_display_name}" manifest-sha256=${sha256Hex(readFileSync(file))}`
-  const argv = ['--mode', 'bind', '--manifest', file, '--go-line', go, '--repo', dir, '--develop-ref', 'origin/develop', ...sqlArgs]
+  const argv = ['--mode', 'bind', '--manifest', file, '--go-line', go, '--repo', dir, '--develop-ref', 'origin/develop', '--runner-root', REAL_ROOT, ...sqlArgs]
   return { ...f, reader, dev, m, file, argv, sqlArgs, go, out }
 }
 
@@ -505,6 +549,26 @@ test('T-33 via CLI: dynamic or unanalysable SQL is STOP even with a correct hash
   assert.equal((await cli((await bindScenario({ sql: { A: 'insert into public.synthetic_table (id) values (1);\n' } })).argv)).code, 0)
 })
 
+test('T-33: neutral-named functions and indirect effects need an attested dependency review, and the PASS states its limit', async () => {
+  const sql = { A: 'select public.harmless();\n' }
+  const noReview = await bindScenario({ sql, mutate: m => { m.steps[0].objects = ['public.harmless']; delete m.steps[0].dependency_review } })
+  const stopped = await cli(noReview.argv)
+  assert.equal(stopped.code, 2)
+  assert.match(stopped.text, /SQL_EFFECTS_UNVERIFIED/)
+  // A review that covers other objects than the step's is no review.
+  const wrong = await bindScenario({ sql, mutate: m => { m.steps[0].objects = ['public.harmless'] } })
+  assert.match((await cli(wrong.argv)).text, /SQL_EFFECTS_UNVERIFIED/)
+  const ok = await bindScenario({ sql, mutate: m => { m.steps[0].objects = ['public.harmless']; m.steps[0].dependency_review.objects = ['public.harmless'] } })
+  const pass = await cli(ok.argv)
+  assert.equal(pass.code, 0, pass.text)
+  assert.match(pass.text, /ATTESTED dependency review/)
+  assert.match(pass.text, /effects of referenced database objects.*not verified by this script/)
+  for (const bad of [{ result: 'FAIL' }, { date: 'yesterday' }, { scope: '' }]) {
+    const b = await bindScenario({ mutate: m => { Object.assign(m.steps[0].dependency_review, bad) } })
+    assert.match((await cli(b.argv)).text, /SQL_EFFECTS_UNVERIFIED/)
+  }
+})
+
 test('T-33: the payload key names (not values) are scanned for location fields', async () => {
   const { payloadKeyNames } = await import('../scripts/k1-manifest-check.mjs')
   assert.ok([...payloadKeyNames({ p_rows: [{ a: 1, location_id: 2 }] })].some(k => /locat/i.test(k)))
@@ -546,6 +610,7 @@ test('CLI continue (T-36): reachable, hash computed from the manifest bytes, mis
   const ok = await cli(state({}))
   assert.equal(ok.code, 0, ok.text)
   assert.match(ok.text, /continuation of step C/)
+  assert.match(ok.text, /consistency of the supplied state file only.*NOT verified/)
   // a state claiming a different bound hash than the real manifest: STOP
   assert.match((await cli(state({ boundManifestSha256: hex('c') }))).text, /MANIFEST_CHANGED/)
   // missing session identities and hash: STOP
