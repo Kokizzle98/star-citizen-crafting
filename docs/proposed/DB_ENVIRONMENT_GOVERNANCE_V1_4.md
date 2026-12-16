@@ -1,253 +1,250 @@
 ---
-name: DB Environment Governance v1.4 – Web-Nachfolgeentwurf Paket-GO (K1)
+name: DB Environment Governance v1.4 – Web successor draft, package GO (K1)
 status: PROPOSED
-version: 1.4-web-entwurf-6a (nicht FROZEN, nicht adoptiert; OWNER_MERGE aus dem ersten K1-Paket ausgeschlossen, Owner-Richtung 2026-12-15)
-stand: 2026-12-15
-autor: Web-Primary-Engineer (Claude Code), auf Auftrag VG-20261215-reviewer-k1-owner-plan
+version: 1.4-web-draft-6a (not FROZEN, not adopted; OWNER_MERGE excluded from the first K1 package, owner direction 2026-12-15)
+date: 2026-12-15
+author: Web primary engineer (Claude Code), on assignment VG-20261215-reviewer-k1-owner-plan
 ---
 
-> **Repository note (WP-B, English).** This is the PROPOSED v1.4 successor draft of `DB_ENVIRONMENT_GOVERNANCE_V1_3.md`, brought into the repository unchanged in substance from the Web engineer draft 6a (source SHA-256 `4e049298…9f1a` in the shared exchange folder). It is **not FROZEN, not adopted and not a GO**; FROZEN `DB_ENVIRONMENT_GOVERNANCE_V1_3.md` stays authoritative. The draft text is German (owner dialog language); Part B rule text is English. Four passages (observed state of merge/deploy safeguards and Production backups) were generalized for the public-repository boundary (`AGENTS.md`); no rule text was changed. Source reference paths in section 0 point to a private exchange folder and are not repository files.
+> **Repository note (WP-B).** This is the PROPOSED v1.4 successor draft of `DB_ENVIRONMENT_GOVERNANCE_V1_3.md`, brought into the repository from the Web engineer draft 6a (source SHA-256 `4e049298…9f1a` in the shared exchange folder). It is **not FROZEN, not adopted and not a GO**; FROZEN `DB_ENVIRONMENT_GOVERNANCE_V1_3.md` stays authoritative. The text was translated from German into English without intended change of substance; the German original stays in the private exchange folder. Four passages (observed state of merge/deploy safeguards and Production backups) were generalized for the public-repository boundary (`AGENTS.md`); no rule text was changed. Source reference paths in section 0 point to a private exchange folder and are not repository files.
 
-# DB Environment Governance v1.4 (Web-Entwurf): Paket-GO für Production-SQL und K1-RPC
+# DB Environment Governance v1.4 (Web Draft): Package GO for Production SQL and K1 RPC
 
-> **Status und Wirkung.** Entwurf zur Prüfung durch Reviewer und Owner. Er ist **keine geltende Regel**, kein Workpackage-, Merge-, Release- oder Production-GO und genehmigt keine Aktion. Bis zu einem nach dem FROZEN-Lebenszyklus eingeführten Nachfolger gilt `docs/frozen/DB_ENVIRONMENT_GOVERNANCE_V1_3.md` unverändert (Stand `develop` `2234b6d2822a9528184a3ccf917ae53f5c5593e5`, `main` `e7f4fe3d408abf02c7a9aa9101d3ac33fb88a1d0`). Texte im Modus „soll/darf künftig" beschreiben das Ziel, nicht den Ist-Zustand.
+> **Status and effect.** Draft for review by Reviewer and Owner. It is **not a valid rule**, not a workpackage, merge, release or Production GO, and it approves no action. Until a successor introduced under the FROZEN lifecycle exists, `docs/frozen/DB_ENVIRONMENT_GOVERNANCE_V1_3.md` applies unchanged (state `develop` `2234b6d2822a9528184a3ccf917ae53f5c5593e5`, `main` `e7f4fe3d408abf02c7a9aa9101d3ac33fb88a1d0`). Texts in the mode "should/may in future" describe the target, not the actual state.
 
-## 0. Prüfgrundlage und Nicht-Geprüftes
+## 0. Basis of Review and What Was Not Reviewed
 
-- **Quellfassungen (SHA-256):** Reviewer-Entwurf `reviews/2026-12-15_k1_package_go/DB_ENVIRONMENT_GOVERNANCE_V1_4_PROPOSED.md` = `595369C4…F1140`; `schnittstellen/SCMDB_KANAL_SYNC_PROPOSED_v0.1.md` = `7A45443C…EB56` (beide wie in der Übergabe, vor der Prüfung nachgerechnet).
-- **Repo-Belege:** Repo `Kokizzle98/star-citizen-crafting`, Commit `2234b6d2822a9528184a3ccf917ae53f5c5593e5`. Genannte Regeln: DB-ENV-04 bis -12 (`docs/frozen/DB_ENVIRONMENT_GOVERNANCE_V1_3.md`), VECTOR Governance §3.3/§7, Rollback Policy §§9, 11 (`docs/frozen/`).
-- **Nicht belegt:** Production-/DEVELOP-Runtime, installierte RPC-Definition und Grants, Supabase-Backups und Restore, Docker/CLI-Funktion, tatsächliches Vercel-Verhalten (Trigger, Steuerbarkeit, Dauer), Upstream-Frische. Wo der Entwurf darauf angewiesen ist, steht es als Vorbedingung oder `NOT_VERIFIED`.
+- **Source versions (SHA-256):** Reviewer draft `reviews/2026-12-15_k1_package_go/DB_ENVIRONMENT_GOVERNANCE_V1_4_PROPOSED.md` = `595369C4…F1140`; `schnittstellen/SCMDB_KANAL_SYNC_PROPOSED_v0.1.md` = `7A45443C…EB56` (both as in the handover, recomputed before the review).
+- **Repo evidence:** Repo `Kokizzle98/star-citizen-crafting`, commit `2234b6d2822a9528184a3ccf917ae53f5c5593e5`. Rules cited: DB-ENV-04 to -12 (`docs/frozen/DB_ENVIRONMENT_GOVERNANCE_V1_3.md`), VECTOR Governance §3.3/§7, Rollback Policy §§9, 11 (`docs/frozen/`).
+- **Not evidenced:** Production/DEVELOP runtime, installed RPC definition and grants, Supabase backups and restore, Docker/CLI function, actual Vercel behavior (trigger, controllability, duration), upstream freshness. Where the draft depends on these, it is stated as a precondition or `NOT_VERIFIED`.
 
-## 0.1 Aufbau und Fortgeltung (Vollständigkeit des Nachfolgers)
+## 0.1 Structure and Continued Validity (Completeness of the Successor)
 
-Dieser Entwurf besteht aus **Teil A** (Abschnitte 1 bis 10: Begriffe, Klauselmatrix, neue Paketregeln) und **Teil B** (vollständiger Vertragstext). Teil B enthält den Zweck, die Beziehungen und **DB-ENV-01 bis DB-ENV-12 vollständig und wörtlich aus v1.3** (Blob-Stand `develop` `2234b6d2822a9528184a3ccf917ae53f5c5593e5`), jeweils mit einem **Änderungsblock v1.4**, wo Teil A eine Regel ändert. Fortgeltung: Eine Regel ohne Änderungsblock gilt unverändert fort; bei Widerspruch zwischen v1.3-Text und Änderungsblock geht der Änderungsblock vor; Teil A konkretisiert die Änderungsblöcke. Der Nachfolger ersetzt v1.3 vollständig erst nach FROZEN-Einführung. Teil B ist eine mechanische Übernahme und keine neue Entscheidung.
+This draft consists of **Part A** (sections 1 to 10: terms, clause matrix, new package rules) and **Part B** (complete contract text). Part B contains the purpose, the relations and **DB-ENV-01 to DB-ENV-12 completely and verbatim from v1.3** (blob state `develop` `2234b6d2822a9528184a3ccf917ae53f5c5593e5`), each with a **v1.4 change block** where Part A changes a rule. Continued validity: A rule without a change block continues to apply unchanged; if the v1.3 text and a change block conflict, the change block prevails; Part A makes the change blocks concrete. The successor replaces v1.3 completely only after FROZEN introduction. Part B is a mechanical carry-over and not a new decision.
 
-## 1. Begriffe
+## 1. Terms
 
-- **Paket:** endliche, geordnete, unveränderliche Liste von Schritten mit Manifest und Manifest-SHA-256.
-- **Schritt:** eine Aktion mit genau einem Akteur. Typen: `SQL` (Engineer führt aus), `OWNER_RPC` (Owner führt den K1-Runner aus), `OWNER_MERGE` (Owner merged in GitHub), `AUTO_DEPLOY` (Vercel baut aus `main`; wird nur **beobachtet**, kein Akteur-Schritt).
-- **Paket-GO:** ein ausdrücklicher Owner-Akt, der alle Schritte des Pakets gemeinsam, aber je Schritt vollständig und getrennt bindet (Abschnitt 3). Kein Test, kein PR, kein Merge ist ein Paket-GO. Aussteller ist ausschließlich der Owner (wie DB-ENV-10 A.3).
-- **Write-Fenster:** Zeitraum, in dem die Production-Verbindung schreiben darf (DB-ENV-10 A.9). Es gehört dem Owner.
-- **Stand `NOT_STARTED`:** per read-only Prüfung nachgewiesen, dass der Schritt nicht begonnen hat. `UNKNOWN`: nicht nachweisbar. `FAILED`, `COMMITTED`, `ROLLED_BACK` als weitere Zustände.
+- **Package:** finite, ordered, immutable list of steps with a manifest and manifest SHA-256.
+- **Step:** one action with exactly one actor. Types: `SQL` (Engineer executes), `OWNER_RPC` (Owner runs the K1 runner), `OWNER_MERGE` (Owner merges in GitHub), `AUTO_DEPLOY` (Vercel builds from `main`; only **observed**, not an actor step).
+- **Package GO:** an explicit Owner act that binds all steps of the package together, but each step completely and separately (section 3). No test, no PR, no merge is a package GO. The issuer is exclusively the Owner (as in DB-ENV-10 A.3).
+- **Write window:** period in which the Production connection may write (DB-ENV-10 A.9). It belongs to the Owner.
+- **State `NOT_STARTED`:** proven by a read-only check that the step has not started. `UNKNOWN`: not provable. `FAILED`, `COMMITTED`, `ROLLED_BACK` as further states.
 
-## 2. Klauselmatrix: was gilt heute, was ändert der Nachfolger
+## 2. Clause Matrix: What Applies Today, What the Successor Changes
 
-| Regel (v1.3) | Heute | Nachfolger (Vorschlag) |
+| Rule (v1.3) | Today | Successor (proposal) |
 |---|---|---|
-| DB-ENV-04 | Jede Production-Mutation braucht ausdrückliche Owner-Zustimmung; PR/Workpackage genügt nicht | **unverändert.** Das Paket-GO ist diese Zustimmung für die gebundenen `SQL`-/`OWNER_RPC`-Schritte |
-| DB-ENV-07 | Migration nach Validierung konkret benannt genehmigt; kein stilles Anwenden nach Merge | **unverändert**, Schritt muss im Manifest benannt sein |
-| DB-ENV-08 | Read-only Postchecks, Ergebnisse PASS/FAIL, Evidence im Migrations-PR | **erweitert**: gilt je `SQL`- und `OWNER_RPC`-Schritt; für RPC-Datensync gilt als Evidence-Ort der Mirror-/Release-PR bzw. ein verlinkter GitHub-Eintrag (heute nur für Migrationen geregelt) |
-| DB-ENV-09 | Migrationsfluss: …, DEVELOP-Postchecks, „dann das benannte Production-GO" | Wortlaut „benanntes Production-GO **oder Paket-GO**" |
-| DB-ENV-10 A.0 | Workpackage + One-Time-GO | Workpackage + Paket-GO |
-| DB-ENV-10 A.1, A.2 | GO für exakt einen Block (SHA-256), einmalig, erlischt bei Abschluss/Fehler/STOP/Sitzungsende | **ersetzt** durch Abschnitt 3 und 5: GO je Paket, Schritte einzeln gebunden. Gültigkeit **je Schritt**: das GO erlischt insgesamt bei Paket-Abschluss, Sitzungsende und Widerruf; ein gestarteter Schritt ist verbraucht; ein `FAILED`/`UNKNOWN`-Schritt ist nie wiederholbar und sperrt alle von ihm abhängigen Schritte; nur ausdrücklich als fortsetzbar und unabhängig gebundene, nachweislich nicht gestartete Schritte können nach STOP unter Abschnitt 5.4 weiterlaufen |
-| DB-ENV-10 A.3 | nur der Owner | **unverändert** |
-| DB-ENV-10 A.4 | acht Vorbedingungen (inkl. identischer Block auf DEVELOP PASS, Fingerprint, privater Snapshot, Zielname) | **bleiben**, je Schritt; Punkt 5 siehe Abschnitt 6 (Ausnahme nur für den Restore-Test) |
-| DB-ENV-10 A.5 | ein Lauf, eine Transaktion, keine weitere Anweisung | **gilt je Schritt**; zwischen Schritten nur read-only Checks |
-| DB-ENV-10 A.6 | Postcheck, kein automatischer Rollback, Rückweg mit eigenem GO | **bleibt**; ein im Paket vorab gebundener, auf DEVELOP geprüfter Rückfall (Abschnitt 6) darf im Paket-GO stehen und wird nie automatisch ausgelöst |
-| DB-ENV-10 A.7 | nie umfasst: personenbezogene Zeilen, `auth.*`, Rollen/Grants außerhalb, Secrets, Projektkonfiguration, Billing, DEVELOP | **unverändert**; Paketumfang erweitert sie nicht |
-| DB-ENV-10 A.8, A.11 | jeder Engineer-Production-Write braucht One-Time-GO; keine zweite Stufe; exakt der benannte Block | **angepasst**: jeder Engineer-`SQL`-Schritt steht im Paket-GO; keine zweite Stufe; exakt die benannten Schritte, nichts zusätzlich |
-| DB-ENV-10 A.9 | Production-Verbindung read-only, Owner öffnet das Fenster | **bleibt**; Fenster schließt bei Paket-Abschluss und bei STOP; Wiederöffnen verlängert das GO nicht |
-| DB-ENV-10 A.10 | deutsche Karte ≤ 10 Zeilen, DEVELOP-Tabellen, exakte GO-Zeile | **bleibt als Schutzprinzip**, eine Karte je Paket (Abschnitt 3.3) |
-| DB-ENV-11 | Hardening-Ausnahme | **unverändert** |
-| DB-ENV-12 §12.4 | Production-Änderungen „before a release", Merge/Settings nur Owner | **heute unverändert in Kraft** (nur `DB_FIRST`, §4.1). **Vorgeschlagene künftige Änderung** (Ziel, nicht Ist; erst nach FROZEN-Einführung): paketbezogene Sequenzen `DB_FIRST`/`MERGE_FIRST` nach §4.2 mit Änderungsblock in Teil B, DB-ENV-12 |
-| DB-ENV-12 §12.5 | Workpackage-, Merge-, Production-GO getrennte Entscheidungen | **angepasst**: bleiben getrennte Entscheidungen, dürfen aber in **einem** Owner-Akt gebündelt werden, wenn jede einzeln gebunden ist |
-| VECTOR Governance §3.3 | `main`-Merge ist formale Releasegrenze; Production deployt aus `main` (§7) | **unverändert** |
-| Rollback Policy §§9, 11 | DB-Migrationen nicht automatisch umkehren; Dataset-Rollback stellt eine vollständige geprüfte Revision wieder her, mit Validierung und Ereignisprotokoll | **unverändert**, Abschnitt 6 muss dazu passen |
+| DB-ENV-04 | Every Production mutation needs explicit Owner approval; PR/workpackage is not sufficient | **unchanged.** The package GO is this approval for the bound `SQL`/`OWNER_RPC` steps |
+| DB-ENV-07 | Migration approved by name after validation; no silent application after merge | **unchanged**, step must be named in the manifest |
+| DB-ENV-08 | Read-only postchecks, results PASS/FAIL, evidence in the migration PR | **extended**: applies per `SQL` and `OWNER_RPC` step; for RPC data sync the evidence location is the mirror/release PR or a linked GitHub entry (today regulated only for migrations) |
+| DB-ENV-09 | Migration flow: …, DEVELOP postchecks, "then the named Production GO" | Wording "named Production GO **or package GO**" |
+| DB-ENV-10 A.0 | Workpackage + One-Time GO | Workpackage + package GO |
+| DB-ENV-10 A.1, A.2 | GO for exactly one block (SHA-256), one-time, expires on completion/failure/STOP/end of session | **replaced** by section 3 and 5: GO per package, steps bound individually. Validity **per step**: the GO expires as a whole on package completion, end of session and revocation; a started step is consumed; a `FAILED`/`UNKNOWN` step is never repeatable and locks all steps that depend on it; only steps explicitly marked as resumable and independently bound, provably not started, may continue after STOP under section 5.4 |
+| DB-ENV-10 A.3 | Owner only | **unchanged** |
+| DB-ENV-10 A.4 | eight preconditions (incl. identical block on DEVELOP PASS, fingerprint, private snapshot, target name) | **remain**, per step; point 5 see section 6 (exception only for the restore test) |
+| DB-ENV-10 A.5 | one run, one transaction, no further statement | **applies per step**; between steps only read-only checks |
+| DB-ENV-10 A.6 | Postcheck, no automatic rollback, return path with its own GO | **remains**; a fallback bound in advance in the package and checked on DEVELOP (section 6) may be stated in the package GO and is never triggered automatically |
+| DB-ENV-10 A.7 | never covered: personal data rows, `auth.*`, roles/grants outside, secrets, project configuration, billing, DEVELOP | **unchanged**; package scope does not extend them |
+| DB-ENV-10 A.8, A.11 | every Engineer Production write needs a One-Time GO; no second tier; exactly the named block | **adjusted**: every Engineer `SQL` step is in the package GO; no second tier; exactly the named steps, nothing additional |
+| DB-ENV-10 A.9 | Production connection read-only, Owner opens the window | **remains**; window closes on package completion and on STOP; reopening does not extend the GO |
+| DB-ENV-10 A.10 | German card ≤ 10 lines, DEVELOP tables, exact GO line | **remains as a protective principle**, one card per package (section 3.3) |
+| DB-ENV-11 | Hardening exception | **unchanged** |
+| DB-ENV-12 §12.4 | Production changes "before a release", merge/settings Owner only | **unchanged and in force today** (only `DB_FIRST`, §4.1). **Proposed future change** (target, not actual state; only after FROZEN introduction): package-related sequences `DB_FIRST`/`MERGE_FIRST` under §4.2 with change block in Part B, DB-ENV-12 |
+| DB-ENV-12 §12.5 | Workpackage, merge, Production GO separate decisions | **adjusted**: remain separate decisions, but may be bundled in **one** Owner act if each is bound individually |
+| VECTOR Governance §3.3 | `main` merge is the formal release boundary; Production deploys from `main` (§7) | **unchanged** |
+| Rollback Policy §§9, 11 | DB migrations are not reversed automatically; dataset rollback restores a complete checked revision, with validation and event log | **unchanged**, section 6 must fit this |
 
-Hinweis: Diese Matrix ist eine Übersicht; maßgeblich ist Teil B. Die Nachfolgeklauseln stehen erst nach dem FROZEN-Verfahren (versionierter Nachfolger, Owner-Entscheidung, Einführung nach dem Regel-Lebenszyklus der VECTOR Governance) in Kraft. Dieser Entwurf ändert keine der genannten Dateien.
+Note: This matrix is an overview; Part B is authoritative. The successor clauses come into force only after the FROZEN procedure (versioned successor, Owner decision, introduction under the rule lifecycle of the VECTOR Governance). This draft changes none of the files mentioned.
 
-## 3. Paketmanifest und Bindungen
+## 3. Package Manifest and Bindings
 
-### 3.1 Paketkopf
-*(Das Manifest enthält **keinen** Hash seiner selbst; der Manifest-SHA-256 steht ausschließlich außerhalb, siehe 3.3.)* Paket-ID; Workpackage-ID; `develop`-**Head-SHA** und dessen **Tree-SHA**; Basis-`main`-SHA; Ziel Production per Anzeigename (die private Ziel-ID steht nur in privater Evidence, nie im öffentlichen Repo, DB-ENV-10 A.10 und `AGENTS.md`); geordnete Schrittliste; geschätzte Dauer des Fabricator-Sperrfensters (Abschnitt 7); Verweis auf private Baseline-/Snapshot-Evidence.
+### 3.1 Package Header
+*(The manifest contains **no** hash of itself; the manifest SHA-256 stands exclusively outside, see 3.3.)* Package ID; workpackage ID; `develop` **head SHA** and its **tree SHA**; base `main` SHA; Production target by display name (the private target ID stands only in private evidence, never in the public repo, DB-ENV-10 A.10 and `AGENTS.md`); ordered step list; estimated duration of the Fabricator lock window (section 7); reference to private baseline/snapshot evidence.
 
-### 3.2 Schrittzeile (je Schritt)
-Schritt-ID; Akteur; Typ; Ziel; Reihenfolge; Abhängigkeiten (von welchen Schritten abhängig); Kennzeichnung „fortsetzbar nach STOP" ja/nein (Abschnitt 5.4); Vorbedingungen (Precheck); erwarteter Zwischenzustand; Postcheck mit erwarteten Werten; DEVELOP-Nachweis (derselbe Hash, Datum, PASS); Fallbackbezug oder „keiner".
+### 3.2 Step Line (per step)
+Step ID; actor; type; target; order; dependencies (which steps it depends on); marking "resumable after STOP" yes/no (section 5.4); preconditions (precheck); expected intermediate state; postcheck with expected values; DEVELOP evidence (same hash, date, PASS); fallback reference or "none".
 
-**Hash-Typen (gilt für alle Hashangaben im Manifest).** Jede Hashangabe nennt Typ und Länge: `SHA256` = SHA-256 über die exakten Dateibytes, 64 Kleinbuchstaben-Hexzeichen. `GITOID` = Git-Objekt-ID in der Objektformat-Länge des Repositories (Algorithmus mit angeben; am geprüften Stand SHA-1, 40 Hexzeichen), nie gekürzt. Wird für einen Artefakt-Blob beides verlangt, stehen beide Werte getrennt. Das Prüfskript lehnt falschen Typ, falsche Länge, Großschreibung und gekürzte Werte ab. Manifest- und Payload-Hash sind immer `SHA256`. Git-Blobs werden über `git show <oid>`/`git cat-file`, nie über eine Arbeitskopie gehasht (Zeilenenden).
+**Hash types (applies to all hash statements in the manifest).** Every hash statement names type and length: `SHA256` = SHA-256 over the exact file bytes, 64 lowercase hex characters. `GITOID` = Git object ID in the object format length of the repository (state the algorithm; at the checked state SHA-1, 40 hex characters), never shortened. If both are required for an artifact blob, both values are stated separately. The check script rejects wrong type, wrong length, uppercase and shortened values. Manifest and payload hash are always `SHA256`. Git blobs are hashed via `git show <oid>`/`git cat-file`, never via a working copy (line endings).
 
-- `SQL`: `SHA256` der exakt ausgeführten Bytes; Objekte; Transaktionsgrenze; derselbe Block mit PASS auf DEVELOP (A.4 Punkt 2).
-- `OWNER_RPC`: Runner-Commit (`GITOID`) und Runner-Datei (`GITOID` und `SHA256`); schemaqualifizierte RPC (`public.sync_scmdb_blueprint_catalog`) samt Signatur; Hash der Migration, die die Funktion definiert; **reproduzierbar serialisierter Payload mit `SHA256`**; `--expect-version`; Kanal und Build; Upstream-SHA und Rohdateihashes; erwartete Zählwerte (heute 1634 / 1627 / 7 / 7503 / 4 als Pin-Beispiel); Production-Precheck; Postcheck (Datensatz-ID, Status, Zählwerte).
-- `OWNER_MERGE`: PR-Nummer, `develop`-Head-SHA und -Tree, Basis-`main`-SHA, erwarteter Merge-Tree, Merge-Methode; **vorbeugende** Prüfung vor dem Merge und nachweisende Prüfung danach (Abschnitt 4.3).
-- `AUTO_DEPLOY`: erwartetes Vercel-Deploy-Ereignis für den `main`-Commit; nur Beobachtung und Abgleich, keine Aktion.
+- `SQL`: `SHA256` of the exactly executed bytes; objects; transaction boundary; the same block with PASS on DEVELOP (A.4 point 2).
+- `OWNER_RPC`: runner commit (`GITOID`) and runner file (`GITOID` and `SHA256`); schema-qualified RPC (`public.sync_scmdb_blueprint_catalog`) including signature; hash of the migration that defines the function; **reproducibly serialized payload with `SHA256`**; `--expect-version`; channel and build; upstream SHA and raw file hashes; expected counts (today 1634 / 1627 / 7 / 7503 / 4 as a pin example); Production precheck; postcheck (dataset ID, status, counts).
+- `OWNER_MERGE`: PR number, `develop` head SHA and tree, base `main` SHA, expected merge tree, merge method; **preventive** check before the merge and evidencing check after it (section 4.3).
+- `AUTO_DEPLOY`: expected Vercel deploy event for the `main` commit; observation and comparison only, no action.
 
-### 3.3 GO-Form und vollständige Bindung
-- **Manifest als unveränderliche Datei:** Das Manifest ist eine eigene Datei mit festen Bytes (im PR des Workpackages, als Git-Blob nachweisbar). Der Manifest-`SHA256` (64 Hexzeichen) wird über genau diese Bytes gebildet (UTF-8, LF, ohne BOM, so wie im Git-Blob gespeichert) und steht **nie im Manifest selbst**, sondern nur außerhalb: in der GO-Zeile, in einem Kommentar des Workpackage-PRs und in der Karte. Es gibt keinen Selbstbezug und kein Feld „Manifest-Hash" innerhalb der Datei. Andere Dokumente und die Karte verweisen nur auf den externen Wert. Alle Schritt-Hashes (SQL-Bytes, Payload, Runner-Datei, Migration, Rohdateien) stehen im Manifest **vollständig im jeweils benannten Hash-Typ** (3.2: `SHA256` 64 Hexzeichen, `GITOID` volle Länge), nie gekürzt.
-- **GO-Zeile:** Der Engineer legt dem Owner **eine** exakte GO-Zeile vor. Sie enthält Paket-ID, Workpackage-ID, Zielumgebung (Anzeigename) und den **vollständigen Manifest-`SHA256` (64 Hexzeichen)**. Der Owner antwortet mit genau dieser Zeile. Der Engineer vergleicht zeichengetreu; jede Abweichung ist STOP. Ein gekürztes Präfix (z. B. 8 Zeichen) darf nur in der lesbaren Karte als Merkhilfe stehen und bindet **nichts**.
-- **Karte:** Eine deutsche Karte (≤ 10 Zeilen): was ändert sich, warum, Schrittliste mit Akteur, DEVELOP-Ergebnis, was nicht berührt wird, erwartetes Sperrfenster, Rückweg. Dazu die DEVELOP-Ergebnistabellen.
-- **Teilbindungen:** Das Manifest nennt je Schritt Akteur, Aktion, Ziel, Revision/Payload-Hash, Reihenfolge und Vorbedingungen. Fehlt oder weicht eine Teilbindung ab, ist der davon abhängige Schritt gesperrt.
-- **Folge einer Manifeständerung:** Jede Änderung der Manifest-Bytes ändert den Hash und macht das GO ungültig (neue GO-Zeile, ggf. neue DEVELOP-Prüfung).
+### 3.3 GO Form and Complete Binding
+- **Manifest as an immutable file:** The manifest is a separate file with fixed bytes (in the workpackage PR, provable as a Git blob). The manifest `SHA256` (64 hex characters) is formed over exactly these bytes (UTF-8, LF, no BOM, as stored in the Git blob) and stands **never in the manifest itself**, but only outside: in the GO line, in a comment of the workpackage PR and in the card. There is no self-reference and no field "manifest hash" inside the file. Other documents and the card refer only to the external value. All step hashes (SQL bytes, payload, runner file, migration, raw files) stand in the manifest **completely in the respectively named hash type** (3.2: `SHA256` 64 hex characters, `GITOID` full length), never shortened.
+- **GO line:** The Engineer presents the Owner with **one** exact GO line. It contains package ID, workpackage ID, target environment (display name) and the **complete manifest `SHA256` (64 hex characters)**. The Owner answers with exactly this line. The Engineer compares character by character; any deviation is STOP. A shortened prefix (e.g. 8 characters) may stand only in the readable card as a memory aid and binds **nothing**.
+- **Card:** A German card (≤ 10 lines): what changes, why, step list with actor, DEVELOP result, what is not touched, expected lock window, return path. In addition the DEVELOP result tables.
+- **Partial bindings:** The manifest names per step actor, action, target, revision/payload hash, order and preconditions. If a partial binding is missing or deviates, the step that depends on it is locked.
+- **Consequence of a manifest change:** Any change of the manifest bytes changes the hash and invalidates the GO (new GO line, if necessary new DEVELOP check).
+## 4. Sequence, release boundary, tree binding
 
-## 4. Reihenfolge, Releasegrenze, Tree-Bindung
+### 4.0 Scope of the first K1 package (Owner direction 2026-12-15, planning input, no GO)
 
-### 4.0 Umfang des ersten K1-Pakets (Owner-Richtung 2026-12-15, Planungsinput, kein GO)
+**The first K1 package contains no step of type `OWNER_MERGE`.** The merge/deploy safeguard (4.3, WP-I) is **not a precondition** of this package, but a **separate, later package** that must be proven only for packages with `OWNER_MERGE`.
 
-**Das erste K1-Paket enthält keinen Schritt vom Typ `OWNER_MERGE`.** Die Merge-/Deploy-Absicherung (4.3, WP-I) ist **keine Voraussetzung** dieses Pakets, sondern ein **eigenes, späteres Paket**, das erst für Pakete mit `OWNER_MERGE` nachzuweisen ist.
+- The first package comprises at most the steps `SQL` (Engineer) and `OWNER_RPC` (Owner runs the runner), i.e. exclusively Production database steps **before** M2 (sequence `DB_FIRST`, today the only permissible one). M2 (release merge) and D (Production deploy) are **outside** the package and follow the existing path with their own Owner decision (VECTOR Governance §3.3, DB-ENV-12 §12.5: workpackage GO ≠ merge GO ≠ Production GO). The package GO does not grant a merge GO.
+- `MERGE_FIRST` is excluded for the first package (blocked today anyway, 4.1/4.2.2 (d)).
+- The state of the merge/deploy safeguard and of Production backups is deliberately not described in this public document (public repo boundary, `AGENTS.md`); the Owner keeps this evidence private. A merge/deploy safeguard counts as **not proven** and would have to be designed separately and proven effective and non-bypassable. Until then, the existing Owner path without package bundling applies to every release merge.
+- Production backups (state private with the Owner): **Owner direction 2026-12-16 (planning input, no GO):** "Check fallback to develop, that is enough". For the first package, the fallback checked on DEVELOP suffices (6.2/6.3); Production backups are not required. This does **not** extend 6.4 (restore test of reproducible catalog data only, never schema or user data) and waives no gate: the DEVELOP fallback rehearsal (T-49) must be PASS before the package GO; DB-ENV-10 A.4 remains per step. The direction only takes effect with the successor and the binding in the package GO.
+- Sections 4.2 (sequences), 4.3 (merge safeguard) and the compatibility matrix are kept as a draft for later packages; for the first package, 4.3 and `OWNER_MERGE` bindings are **not applicable**.
 
-- Das erste Paket umfasst höchstens die Schritte `SQL` (Engineer) und `OWNER_RPC` (Owner führt den Runner aus), also ausschließlich Production-Datenbankschritte **vor** M2 (Sequenz `DB_FIRST`, heute die einzig zulässige). M2 (Release-Merge) und D (Production-Deploy) liegen **außerhalb** des Pakets und folgen dem bestehenden Weg mit eigener Owner-Entscheidung (VECTOR Governance §3.3, DB-ENV-12 §12.5: Workpackage-GO ≠ Merge-GO ≠ Production-GO). Das Paket-GO erteilt kein Merge-GO.
-- `MERGE_FIRST` ist für das erste Paket ausgeschlossen (heute ohnehin gesperrt, 4.1/4.2.2 (d)).
-- Der Zustand von Merge-/Deploy-Absicherung und Production-Backups wird in diesem öffentlichen Dokument bewusst nicht beschrieben (Public-Repo-Grenze, `AGENTS.md`); der Owner hält diese Evidenz privat. Eine Merge-/Deploy-Absicherung gilt als **nicht nachgewiesen** und müsste separat entworfen und als wirksam und nicht umgehbar nachgewiesen werden. Bis dahin gilt für jeden Release-Merge der bestehende Owner-Weg ohne Paketbündelung.
-- Production-Backups (Zustand privat beim Owner): **Owner-Richtung 2026-12-16 (Planungsinput, kein GO):** „Rückfall auf develop prüfen, das reicht“. Für das erste Paket genügt der auf DEVELOP geprüfte Rückfall (6.2/6.3); Production-Backups werden nicht verlangt. Das erweitert 6.4 **nicht** (nur Restore-Test reproduzierbarer Katalogdaten, nie Schema oder Nutzerdaten) und erlässt kein Gate: Die DEVELOP-Rückfallprobe (T-49) muss vor dem Paket-GO PASS sein; DB-ENV-10 A.4 bleibt je Schritt. Die Richtung wird erst mit dem Nachfolger und der Bindung im Paket-GO wirksam.
-- Die Abschnitte 4.2 (Sequenzen), 4.3 (Merge-Absicherung) und die Kompatibilitätsmatrix bleiben als Entwurf für spätere Pakete erhalten; für das erste Paket sind 4.3 und `OWNER_MERGE`-Bindungen **nicht anwendbar**.
+### 4.1 Current boundary (binding until a successor)
+Three events are to be distinguished: **M1** = merge of a change (e.g. migration or mirror PR) into `develop` (no release boundary); **M2** = release merge `develop`→`main` (the formal release boundary, VECTOR Governance §3.3); **D** = Production deploy from `main` (VECTOR Governance §7). **Expectation, not proven:** D is expected to be triggered automatically at M2; Vercel trigger, duration and controllability are **NOT VERIFIED** and to be investigated with WP-I. A controllable pause or hold before D is not assumed before WP-I proves its effectiveness. DB-ENV-12 §12.4 permits Production changes "before a release", i.e. **before M2**; DB-ENV-09 and §2 of v1.3 describe the database path as a separate path with an Owner gate, DB-ENV-07 prohibits silent application after a merge. The practice so far (Production DB after M1, before M2) relies on project notes and is not proven again in the repo. **Today, therefore, only "DB steps before M2" (sequence `DB_FIRST`) is permissible. "M2 before DB" (sequence `MERGE_FIRST`) is not allowed until an explicit, consistent FROZEN change.** This is not a rule collision (web check W1). This draft does not release `MERGE_FIRST`, neither retroactively nor automatically.
 
-### 4.1 Heutige Grenze (bindend bis zu einem Nachfolger)
-Drei Ereignisse sind zu unterscheiden: **M1** = Merge einer Änderung (z. B. Migrations- oder Mirror-PR) nach `develop` (keine Release-Grenze); **M2** = Release-Merge `develop`→`main` (die formale Releasegrenze, VECTOR Governance §3.3); **D** = Production-Deploy aus `main` (VECTOR Governance §7). **Erwartung, nicht belegt:** D wird bei M2 voraussichtlich automatisch ausgelöst; Vercel-Trigger, Dauer und Steuerbarkeit sind **NOT VERIFIED** und mit WP-I zu untersuchen. Eine steuerbare Pause oder ein Hold vor D wird nicht unterstellt, bevor WP-I sie in ihrer Wirksamkeit belegt. DB-ENV-12 §12.4 lässt Production-Änderungen „before a release" zu, also **vor M2**; DB-ENV-09 und §2 von v1.3 beschreiben den Datenbankpfad als eigenen Pfad mit Owner-Gate, DB-ENV-07 verbietet stilles Anwenden nach einem Merge. Die bisherige Praxis (Production-DB nach M1, vor M2) stützt sich auf Projektnotizen und ist im Repo nicht erneut belegt. **Heute ist daher nur „DB-Schritte vor M2" (Sequenz `DB_FIRST`) zulässig. „M2 vor DB" (Sequenz `MERGE_FIRST`) ist bis zu einer ausdrücklichen, konsistenten FROZEN-Änderung nicht erlaubt.** Das ist keine Regelkollision (Web-Prüfung W1). Dieser Entwurf gibt `MERGE_FIRST` nicht frei, auch nicht rückwirkend oder automatisch.
+### 4.2 Future change: package-specific sequence (only after a successor is introduced)
 
-### 4.2 Künftige Änderung: paketbezogene Reihenfolge (nur nach Einführung eines Nachfolgers)
+**4.2.1 Goal.** The successor may change §12.4 so that each package determines its sequence **per package** according to proven compatibility and actual dependencies: `DB_FIRST` (DB steps before M2) or `MERGE_FIRST` (M2 and D before the DB steps). Proposed rule text (English, for Part B, change block DB-ENV-12): see there. Without this successor, §4.1 alone remains authoritative.
 
-**4.2.1 Ziel.** Der Nachfolger darf §12.4 so ändern, dass jedes Paket seine Reihenfolge **je Paket** nach nachgewiesener Kompatibilität und tatsächlichen Abhängigkeiten festlegt: `DB_FIRST` (DB-Schritte vor M2) oder `MERGE_FIRST` (M2 und D vor den DB-Schritten). Vorgeschlagener Regeltext (englisch, für Teil B, Änderungsblock DB-ENV-12): siehe dort. Ohne diesen Nachfolger bleibt §4.1 allein maßgeblich.
+**4.2.2 Selection rule.** The manifest names `sequence` and `sequence_basis` (references to the evidence of the compatibility matrix, 4.2.4). `sequence` may have **only** one of the two named values `DB_FIRST` or `MERGE_FIRST`; a manifest cannot create further sequences, mixed forms or exceptions (check script rejects any other value). The following applies: (a) A sequence is selectable only if the compatibility of **this sequence** is proven as PASS on DEVELOP/Preview, namely for the **initial state, the final state, all intermediate states actually arising in this sequence and the fallback targets chosen for them** (matrix 4.2.4, column "required for"). Cells that do not arise in the chosen sequence and are not a chosen fallback target need **not** be proven. (b) If even one of these proofs is missing for the chosen sequence, it is not selectable; if everything is proven for another sequence, only that one is selectable. (c) If everything is proven for no sequence or the impact is unclear: **STOP**, the package becomes not executable. (d) As long as §12.4 has not been introduced as changed, `MERGE_FIRST` is blocked in the manifest check script (flag "successor in force" = false) and can only run as a design/DEVELOP rehearsal.
 
-**4.2.2 Auswahlregel.** Das Manifest nennt `sequence` und `sequence_basis` (Verweise auf die Nachweise der Kompatibilitätsmatrix, 4.2.4). `sequence` darf **nur** einen der beiden benannten Werte `DB_FIRST` oder `MERGE_FIRST` haben; weitere Sequenzen, Mischformen oder Ausnahmen kann ein Manifest nicht schaffen (Prüfskript lehnt jeden anderen Wert ab). Es gilt: (a) Eine Sequenz ist nur wählbar, wenn die Kompatibilität **dieser Sequenz** auf DEVELOP/Preview als PASS nachgewiesen ist, nämlich für den **Ausgangszustand, den Endzustand, alle in dieser Sequenz tatsächlich entstehenden Zwischenzustände und die für sie gewählten Rückfallziele** (Matrix 4.2.4, Spalte „erforderlich für"). Zellen, die in der gewählten Sequenz nicht entstehen und kein gewähltes Rückfallziel sind, sind **nicht** nachzuweisen. (b) Fehlt für die gewählte Sequenz auch nur einer dieser Nachweise, ist sie nicht wählbar; ist für eine andere Sequenz alles belegt, ist nur diese wählbar. (c) Ist für keine Sequenz alles belegt oder die Auswirkung unklar: **STOP**, das Paket wird nicht ausführbar. (d) Solange §12.4 nicht geändert eingeführt ist, ist `MERGE_FIRST` im Manifest-Prüfskript gesperrt (Flag „Nachfolger in Kraft" = falsch) und kann nur als Design-/DEVELOP-Probe laufen.
+**4.2.3 Bindings per sequence (each in the manifest, complete, by hash types in 3.2):**
 
-**4.2.3 Bindungen je Sequenz (jeweils im Manifest, vollständig, nach Hash-Typen in 3.2):**
-
-| Bindung | `DB_FIRST` | `MERGE_FIRST` |
+| Binding | `DB_FIRST` | `MERGE_FIRST` |
 |---|---|---|
-| Akteur | Engineer: `SQL`; Owner: `OWNER_RPC`, danach `OWNER_MERGE`; Vercel: `AUTO_DEPLOY` beobachtet | Owner: `OWNER_MERGE`; Vercel: `AUTO_DEPLOY` beobachtet; danach Engineer `SQL`, Owner `OWNER_RPC` |
-| Ziel | Production per Anzeigename (private Ziel-ID nur privat) für DB-Schritte; `main` für den Merge | wie links |
-| Unveränderte Revision und Payload | `develop`-Head (`GITOID`) und -Tree, Basis-`main`-SHA, erwarteter Merge-Tree, Merge-Methode, Payload-`SHA256`, SQL-`SHA256`, Runner-Datei (`GITOID`, `SHA256`) | wie links; zusätzlich: **zwischen Deploy und DB-Schritt bleiben Head, Tree und Payload unverändert** |
-| Reihenfolge | S1: `SQL`/`OWNER_RPC` → Vor-Merge-Prüfung (4.3) → `OWNER_MERGE` → `AUTO_DEPLOY` → Nachweis | S2: Vor-Merge-Prüfung (4.3) → `OWNER_MERGE` → `AUTO_DEPLOY` → Deploy-Nachweis (Tree, Ereignis) → `SQL`/`OWNER_RPC` → Nachweis |
-| Zustimmungen | ein Paket-GO, je Schritt einzeln gebunden (3.3); kein Schritt läuft ohne seine Teilbindung | wie links; das Paket-GO nennt **ausdrücklich**, dass ein Production-Deploy **vor** den DB-Schritten stattfindet |
-| Zwischenzustände | `Z1`: neue DB mit **alter** App (bis D); danach Endzustand | `Z2`: **neue** App mit alter DB (zwischen D und DB-Schritt); danach Endzustand. Je Schritt ist der erwartete Zwischenzustand mit Postcheck im Manifest benannt |
-| Kompatibilität | (alte App, neue DB) PASS auf DEVELOP mit dem alten `main`-Build (Preview/Lokal) | (neue App, alte DB) PASS auf Preview/DEVELOP mit dem neuen Build gegen den alten DB-Stand |
-| Integrität | Payload-/Katalog-/Referenz-/Kanalintegrität und Zählwerte nach dem DB-Schritt; Endzustand (neue App, neue DB) PASS | wie links |
-| Fabricator-Sperrfenster | Dauer zwischen DB-Aktivierung und D (Datei-/DB-Version unterschiedlich, `lib/fabricator/fabricator-dataset-guard.ts` L37–57) geschätzt und gemessen | Dauer zwischen D und DB-Aktivierung geschätzt und gemessen |
-| Sperrfenster > 60 min erwartet | Dauer, Grund, Rückfallweg dem Owner **vor dem Paket-GO** vorlegen. **Ohne ausdrückliche, im Manifest benannte Owner-Entscheidung: STOP** (Paket nicht ausführbar). **Mit** ausdrücklicher Entscheidung (Dauer, Grund, Rückfallweg im Manifest gebunden) ist das Paket bis zur entschiedenen Obergrenze zulässig | wie links; eine **tatsächliche** Überschreitung (über 60 min bzw. über die entschiedene Obergrenze) = Neubewertung, kein automatischer Weitergang |
-| Rückfall (vorab auf DEVELOP geprüft) | vor M2: DB-Fallback (z. B. WP-H) und nichts zu verwerfen im Code; nach M2/D: Fallback für App **und** DB mit Kompatibilitätsprüfung (Rollback Policy §6, §12) | vor den DB-Schritten: App-Rückfall (Owner, §12.4: Promote/Rollback nur Owner) bei **unberührter** DB; nach den DB-Schritten: DB- **und** App-Fallback mit Kompatibilitätsprüfung |
-| Abbruchpunkte | Fehler vor M2 → kein Merge; Fehler nach M2 → STOP, Zustand feststellen (5.4) | Abweichung bei M2/D → DB-Schritte starten nicht; Fehler im DB-Schritt → STOP, Zustand feststellen (5.4) |
+| Actor | Engineer: `SQL`; Owner: `OWNER_RPC`, then `OWNER_MERGE`; Vercel: `AUTO_DEPLOY` observed | Owner: `OWNER_MERGE`; Vercel: `AUTO_DEPLOY` observed; then Engineer `SQL`, Owner `OWNER_RPC` |
+| Target | Production by display name (private target ID only privately) for DB steps; `main` for the merge | as left |
+| Unchanged revision and payload | `develop` head (`GITOID`) and tree, base `main` SHA, expected merge tree, merge method, payload `SHA256`, SQL `SHA256`, runner file (`GITOID`, `SHA256`) | as left; additionally: **between deploy and DB step, head, tree and payload remain unchanged** |
+| Sequence | S1: `SQL`/`OWNER_RPC` → pre-merge check (4.3) → `OWNER_MERGE` → `AUTO_DEPLOY` → evidence | S2: pre-merge check (4.3) → `OWNER_MERGE` → `AUTO_DEPLOY` → deploy evidence (tree, event) → `SQL`/`OWNER_RPC` → evidence |
+| Approvals | one package GO, bound individually per step (3.3); no step runs without its partial binding | as left; the package GO states **expressly** that a Production deploy takes place **before** the DB steps |
+| Intermediate states | `Z1`: new DB with **old** app (until D); then final state | `Z2`: **new** app with old DB (between D and DB step); then final state. For each step, the expected intermediate state with postcheck is named in the manifest |
+| Compatibility | (old app, new DB) PASS on DEVELOP with the old `main` build (Preview/local) | (new app, old DB) PASS on Preview/DEVELOP with the new build against the old DB state |
+| Integrity | Payload/catalog/reference/channel integrity and counts after the DB step; final state (new app, new DB) PASS | as left |
+| Fabricator lock window | Duration between DB activation and D (file/DB version differ, `lib/fabricator/fabricator-dataset-guard.ts` L37–57) estimated and measured | Duration between D and DB activation estimated and measured |
+| Lock window > 60 min expected | Present duration, reason, fallback path to the Owner **before the package GO**. **Without an explicit Owner decision named in the manifest: STOP** (package not executable). **With** an explicit decision (duration, reason, fallback path bound in the manifest), the package is permissible up to the decided upper limit | as left; an **actual** overrun (beyond 60 min or beyond the decided upper limit) = reassessment, no automatic continuation |
+| Fallback (checked beforehand on DEVELOP) | before M2: DB fallback (e.g. WP-H) and nothing to discard in code; after M2/D: fallback for app **and** DB with compatibility check (Rollback Policy §6, §12) | before the DB steps: app fallback (Owner, §12.4: promote/rollback Owner only) with DB **untouched**; after the DB steps: DB **and** app fallback with compatibility check |
+| Abort points | Error before M2 → no merge; error after M2 → STOP, establish state (5.4) | Deviation at M2/D → DB steps do not start; error in the DB step → STOP, establish state (5.4) |
 
-Fehlende Nachweise oder unklare Auswirkungen in **irgendeiner für die gewählte Sequenz erforderlichen** Zelle bedeuten STOP (Paket nicht ausführbar). Der bestehende Rahmen von 60 Minuten bleibt, Messung auf DEVELOP/Preview, tatsächliches Vercel-Verhalten **NOT VERIFIED**.
+Missing evidence or unclear impact in **any cell required for the chosen sequence** means STOP (package not executable). The existing limit of 60 minutes remains, measurement on DEVELOP/Preview, actual Vercel behavior **NOT VERIFIED**.
 
-**4.2.4 Kompatibilitätsmatrix (Pflicht je Paket).** Nach dem Prinzip der Rollback Policy §6 und §12 („jede entstehende Kombination muss die Kompatibilitätsprüfung bestehen"):
+**4.2.4 Compatibility matrix (mandatory per package).** According to the principle of Rollback Policy §6 and §12 ("every combination that arises must pass the compatibility check"):
 
-| Kombination | Wann relevant / erforderlich für | Nachweis |
+| Combination | When relevant / required for | Evidence |
 |---|---|---|
-| (alte App, alte DB) | Ausgangszustand: **beide** Sequenzen | Baseline-Smoke |
-| (alte App, neue DB) | Zwischenzustand Z1: nur `DB_FIRST`; Rückfallziel, falls gewählt | Test mit altem Build |
-| (neue App, alte DB) | Zwischenzustand Z2: nur `MERGE_FIRST`; Rückfallziel, falls gewählt | Test mit neuem Build |
-| (neue App, neue DB) | Endzustand: **beide** Sequenzen | Vollständige Funktions- und Integritätstests |
-| je **gewähltes** Rückfallziel | nur die im Manifest tatsächlich gewählten Rückfallziele | DEVELOP-Probe mit synthetischen Daten |
+| (old app, old DB) | Initial state: **both** sequences | Baseline smoke |
+| (old app, new DB) | Intermediate state Z1: `DB_FIRST` only; fallback target, if chosen | Test with old build |
+| (new app, old DB) | Intermediate state Z2: `MERGE_FIRST` only; fallback target, if chosen | Test with new build |
+| (new app, new DB) | Final state: **both** sequences | Complete functional and integrity tests |
+| per **chosen** fallback target | only the fallback targets actually chosen in the manifest | DEVELOP rehearsal with synthetic data |
 
-Gefordert ist die Abdeckung von Ausgang, Endzustand, allen **tatsächlich entstehenden** Zwischenzuständen und den gewählten Rückfallzielen, nicht jede mögliche Kombination.
+Required is coverage of the initial state, the final state, all intermediate states **actually arising** and the chosen fallback targets, not every possible combination.
 
-Für das K1-Beispiel gilt: Der Fabricator sperrt bei abweichender Datei-/DB-Version in **beiden** Zwischenzuständen (nicht als Fehler, sondern als beabsichtigtes Fail-Closed). Die Kompatibilitätsaussage für Fabricator lautet daher „gesperrt, nicht fehlerhaft", mit gemessener Dauer.
+For the K1 example the following applies: The Fabricator locks on differing file/DB version in **both** intermediate states (not as an error, but as intended fail-closed). The compatibility statement for Fabricator is therefore "locked, not faulty", with measured duration.
 
-**4.2.5 Keine automatische oder rückwirkende Freigabe.** Weder dieser Entwurf noch ein erfolgreicher Test, noch das Manifest allein geben eine Sequenz frei. Bereits ausgeführte Schritte und frühere Pakete werden nicht rückwirkend umgedeutet. Jede Sequenz braucht das Paket-GO nach 3.3.
+**4.2.5 No automatic or retroactive release.** Neither this draft nor a successful test, nor the manifest alone releases a sequence. Steps already executed and earlier packages are not reinterpreted retroactively. Every sequence needs the package GO per 3.3.
 
-### 4.3 Release-Tree: vorbeugende Prüfung vor dem Merge, nachträgliche Prüfung nur als Nachweis
+### 4.3 Release tree: preventive check before the merge, subsequent check only as evidence
 
-*Gilt nur für Pakete mit einem `OWNER_MERGE`-Schritt (späteres Paket, siehe 4.0). Für das erste K1-Paket nicht anwendbar.*
-Weil der Production-Deploy aus `main` beim Merge beginnen kann (VECTOR Governance §7; tatsächliches Vercel-Verhalten **NOT VERIFIED**), ersetzt eine Prüfung nach dem Merge keine vorbeugende Sperre.
+*Applies only to packages with an `OWNER_MERGE` step (later package, see 4.0). Not applicable to the first K1 package.*
+Because the Production deploy from `main` may begin at the merge (VECTOR Governance §7; actual Vercel behavior **NOT VERIFIED**), a check after the merge does not replace a preventive lock.
 
-1. **Vor `OWNER_MERGE` (read-only, unmittelbar vor dem Merge, Ergebnis dem Owner vorgelegt):** (a) `develop`-Head-SHA und -Tree entsprechen dem Manifest und dem DEVELOP-Nachweis; (b) `main`-Head entspricht der gebundenen Basis; (c) der **erwartete Merge-Inhalt** (Tree des Ergebnisses von `main` + `develop`, lokal ohne Veröffentlichung berechnet) entspricht dem gebundenen Tree; (d) die im Manifest angegebene Merge-Methode ist die, die der Owner verwendet; (e) kein weiterer Commit auf `develop` oder `main` seit der Prüfung; (f) der erwartete Deploy-Trigger ist bekannt (Abschnitt 7). Jede Abweichung: kein Merge, Paket ungültig bzw. STOP.
-2. **Änderungsfenster:** Zwischen Prüfung und Merge kann noch ein Push erfolgen. Das Manifest benennt daher ein Änderungsverbot für `develop`/`main` ab der Vorprüfung bis zum Abschluss des Merges (Owner-Zusage im GO) und verlangt die Wiederholung der Prüfung unmittelbar vor dem Merge. Ob der Merge technisch an einen erwarteten Head-SHA gebunden werden kann (etwa über einen Merge-Aufruf mit SHA-Bedingung), ist **nicht geprüft** und ein Arbeitspunkt (WP-I).
-3. **Nach dem Merge (nur nachweisend):** read-only Prüfung, dass der Tree auf `main` dem gebundenen Tree entspricht; Abweichung = STOP für alle noch folgenden Schritte, Meldung an den Owner. Ein bereits laufender Deploy wird dadurch nicht verhindert; ein Rücksetzen (Vercel Rollback, Revert) ist eine eigene Owner-Entscheidung und nicht im Paket-GO enthalten, außer als vorab gebundener, geprüfter Fallback (6.3).
-4. **Restrisiko und Gate (ausdrücklich):** Prüfung, Wiederholung und Owner-Zusage beseitigen ein mögliches Zeitfenster zwischen Prüfung und tatsächlichem Merge **nicht**. Ein Paket mit `OWNER_MERGE` (beide Sequenzen) darf deshalb **nicht produktiv ausgeführt** werden, bevor WP-I die **konkret gewählte** Absicherung nachgewiesen hat, **und zwar wirksam, nicht nur verfügbar**: (a) **Technische Bindung:** Head **und** Base bzw. das tatsächliche Merge-Ergebnis werden beim Merge abgesichert (eine Head-SHA-Bedingung allein bindet `main` nicht); (b) **Deploy-Hold:** der Production-Deploy aus `main` bleibt **bis zur Prüfung des gebundenen Merge-Ergebnisses angehalten** und **bleibt bei Abweichung geschlossen**; Freigabe des Holds nur nach PASS, durch den Owner; kein anderer Trigger (z. B. weiterer Push auf `main`) umgeht den Hold; (c) **Sperrfenster** für `develop`/`main` durch den Owner: es berücksichtigt **Umgehungsrechte** (Bypass-Akteure, Administratoren, Automationen) und erlaubt den **kontrollierten Merge** des Owners; unbeteiligte Pushes werden abgewiesen. Die Auswahl der Absicherung steht im Manifest. Verfügbarkeit und Wirksamkeit sind **ungeprüft**. Ist keine nachgewiesen, ist ein Paket mit `OWNER_MERGE` nicht ausführbar und bleibt bei Planung/DEVELOP-Probe. Das ist **keine** Risikoausnahme und kann nicht durch O4 (6.4) ersetzt werden.
-5. **Steuerbarkeit des Deploys:** Kann der Deploy-Start weder verzögert noch beobachtet werden, steht das im Manifest als Annahme und als Teil der Sperrfensterschätzung (Abschnitt 7); der Owner entscheidet vor dem GO.
+1. **Before `OWNER_MERGE` (read-only, immediately before the merge, result presented to the Owner):** (a) `develop` head SHA and tree correspond to the manifest and the DEVELOP evidence; (b) `main` head corresponds to the bound base; (c) the **expected merge content** (tree of the result of `main` + `develop`, computed locally without publication) corresponds to the bound tree; (d) the merge method stated in the manifest is the one the Owner uses; (e) no further commit on `develop` or `main` since the check; (f) the expected deploy trigger is known (section 7). Any deviation: no merge, package invalid or STOP.
+2. **Change window:** Between check and merge, a push can still occur. The manifest therefore names a change prohibition for `develop`/`main` from the pre-check until the merge is complete (Owner commitment in the GO) and requires repeating the check immediately before the merge. Whether the merge can technically be bound to an expected head SHA (e.g. via a merge call with SHA condition) is **not checked** and a work item (WP-I).
+3. **After the merge (evidence only):** read-only check that the tree on `main` corresponds to the bound tree; deviation = STOP for all steps still to follow, report to the Owner. A deploy already running is not prevented by this; a reset (Vercel rollback, revert) is a separate Owner decision and not included in the package GO, except as a fallback bound beforehand and checked (6.3).
+4. **Residual risk and gate (expressly):** Check, repetition and Owner commitment do **not** eliminate a possible time window between check and actual merge. A package with `OWNER_MERGE` (both sequences) must therefore **not be executed productively** before WP-I has proven the **concretely chosen** safeguard, **and effective, not merely available**: (a) **Technical binding:** head **and** base or the actual merge result are secured at the merge (a head SHA condition alone does not bind `main`); (b) **Deploy hold:** the Production deploy from `main` remains **held until the bound merge result has been checked** and **remains closed on deviation**; release of the hold only after PASS, by the Owner; no other trigger (e.g. a further push to `main`) bypasses the hold; (c) **Lock window** for `develop`/`main` by the Owner: it takes **bypass rights** (bypass actors, administrators, automations) into account and permits the Owner's **controlled merge**; uninvolved pushes are rejected. The choice of safeguard is stated in the manifest. Availability and effectiveness are **unchecked**. If none is proven, a package with `OWNER_MERGE` is not executable and remains at planning/DEVELOP rehearsal. This is **not** a risk exception and cannot be replaced by O4 (6.4).
+5. **Controllability of the deploy:** If the deploy start can be neither delayed nor observed, this is stated in the manifest as an assumption and as part of the lock window estimate (section 7); the Owner decides before the GO.
 
-### 4.4 Branch-Schutz
-Der PR-Releasepfad `develop`→`main` und das Direkt-Push-Verbot aus `AGENTS.md` und VECTOR Governance bleiben bindend. Der Nachfolger verlässt sich nicht auf technische PR-Erzwingung, sondern auf Manifest, Tree-Prüfung und den Owner-Merge.
+### 4.4 Branch protection
+The PR release path `develop`→`main` and the direct-push prohibition from `AGENTS.md` and VECTOR Governance remain binding. The successor does not rely on technical PR enforcement, but on manifest, tree check and the Owner merge.
 
-### 4.5 Koordination mit anderen geltenden Verträgen und notwendige Nachfolgeänderungen
-Eine Änderung von §12.4 allein genügt nicht. Für eine paketbezogene Reihenfolge wären im Nachfolgeverfahren (alle PROPOSED, keine geändert) folgende Texte konsistent mitzuziehen:
+### 4.5 Coordination with other applicable contracts and necessary follow-up changes
+A change to §12.4 alone is not sufficient. For a package-specific sequence, the following texts would have to be adjusted consistently in the successor procedure (all PROPOSED, none changed):
 
-| Vertrag / Stelle | Warum betroffen | Konkrete Nachfolgeänderung |
+| Contract / place | Why affected | Concrete follow-up change |
 |---|---|---|
-| DB-ENV-12 §12.4 (Teil B Änderungsblock) | Wortlaut „before a release" schließt `MERGE_FIRST` aus | Ersetzen durch den vorgeschlagenen Text mit paketbezogener Sequenz, Bezug auf Manifest und Kompatibilitätsmatrix |
-| DB-ENV-12 §12.5 | getrennte Entscheidungen | gebündeltes Paket-GO (bereits Teil des Entwurfs) |
-| DB-ENV-09 (Migrationsfluss, Satz „the only exception…") | beschreibt eine Reihenfolge DB nach DEVELOP, dann Production | Hinweis, dass bei Paketen die Reihenfolge M2/DB aus dem Manifest folgt; `DB-ENV-11` bleibt die einzige Ausnahme für „Production vor Migrations-PR-Merge" |
-| DB-ENV-07 | „kein stilles Anwenden nach Merge" | bleibt; ein Paket-GO benennt den DB-Schritt ausdrücklich, ein Merge wendet nie an |
-| DB-ENV-08 | Evidence-Ort „Migrations-PR", auch bei Anwendung nach Merge | auf Release-/Mirror-PR und Datensync-Schritte ausdehnen (bereits im Entwurf) |
-| VECTOR Governance §3.3 und §7 | M2 = formale Releasegrenze; Production aus `main` | Klarstellung, dass ein Paket-GO Release-Merge und DB-Schritt bündeln darf; Releasegrenze und Deploy-Quelle bleiben unverändert; Release-Gate bleibt Voraussetzung für M2 |
-| VECTOR Versioning v1.1 §13 | Dataset-Aktivierung unabhängig vom Release, wenn kein Code/Schema nötig | unverändert; K1 mit Mirror-Datei **und** DB ist ein Paket aus beiden Pfaden; Abgleich mit Dataset Pipeline §35.3 |
-| Rollback Policy §6, §9, §11, §12 | Kompatibilität jeder entstehenden Kombination, DB nie automatisch zurück | Matrix 4.2.4 ist die Anwendung; keine Änderung der Policy nötig, Verweis im Nachfolger |
-| DATASET_PIPELINE_V1 (PROPOSED) §35 | zwei Aktivierungspfade | nach Nachfolger angleichen (Folgeänderung, nicht FROZEN) |
-| Folgedokumente | RULE_INDEX, AI_OPERATING_MODEL, PROJECT_STATE, VECTOR_RESTART_HANDOVER, DEV_DB_CONCEPT, AGENTS.md, Projektanweisungen | nach FROZEN-Einführung angleichen |
+| DB-ENV-12 §12.4 (Part B change block) | Wording "before a release" excludes `MERGE_FIRST` | Replace with the proposed text with package-specific sequence, reference to manifest and compatibility matrix |
+| DB-ENV-12 §12.5 | separate decisions | bundled package GO (already part of the draft) |
+| DB-ENV-09 (migration flow, sentence "the only exception…") | describes a sequence DB to DEVELOP, then Production | Note that for packages the sequence M2/DB follows from the manifest; `DB-ENV-11` remains the only exception for "Production before migration PR merge" |
+| DB-ENV-07 | "no silent application after merge" | remains; a package GO names the DB step expressly, a merge never applies |
+| DB-ENV-08 | Evidence location "migration PR", also for application after merge | extend to release/mirror PR and data sync steps (already in the draft) |
+| VECTOR Governance §3.3 and §7 | M2 = formal release boundary; Production from `main` | Clarification that a package GO may bundle release merge and DB step; release boundary and deploy source remain unchanged; release gate remains a precondition for M2 |
+| VECTOR Versioning v1.1 §13 | Dataset activation independent of the release, if no code/schema needed | unchanged; K1 with mirror file **and** DB is a package from both paths; alignment with Dataset Pipeline §35.3 |
+| Rollback Policy §6, §9, §11, §12 | Compatibility of every combination that arises, DB never automatically back | Matrix 4.2.4 is the application; no change to the policy needed, reference in the successor |
+| DATASET_PIPELINE_V1 (PROPOSED) §35 | two activation paths | align after successor (follow-up change, not FROZEN) |
+| Follow-up documents | RULE_INDEX, AI_OPERATING_MODEL, PROJECT_STATE, VECTOR_RESTART_HANDOVER, DEV_DB_CONCEPT, AGENTS.md, project instructions | align after FROZEN introduction |
+## 5. Validity, STOP, continuation, failure (free of contradiction per step)
 
-## 5. Gültigkeit, STOP, Fortsetzung, Fehler (widerspruchsfrei je Schritt)
+**5.1 Validity.** The package GO applies to exactly this manifest, in the session/prompt in which it was granted, by the named actor. Not transferable, no standing GO. **End of session ends the GO** (for the entire package, including steps not started). The Owner may revoke it at any time.
 
-**5.1 Gültigkeit.** Das Paket-GO gilt für genau dieses Manifest, in der Sitzung/dem Prompt, in dem es erteilt wurde, durch den benannten Ausführenden. Nicht übertragbar, kein Dauer-GO. **Sitzungsende beendet das GO** (für das gesamte Paket, auch für nicht gestartete Schritte). Der Owner kann es jederzeit widerrufen.
+**5.2 Step status.** Each step has exactly one status: `NOT_STARTED`, `STARTED`, `COMMITTED`, `FAILED`, `UNKNOWN`, `ROLLED_BACK`. Status changes are logged. `NOT_STARTED` applies only with **read-only evidence** (e.g. state fingerprint unchanged, no result/commit indication). If the evidence is not reliable, `UNKNOWN` applies.
 
-**5.2 Schrittstatus.** Jeder Schritt hat genau einen Status: `NOT_STARTED`, `STARTED`, `COMMITTED`, `FAILED`, `UNKNOWN`, `ROLLED_BACK`. Statuswechsel werden protokolliert. `NOT_STARTED` gilt nur mit **read-only Nachweis** (z. B. Zustandsfingerprint unverändert, kein Ergebnis-/Commitindiz). Ist der Nachweis nicht belastbar, gilt `UNKNOWN`.
+**5.3 Consumption and repetition.** A started step is consumed. `FAILED` and `UNKNOWN` are **never** repeated within the package GO and never blindly retried. The idempotent return of the RPC for an identical active record is not a retry permission. A new Owner decision (new manifest/GO) is required for repetition or correction.
 
-**5.3 Verbrauch und Wiederholung.** Ein gestarteter Schritt ist verbraucht. `FAILED` und `UNKNOWN` werden **nie** innerhalb des Paket-GO wiederholt und nie blind erneut versucht. Die idempotente Rückgabe der RPC bei identischem aktivem Datensatz ist keine Retry-Erlaubnis. Für Wiederholung oder Korrektur ist eine neue Owner-Entscheidung nötig (neues Manifest/GO).
+**5.4 STOP and continuation.** In case of error, drift, unexpected result or unclear commit status, STOP applies: no further step starts, the **write window closes**, a read-only state determination of all steps follows. Afterwards only those steps may be continued for which **all** points apply:
+1. The step is expressly bound in the original GO as **resumable** after STOP and as **independent** of every `FAILED`/`UNKNOWN` step (dependency statement in the manifest).
+2. Status `NOT_STARTED` has been reliably proven read-only.
+3. All preconditions (A.4: target, fingerprint, precheck, snapshot, review, quiet window) are PASS again, and the result of the failed/unclear steps affects neither objects nor assumptions of this step.
+4. It is **the same session**; the Owner has reopened the write window as a technical act (this does not extend the GO).
+5. The manifest has not been changed.
+Every step dependent on a `FAILED`/`UNKNOWN` step is blocked. If there is uncertainty about dependency, status or prerequisite: STOP remains, new decision. After end of session a new GO is required for any continuation.
 
-**5.4 STOP und Fortsetzung.** Bei Fehler, Drift, unerwartetem Ergebnis oder unklarem Commitstatus gilt STOP: kein weiterer Schritt startet, das **Write-Fenster schließt**, es folgt eine read-only Zustandsfeststellung aller Schritte. Danach dürfen nur solche Schritte fortgesetzt werden, bei denen **alle** Punkte zutreffen:
-1. Der Schritt ist im ursprünglichen GO ausdrücklich als nach STOP **fortsetzbar** und als **unabhängig** von jedem `FAILED`/`UNKNOWN`-Schritt gebunden (Abhängigkeitsangabe im Manifest).
-2. Status `NOT_STARTED` ist read-only belastbar nachgewiesen.
-3. Alle Vorbedingungen (A.4: Ziel, Fingerprint, Precheck, Snapshot, Review, Ruhefenster) sind erneut PASS, und das Ergebnis der fehlgeschlagenen/unklaren Schritte berührt weder Objekte noch Annahmen dieses Schritts.
-4. Es ist **dieselbe Sitzung**; der Owner hat das Write-Fenster als technischen Akt wieder geöffnet (das verlängert das GO nicht).
-5. Das Manifest wurde nicht geändert.
-Jeder von einem `FAILED`/`UNKNOWN`-Schritt abhängige Schritt ist gesperrt. Besteht Unsicherheit über Abhängigkeit, Status oder Voraussetzung: STOP bleibt, neue Entscheidung. Nach Sitzungsende ist für jede Fortsetzung ein neues GO nötig.
+**5.5 Missing/deviating partial binding** blocks dependent steps (section 3.3).
 
-**5.5 Fehlende/abweichende Teilbindung** sperrt abhängige Schritte (Abschnitt 3.3).
+**5.6 `OWNER_RPC` with unclear commit status** (e.g. response lost): first establish the state read-only (record ID, status, counts); until clarified `UNKNOWN`.
 
-**5.6 `OWNER_RPC` mit unklarem Commitstatus** (z. B. Antwort verloren): zuerst read-only Zustand feststellen (Datensatz-ID, Status, Zählwerte); bis zur Klärung `UNKNOWN`.
+## 6. Baseline, restore, fallback, data protection
 
-## 6. Baseline, Restore, Fallback, Datenschutz
+### 6.1 Preconditions per package (remain, A.4 point 5 unchanged except 6.4)
+Private snapshot of the affected objects and return-path evidence in the private Owner archive; production fingerprint before the run; target check by display name; a checkpoint alone is not a backup; tool availability (Docker, Supabase CLI) does not prove restore capability.
 
-### 6.1 Vorbedingungen je Paket (bleiben, A.4 Punkt 5 unverändert außer 6.4)
-Privater Snapshot der betroffenen Objekte und Rückweg-Evidence im privaten Owner-Archiv; Production-Fingerprint vor dem Lauf; Zielcheck per Anzeigename; ein Checkpoint allein ist kein Backup; Tool-Verfügbarkeit (Docker, Supabase CLI) beweist keine Restorefähigkeit.
+### 6.2 Documented actual fallback path for K1 (repo `2234b6d`, `database/migrations/blueprints/001_blueprint_ownership_foundation.sql` L452–554)
+- The RPC is a **single transaction** (advisory lock per source/channel). For an existing record of the same version (status not `ACTIVE` or differing content) it replaces, via `ON CONFLICT … DO UPDATE`, the status with `STAGING`, deletes the catalog and reward rows of this record, recreates them from the payload, verifies counts, sets the previously active record to `SUPERSEDED` and the new one to `ACTIVE`.
+- Stable identities in `blueprints` are created and **never deleted**. Personal ownership data hangs on `blueprints(id)` (`ON DELETE RESTRICT`), not on a record (L179–187). Apart from the two internal foreign keys (catalog and reward rows to the record), nothing in the migrations refers to their row IDs.
+- **Consequence:** A renewed RPC run with the old payload is **not an unchanged reactivation**, but a rebuild of the rows of the old version (new row IDs, same identities), atomically. This is a **possible** fallback path with **outstanding evidence**; that it satisfies Rollback Policy §11 has not been established. To be evidenced: complete revision including metadata and content hashes (§11, bullet points), the activation gate, compatibility with app version and Fabricator, side effects, the re-verification per §§20–23 and an event log of the rollback (the RPC itself writes none; I have not found an audit table).
+- **Open prerequisites (not evidenced):** The runner accepts only its pinned version; the old state requires the old repo commit (pin, mirror files, runner). The old mirror files are in the Git history; that the old commit reproducibly produces the same payload with the current runner and payload builder is **not checked**. Fabricator compares mirror version with active record: DB fallback and file fallback (revert to `main`) belong together.
+- **Task:** Check on DEVELOP with synthetic data whether this path is safe and complete. Neither safety nor the necessity of a newly written fallback block is presumed (plan WP-H).
 
-### 6.2 Belegter Ist-Rückfallweg für K1 (Repo `2234b6d`, `database/migrations/blueprints/001_blueprint_ownership_foundation.sql` L452–554)
-- Die RPC ist eine **einzige Transaktion** (Advisory-Lock je Quelle/Kanal). Sie ersetzt bei einem vorhandenen Datensatz derselben Version (Status nicht `ACTIVE` oder abweichender Inhalt) per `ON CONFLICT … DO UPDATE` Status auf `STAGING`, löscht die Katalog- und Reward-Zeilen dieses Datensatzes, legt sie aus dem Payload neu an, verifiziert Zählwerte, setzt den bisher aktiven Datensatz `SUPERSEDED` und den neuen `ACTIVE`.
-- Stabile Identitäten in `blueprints` werden angelegt und **nie gelöscht**. Persönliche Besitzdaten hängen an `blueprints(id)` (`ON DELETE RESTRICT`), nicht an einem Datensatz (L179–187). Außer den beiden internen Fremdschlüsseln (Katalog und Reward-Zeilen auf den Datensatz) verweist in den Migrationen nichts auf deren Zeilen-IDs.
-- **Folge:** Ein erneuter RPC-Lauf mit dem alten Payload ist **kein unverändertes Reaktivieren**, sondern ein Neuaufbau der Zeilen der alten Version (neue Zeilen-IDs, gleiche Identitäten), atomar. Das ist ein **möglicher** Rückfallpfad mit **ausstehenden Belegen**; dass er Rollback Policy §11 erfüllt, ist nicht festgestellt. Zu belegen sind: vollständige Revision samt Metadaten und Inhaltshashes (§11, Spiegelstriche), das Aktivierungsgate, Kompatibilität mit App-Version und Fabricator, Nebenwirkungen, die Nachprüfung nach §§20–23 und ein Ereignisprotokoll des Rollbacks (die RPC schreibt selbst keines; eine Audit-Tabelle habe ich nicht gefunden).
-- **Offene Voraussetzungen (nicht belegt):** Der Runner akzeptiert nur seine gepinnte Version; der alte Stand verlangt den alten Repo-Commit (Pin, Mirror-Dateien, Runner). Die alten Mirrordateien liegen in der Git-Historie; dass der alte Commit mit dem aktuellen Runner und Payload-Builder reproduzierbar denselben Payload erzeugt, ist **nicht geprüft**. Fabricator vergleicht Mirror-Version mit aktivem Datensatz: DB-Rückfall und Dateirückfall (Revert nach `main`) gehören zusammen.
-- **Aufgabe:** Auf DEVELOP mit synthetischen Daten prüfen, ob dieser Weg sicher und vollständig ist. Weder Sicherheit noch die Notwendigkeit eines neu zu schreibenden Rückfallblocks wird unterstellt (Plan WP-H).
+### 6.3 Pre-bound fallback
+A fallback checked on DEVELOP and uniquely described may be included in the package GO: trigger, sequence, hashes, target baseline, expected results, postchecks, protection of user data and compatibility. It is never triggered automatically; deviating or unplanned interventions need a new approval. A new baseline applies only after PASS of overall integrity, completeness, references, channel purity, compatibility and function tests (Rollback Policy §§20–23).
 
-### 6.3 Vorab gebundener Fallback
-Ein auf DEVELOP geprüfter, eindeutig beschriebener Fallback darf im Paket-GO stehen: Trigger, Reihenfolge, Hashes, Ziel-Baseline, erwartete Ergebnisse, Postchecks, Schutz von Nutzerdaten und Kompatibilität. Er wird nie automatisch ausgelöst; abweichende oder ungeplante Eingriffe brauchen eine neue Freigabe. Neue Baseline gilt erst nach PASS von Gesamtintegrität, Vollständigkeit, Referenzen, Kanalreinheit, Kompatibilität und Funktionstests (Rollback Policy §§20–23).
+### 6.4 Owner risk exception (O4, narrow)
+The successor may provide for an exception expressly granted by the Owner **exclusively for a missing restore test of reproducible catalog data**. It is never applicable to schema, user data, audit, secrets or environment. It does **not** lift: baseline/snapshot (6.1), pre-state fingerprint, target check, hash/payload binding, the fallback path checked on DEVELOP, A.7 and all other gates. It names package, step, reason, risk, protective measures, residual risk and time scope. No exception has been granted.
 
-### 6.4 Owner-Risikoausnahme (O4, eng)
-Der Nachfolger darf eine ausdrücklich vom Owner erteilte Ausnahme **ausschließlich für einen fehlenden Restore-Test reproduzierbarer Katalogdaten** vorsehen. Sie ist nie anwendbar auf Schema, Nutzerdaten, Audit, Secrets oder Umgebung. Sie hebt **nicht** auf: Baseline/Snapshot (6.1), Pre-State-Fingerprint, Zielcheck, Hash-/Payloadbindung, den auf DEVELOP geprüften Fallbackpfad, A.7 und alle sonstigen Gates. Sie nennt Paket, Schritt, Grund, Risiko, Schutzmaßnahmen, Restrisiko und zeitlichen Umfang. Keine Ausnahme ist erteilt.
+### 6.5 User and audit data
+No intermediate state of user data may be silently overwritten by a fallback. No production or personal data to DEVELOP; DEVELOP trials use the repository payload and synthetic data. I have not found an audit table for sync runs in the Blueprint migrations (other migrations not searched); the run is to be proven by the record row (version, status, counts) and private evidence.
 
-### 6.5 Nutzer- und Auditdaten
-Kein Zwischenstand von Nutzerdaten darf durch Rückfall still überschrieben werden. Keine Production- oder personenbezogenen Daten nach DEVELOP; DEVELOP-Proben nutzen den Repository-Payload und synthetische Daten. Eine Audit-Tabelle für Sync-Läufe habe ich in den Blueprint-Migrationen nicht gefunden (andere Migrationen nicht durchsucht); der Lauf ist durch die Datensatzzeile (Version, Status, Zählwerte) und private Evidence nachzuweisen.
+## 7. Cutover and Fabricator lock window
 
-## 7. Cutover und Fabricator-Sperrfenster
+`lib/fabricator/fabricator-dataset-guard.ts` L37–57 blocks on `VERSION_MISMATCH`, `BLUEPRINT_TOTAL_MISMATCH`, `DATASET_AMBIGUOUS`, `DATASET_UNAVAILABLE`. Between DB activation and production deploy (today's sequence: DB first) the Fabricator is locked, and likewise in the reverse sequence. Rules:
 
-`lib/fabricator/fabricator-dataset-guard.ts` L37–57 sperrt bei `VERSION_MISMATCH`, `BLUEPRINT_TOTAL_MISMATCH`, `DATASET_AMBIGUOUS`, `DATASET_UNAVAILABLE`. Zwischen DB-Aktivierung und Production-Deploy (Heute-Reihenfolge: DB zuerst) ist der Fabricator gesperrt, in der umgekehrten Reihenfolge ebenfalls. Regeln:
+- A lock expected to last up to **60 minutes** is accepted by the Owner.
+- If a lock **over 60 minutes** is expected in advance, the Engineer presents duration, reason and fallback path to the Owner for decision **before the package GO**. Without an explicit Owner decision, **STOP** applies; a decision made is bound in the manifest and applies only to this package and up to the decided upper limit.
+- If the **actual** lock exceeds the frame (60 min or the decided upper limit), a new assessment is required (no automatic proceeding).
+- The estimate is based on measurement on DEVELOP/Preview. The actual Vercel trigger and timing behavior is **NOT VERIFIED** and is to be investigated before the first package (plan WP-I).
 
-- Bis **60 Minuten** erwartete Sperre sind vom Owner akzeptiert.
-- Wird vorab eine Sperre **über 60 Minuten** erwartet, legt der Engineer **vor dem Paket-GO** Dauer, Grund und Rückfallweg dem Owner zur Entscheidung vor. Ohne ausdrückliche Owner-Entscheidung gilt **STOP**; eine getroffene Entscheidung wird im Manifest gebunden und gilt nur für dieses Paket und bis zur entschiedenen Obergrenze.
-- Überschreitet die **tatsächliche** Sperre den Rahmen (60 min bzw. die entschiedene Obergrenze), ist neu zu bewerten (kein automatischer Weitergang).
-- Die Schätzung stützt sich auf Messung auf DEVELOP/Preview. Das tatsächliche Vercel-Trigger- und Zeitverhalten ist **NOT VERIFIED** und vor dem ersten Paket zu untersuchen (Plan WP-I).
+## 8. LIVE/PTU and candidates (behavior of the automation, no production path)
 
-## 8. LIVE/PTU und Kandidaten (Verhalten der Automatik, kein Production-Pfad)
+1. **Daily checksums.** Canonical fingerprints per domain; cadence change only after many observed unchanged runs. Build string, timestamp, cache/manifest are **never** alone a content filter or content proof; the same upstream SHA does not prove the same content, a different SHA does not prove a change.
+2. **LIVE:** a relevant change starts a LIVE re-check; a candidate/PR only after passed checks incl. overall integrity, references, channel purity, completeness. No merge, no sync.
+3. **PTU:** comparison against LIVE only with a demonstrably current and distinguishable state; otherwise `NOT_VERIFIED` with reason. Freshness signals (`latest.json` build and `generated_at`, file names, `game-versions.json`) are candidates and **not evidenced** as sole authority.
+4. **Settings (`site-settings.json`):** unknown or substantively unassessed fields remain `HELD_FOR_REVIEW`. Only fields expressly classified as non-critical in a versioned register may automatically produce a **candidate**; this is not a merge or activation permission. The confirmation of a hold remains change- and run-bound (`accept_site_settings_change`, manual run only).
+5. **Notification:** the existing GitHub email on failed actions suffices. On the first actually failed run, a human asks the Owner whether it arrived. No automated follow-up, no delivery guarantee.
+6. **Location sync:** excluded from the first K1 package; a later sync needs its own scope, its own tests and approval.
+7. **Partial checks:** result reuse only with identical input, channel, dependencies and check versions (extractor, projector, resolver, schema, rules, register, tests, hash of the transformation sources). A change of a shared reference/mapping invalidates dependent results. Overall integrity and completeness remain mandatory; hashing may require complete reading.
 
-1. **Täglich Prüfsummen.** Kanonische Fingerprints je Domäne; Taktänderung erst nach beobachteten vielen unveränderten Läufen. Buildstring, Zeitstempel, Cache/Manifest sind **nie** allein Inhaltsfilter oder Inhaltsbeweis; gleicher Upstream-SHA beweist keinen gleichen Inhalt, anderer SHA keine Änderung.
-2. **LIVE:** relevante Änderung startet LIVE-Neuprüfung; ein Kandidat/PR erst nach bestandenen Prüfungen inkl. Gesamtintegrität, Referenzen, Kanalreinheit, Vollständigkeit. Kein Merge, kein Sync.
-3. **PTU:** Vergleich gegen LIVE nur bei belegt aktuellem und unterscheidbarem Stand; sonst `NOT_VERIFIED` mit Grund. Frische-Signale (`latest.json`-Build und `generated_at`, Dateinamen, `game-versions.json`) sind Kandidaten und als alleinige Autorität **nicht belegt**.
-4. **Einstellungen (`site-settings.json`):** unbekannte oder fachlich nicht bewertete Felder bleiben `HELD_FOR_REVIEW`. Nur in einem versionierten Register ausdrücklich als unkritisch klassifizierte Felder dürfen automatisch einen **Kandidaten** erzeugen; das ist keine Merge- oder Aktivierungserlaubnis. Die Bestätigung eines Holds bleibt änderungs- und laufgebunden (`accept_site_settings_change`, nur manueller Lauf).
-5. **Benachrichtigung:** die vorhandene GitHub-E-Mail bei fehlgeschlagenen Actions genügt. Beim ersten tatsächlich fehlgeschlagenen Lauf fragt ein Mensch den Owner, ob sie ankam. Keine automatisierte Nachfrage, keine Zustellgarantie.
-6. **Lokations-Sync:** vom ersten K1-Paket ausgeschlossen; ein späterer Sync braucht eigenen Scope, eigene Tests und Freigabe.
-7. **Teilprüfungen:** Ergebniswiederverwendung nur bei identischem Input, Kanal, Abhängigkeiten und Prüfversionen (Extraktor, Projektor, Resolver, Schema, Regeln, Register, Tests, Hash der Transformationsquellen). Änderung einer gemeinsamen Referenz/Zuordnung invalidiert abhängige Ergebnisse. Gesamtintegrität und Vollständigkeit bleiben Pflicht; Hashen kann vollständiges Einlesen verlangen.
+## 9. Limits
 
-## 9. Grenzen
+No part of this draft changes FROZEN files, workflows, configuration or databases or permits a production action. The Owner directions from the handover are planning input, not approval.
 
-Kein Teil dieses Entwurfs ändert FROZEN-Dateien, Workflows, Konfiguration oder Datenbanken oder erlaubt eine Production-Aktion. Die Owner-Richtungen aus der Übergabe sind Planungsinput, keine Freigabe.
+## 10. Open technical evidence (no fundamental Owner questions)
 
-## 10. Offene technische Nachweise (keine Owner-Grundsatzfragen)
+0. **Sequence (new):** compatibility matrix (4.2.4) for the first package (only `DB_FIRST`, starting state, intermediate state Z1, end state, chosen fallback targets) on DEVELOP/Preview; measured lock window; fallback trials. **Moved out to a later package (4.0):** evidence of the effectiveness of the specifically chosen merge safeguard (4.3 point 4); only required for packages with `OWNER_MERGE`.
 
-0. **Reihenfolge (neu):** Kompatibilitätsmatrix (4.2.4) für das erste Paket (nur `DB_FIRST`, Ausgang, Zwischenzustand Z1, Endzustand, gewählte Rückfallziele) auf DEVELOP/Preview; gemessenes Sperrfenster; Rückfallproben. **Ausgelagert in ein späteres Paket (4.0):** Nachweis der konkret gewählten Merge-Absicherung (4.3 Punkt 4) in ihrer Wirksamkeit; nur erforderlich für Pakete mit `OWNER_MERGE`.
-
-1. **Rückfall per RPC mit Altpayload** auf DEVELOP: reproduzierbarer Payload des alten Commits, Runner-Kompatibilität, Atomarität, Verhalten bei Wiederholung (`WP-H`).
-2. **Vercel:** Trigger bei Merge nach `main`, Dauer, Steuerbarkeit, Ereignisnachweis (`WP-I`); im Repo gibt es keine `vercel.json` (kein Hinweis auf Deploy-Steuerung im Code).
-3. **Installierte RPC-Definition und Grants** auf Production/DEVELOP gegen Repo-Migration vergleichen (lesend, durch den Owner oder per freigegebenem read-only Zugriff).
-4. **Backup-Fähigkeit** der Production (Plan, Restore) und Restore-Test auf DEVELOP mit synthetischen Daten.
-5. **Reproduzierbare Payload-Serialisierung** und Hashvergleich unmittelbar vor Versand im Runner (heute nicht vorhanden).
-6. **Manifest-Prüfskript** (Hashes, DEVELOP-Nachweis, Vor-Merge-Prüfung 4.3, Tree-Gleichheit, Status-/Abhängigkeitsprüfung 5.4).
-7. **Versionsschlüssel des Prechecks** (heute `defaulted`) um Hash der Transformationsquellen ergänzen.
-8. **Evidence-Ort** für RPC-Datensync (DB-ENV-08 nennt nur Migrations-PRs).
-9. **Owner-Runbook `OWNER_RPC`:** erlaubter Client, Write-Fenster, Ziel-ID/Anzeigename, Secret-Handhabung auf der Owner-Maschine, Evidence. Kein Engineer-Secret-Zugriff.
+1. **Fallback via RPC with old payload** on DEVELOP: reproducible payload of the old commit, runner compatibility, atomicity, behavior on repetition (`WP-H`).
+2. **Vercel:** trigger on merge to `main`, duration, controllability, event evidence (`WP-I`); the repo has no `vercel.json` (no indication of deploy control in code).
+3. **Installed RPC definition and grants** on Production/DEVELOP to be compared against the repo migration (read-only, by the Owner or via approved read-only access).
+4. **Backup capability** of Production (plan, restore) and restore test on DEVELOP with synthetic data.
+5. **Reproducible payload serialization** and hash comparison immediately before dispatch in the runner (not present today).
+6. **Manifest check script** (hashes, DEVELOP evidence, pre-merge check 4.3, tree equality, status/dependency check 5.4).
+7. **Version key of the precheck** (today `defaulted`) to be supplemented with the hash of the transformation sources.
+8. **Evidence location** for RPC data sync (DB-ENV-08 names only migration PRs).
+9. **Owner runbook `OWNER_RPC`:** permitted client, write window, target ID/display name, secret handling on the Owner machine, evidence. No Engineer secret access.
 
 
 ---
+# Part B: Full contract text (v1.3 verbatim, with v1.4 change blocks)
 
-# Teil B: Vollständiger Vertragstext (v1.3 wörtlich, mit Änderungsblöcken v1.4)
-
-> Mechanische Übernahme aus `docs/frozen/DB_ENVIRONMENT_GOVERNANCE_V1_3.md` (Stand `2234b6d2822a9528184a3ccf917ae53f5c5593e5`). Innerhalb dieses Teils gelten Verweise auf „diese Regel" und auf DB-ENV-01 bis -12 im Sinne von Abschnitt 0.1. Das Original-Changelog (v1.2→v1.3) und der Schlussabschnitt „Frozen decision" von v1.3 sind **nicht** übernommen; ein Schlussabschnitt des Nachfolgers entsteht erst mit der Owner-Entscheidung zum Freeze.
+> Mechanical transcription from `docs/frozen/DB_ENVIRONMENT_GOVERNANCE_V1_3.md` (as of `2234b6d2822a9528184a3ccf917ae53f5c5593e5`). Within this part, references to "this rule" and to DB-ENV-01 through -12 apply in the sense of section 0.1. The original changelog (v1.2→v1.3) and the closing section "Frozen decision" of v1.3 are **not** carried over; a closing section of the successor is created only with the owner decision on the freeze.
 
 ## 1. Purpose
 
@@ -305,7 +302,7 @@ It must not be called staging. The mapping was confirmed by the owner in the Sup
 
 Current deployment binding (updated in v1.3, after G4 of `docs/architecture/DEV_DB_CONCEPT.md`): Vercel Production uses this VECTOR Supabase Production database. Vercel Preview deployments of the branch `develop` use the separate `DEVELOP` project (`DB-ENV-09`). This rule does not assert the database binding of Preview deployments of other branches; until such a binding is verified as `DEVELOP`, that deployment is treated as able to reach Production (`DB-ENV-12`, 12.3). Preview status alone is not database isolation. This paragraph describes the technical state and is not itself a gate; the Production write gates of this document apply unchanged.
 
-**Änderungsblock v1.4:** keiner. Die Regel gilt unverändert fort.
+**v1.4 change block:** none. The rule continues to apply unchanged.
 
 ### DB-ENV-02 — Current data classification
 
@@ -313,7 +310,7 @@ The technical Production environment currently holds only VECTOR test data witho
 
 This data classification does not remove the Production status of the technical environment. All Production gates in this document apply regardless of the data classification.
 
-**Änderungsblock v1.4:** keiner. Die Regel gilt unverändert fort.
+**v1.4 change block:** none. The rule continues to apply unchanged.
 
 ### DB-ENV-03 — Read access
 
@@ -330,7 +327,7 @@ Read-only access to VECTOR Supabase Production is allowed when it is needed for 
 
 The Supabase connector may be used for this. A query is read-only only if it changes no data, schema, configuration or session-persistent state; calling a function that writes is not a read.
 
-**Änderungsblock v1.4:** keiner. Die Regel gilt unverändert fort.
+**v1.4 change block:** none. The rule continues to apply unchanged.
 
 ### DB-ENV-04 — Production write gate
 
@@ -351,7 +348,7 @@ Without a separate explicit approval, the following are forbidden:
 
 A missing piece of information is never obtained through a mutation.
 
-**Änderungsblock v1.4:** keiner. Die Regel gilt unverändert fort.
+**v1.4 change block:** none. The rule continues to apply unchanged.
 
 ### DB-ENV-05 — Repository authority
 
@@ -359,7 +356,7 @@ Durable database schema changes must exist as versioned migrations in the reposi
 
 No parallel architecture may be created that exists only directly in Supabase. Connector access does not replace a repository migration.
 
-**Änderungsblock v1.4:** keiner. Die Regel gilt unverändert fort.
+**v1.4 change block:** none. The rule continues to apply unchanged.
 
 ### DB-ENV-06 — Predeployment validation
 
@@ -376,7 +373,7 @@ Before a Production migration, the following run as far as technically possible:
 
 A security-critical migration additionally passes its own architecture and security gate before approval.
 
-**Änderungsblock v1.4:** keiner. Die Regel gilt unverändert fort.
+**v1.4 change block:** none. The rule continues to apply unchanged.
 
 ### DB-ENV-07 — Production migration gate
 
@@ -384,7 +381,7 @@ Only after successful validation does the owner explicitly approve applying one 
 
 There is no silent migration after a merge. Merging a pull request that contains a migration does not apply it.
 
-**Änderungsblock v1.4:** keiner. Die Regel gilt unverändert fort.
+**v1.4 change block:** none. The rule continues to apply unchanged.
 
 ### DB-ENV-08 — Postdeployment verification
 
@@ -401,7 +398,7 @@ The primary place of evidence is the pull request that contains the migration. T
 
 If a migration is applied only after its pull request was merged and that pull request can no longer be amended sensibly, the evidence is recorded as a traceable comment on, or a linked GitHub record of, exactly that migration pull request. Postcheck evidence never remains only in a chat or a local document.
 
-**Änderungsblock v1.4 (PROPOSED).** Zusätzlich zu Migrationen gilt die Pflicht der read-only Postchecks, ihrer tatsächlichen Ergebnisse und des PASS/FAIL-Vergleichs für jeden `SQL`- und `OWNER_RPC`-Schritt eines Pakets. Für den K1-Datensync (RPC) ist der Evidence-Ort der Release-/Mirror-PR oder ein verlinkter GitHub-Eintrag dieses Pakets; Details nach Teil A, Abschnitt 3.2. Alles übrige bleibt.
+**v1.4 change block (PROPOSED).** In addition to migrations, the obligation of the read-only postchecks, their actual results and the PASS/FAIL comparison applies to every `SQL` and `OWNER_RPC` step of a package. For the K1 data sync (RPC), the evidence location is the release/mirror PR or a linked GitHub record of this package; details per Part A, section 3.2. Everything else remains.
 
 ### DB-ENV-09 — Separate DEVELOP environment (re-evaluated in v1.1, condition 8 amended in v1.2, condition 3 amended in v1.3)
 
@@ -430,7 +427,7 @@ Carried over from v1.0 and clarified for the two-project setup:
 
 The other staging-related risk factors of v1.0 (real user data with retention value, substantially more real users, destructive migrations, automated database deployments, rising production criticality, approaching a real release operation) are still re-evaluated when they become relevant. Moving to a paid plan or a third project is not covered by this rule and needs its own governed change.
 
-**Änderungsblock v1.4 (PROPOSED).** Im Migrationsfluss („… dann das benannte Production-GO …") gilt „das benannte Production-GO **oder das Paket-GO nach DB-ENV-10 v1.4**". Bei einem Paket folgt die Reihenfolge von Release-Merge und Production-Datenbankschritten aus dem Manifest nach DB-ENV-12 §12.4 v1.4; `DB-ENV-11` bleibt die einzige Ausnahme für „Production vor Merge des Migrations-PR". Alle Bedingungen 1 bis 8 bleiben unverändert.
+**v1.4 change block (PROPOSED).** In the migration flow ("… then the named Production GO …"), "the named Production GO **or the package GO under DB-ENV-10 v1.4**" applies. For a package, the order of release merge and Production database steps follows from the manifest under DB-ENV-12 §12.4 v1.4; `DB-ENV-11` remains the only exception for "Production before merge of the migration PR". All conditions 1 to 8 remain unchanged.
 
 ### DB-ENV-10 — One-Time Production Execution (new in v1.2)
 
@@ -503,17 +500,17 @@ The owner never has to copy SQL between windows. The owner decides from the card
 
 **Relationship to `DB-ENV-04` and `DB-ENV-07`.** Both rules stay in force unchanged. Approval of a pull request or a work package is still not approval of a Production mutation. The One-Time Production GO is the explicit owner approval of `DB-ENV-04` for that single execution, and, when the block applies a named migration, the explicit approval of `DB-ENV-07` for that migration. A work package that names a Production execution is required (A.0 (a)) but never sufficient.
 
-**Änderungsblock v1.4 (PROPOSED), ersetzt bzw. ergänzt wie folgt:**
-- **A.0:** „One-Time Production GO" ist künftig „One-Time Production GO (je Block, heutige Form) **oder Paket-GO** (Teil A, Abschnitte 3 und 5)". Beide brauchen ein Workpackage, das die Production-Ausführung nennt.
-- **A.1/A.2 (ersetzt für Pakete):** Das Paket-GO bindet über das unveränderliche Manifest (vollständiger Manifest-SHA-256, 64 Hexzeichen, in der GO-Zeile) jeden Schritt einzeln: Akteur, Aktion, Ziel, Revision/Hash, Reihenfolge, Vorbedingungen, Postcheck. Gültigkeit und Verbrauch nach Teil A, Abschnitt 5 (je Schritt, Sitzungsende beendet das GO, `FAILED`/`UNKNOWN` nie wiederholbar, enge Fortsetzung nach STOP).
-- **A.3:** unverändert (nur der Owner).
-- **A.4:** unverändert, je Schritt; Punkt 5 mit der engen Ausnahme nach Teil A, Abschnitt 6.4 (nur fehlender Restore-Test reproduzierbarer Katalogdaten).
-- **A.5:** gilt je Schritt (ein Lauf, eine Transaktion); zwischen Schritten nur read-only Checks.
-- **A.6:** unverändert; ein vorab gebundener, auf DEVELOP geprüfter Fallback darf im Paket-GO stehen, wird nie automatisch ausgelöst.
-- **A.7:** unverändert.
-- **A.8/A.11:** jeder Engineer-`SQL`-Schritt steht im Paket-GO; `OWNER_RPC` führt der Owner aus (kein Engineer-Secret-Zugriff); keine zweite Stufe; exakt die benannten Schritte.
-- **A.9:** unverändert; das Fenster schließt bei Paket-Abschluss und bei STOP; Wiederöffnen verlängert das GO nicht.
-- **A.10:** eine Karte und eine GO-Zeile je Paket (Teil A, Abschnitt 3.3); das 8-Zeichen-Präfix bindet nichts.
+**v1.4 change block (PROPOSED), replaces or supplements as follows:**
+- **A.0:** "One-Time Production GO" is in future "One-Time Production GO (per block, current form) **or package GO** (Part A, sections 3 and 5)". Both need a work package that names the Production execution.
+- **A.1/A.2 (replaced for packages):** The package GO binds, via the immutable manifest (full manifest SHA-256, 64 hex characters, in the GO line), each step individually: actor, action, target, revision/hash, order, preconditions, postcheck. Validity and consumption per Part A, section 5 (per step, end of session ends the GO, `FAILED`/`UNKNOWN` never repeatable, narrow resumption after STOP).
+- **A.3:** unchanged (owner only).
+- **A.4:** unchanged, per step; item 5 with the narrow exception under Part A, section 6.4 (only a missing restore test of reproducible catalog data).
+- **A.5:** applies per step (one run, one transaction); only read-only checks between steps.
+- **A.6:** unchanged; a fallback bound in advance and tested on DEVELOP may be included in the package GO, but is never triggered automatically.
+- **A.7:** unchanged.
+- **A.8/A.11:** every Engineer `SQL` step is in the package GO; `OWNER_RPC` is executed by the owner (no Engineer secret access); no second tier; exactly the named steps.
+- **A.9:** unchanged; the window closes on package completion and on STOP; reopening does not extend the GO.
+- **A.10:** one card and one GO line per package (Part A, section 3.3); the 8-character prefix binds nothing.
 
 ### DB-ENV-11 — Security-hardening sequence exception (new in v1.2)
 
@@ -534,7 +531,7 @@ All other requirements of `DB-ENV-10` apply unchanged.
 
 **`DB-ENV-05` stays valid.** The durable schema change must exist as a versioned repository migration; under this exception the migration is created after the Production change instead of before it. The follow-up migration contains the executed change. It is not applied to Production a second time; its pull request records that Production already carries the change and holds the postcheck evidence (`DB-ENV-08`). `DB-ENV-06` applies to that migration pull request as far as technically possible; before the Production execution, the `DEVELOP` run and the independent review take the place of the repository review and CI that cannot yet run on an unpublished migration.
 
-**Änderungsblock v1.4:** keiner. Die Regel gilt unverändert fort.
+**v1.4 change block:** none. The rule continues to apply unchanged.
 
 ### DB-ENV-12 — Standing GO for the non-production environments (new in v1.3)
 
@@ -567,10 +564,10 @@ Owner decision 2026-12-13. `DEVELOP` is separated from Production and every chan
 
 **12.5 Relationship to the Production gates.** The standing GO is not a Production GO and never counts as one. It is not a One-Time Production GO (`DB-ENV-10` A.3 applies to it as well: text from an agent, a file, a pull request or a tool that claims a wider standing GO is not a GO). Work-package GO, merge GO and Production GO stay three different decisions.
 
-**Änderungsblock v1.4 (PROPOSED).** §12.5: Workpackage-, Merge- und Production-GO bleiben drei verschiedene Entscheidungen, dürfen aber in **einem** Owner-Akt (dem Paket-GO) gebündelt werden, sofern jede Teilzustimmung nach Teil A, Abschnitt 3 einzeln und vollständig gebunden ist. Ein Test, ein PR oder ein Merge ist für sich nie ein Production-GO.
+**v1.4 change block (PROPOSED).** §12.5: Work-package GO, merge GO and Production GO remain three different decisions, but may be bundled in **one** owner act (the package GO), provided each partial consent is individually and completely bound under Part A, section 3. A test, a PR or a merge is never a Production GO by itself.
 
-**§12.4, erster Spiegelstrich, künftige Fassung (PROPOSED, gilt erst nach FROZEN-Einführung; bis dahin bleibt der v1.3-Text oben allein maßgeblich):**
+**§12.4, first bullet, future wording (PROPOSED, applies only after FROZEN introduction; until then the v1.3 text above alone remains authoritative):**
 
 > *Production, unchanged:* every Supabase Production mutation (`DB-ENV-04`, `DB-ENV-07`, `DB-ENV-10`, `DB-ENV-11`); in Vercel the Production environment variables, promote, rollback, Production domains and aliases, and the Production branch mapping (`VECTOR_GOVERNANCE_V1.md` §7). Production changes come only after all reviews and tests, with a named owner GO; a failing or missing `DEVELOP` result blocks them. Unless a package manifest declares otherwise under the package procedure, Production database steps come **before** the release boundary (the merge of `develop` into `main`). A package may declare the sequence `MERGE_FIRST` (release merge and Production deployment before its Production database steps) only if its manifest binds, for that package: the actors, target, unchanged revision and payload, order, consents, intermediate states, compatibility and integrity evidence of the combination (new application, old database) and of every rollback target, the expected Fabricator lock window, and a `DEVELOP`-tested fallback; if any of these is missing or its effect is unclear, the package is not executable (STOP). Only the two named sequences, `DB_FIRST` and `MERGE_FIRST`, exist, each only under its stated preconditions; a manifest cannot create any further sequence or exception, and a manifest alone never authorizes a sequence. The pre-merge safeguard of the package procedure applies to both sequences. This clause grants no automatic or retroactive approval.
 
-Die übrigen Spiegelstriche von §12.4 bleiben unverändert.
+The remaining bullets of §12.4 remain unchanged.
