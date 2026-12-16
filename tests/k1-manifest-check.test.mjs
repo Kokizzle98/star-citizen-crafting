@@ -2,10 +2,10 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, writeFileSync, readFileSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import test from 'node:test'
 import {
-  checkBoundBytes, checkDevelopBinding, checkGitArtifact, checkGoLine, checkHashStatement, checkManifest as rawCheckManifest, checkPayloadAgainstManifest,
+  checkBoundBytes, checkDevelopBinding, checkGitArtifact, checkGoLine, checkHashStatement, checkManifest, checkPayloadAgainstManifest,
   checkPostMergeTree, checkPreMerge, checkSqlArtifacts, classifySqlBytes, gitReader, main, mayStart, observeForMerge, resolveFreshRef, runPostMerge, runPreMerge, sha256Hex,
 } from '../scripts/k1-manifest-check.mjs'
 
@@ -13,8 +13,6 @@ import {
 // Local synthetic fixtures only: temporary Git repositories, no network, no database,
 // no secrets, no merge, no push.
 
-// The package kind is mandatory (fail closed); tests use the first package unless they say otherwise.
-const checkManifest = (bytes, options = {}) => rawCheckManifest(bytes, { packageKind: 'first', ...options })
 const hex = ch => ch.repeat(64)
 const sha = ch => ({ type: 'SHA256', value: hex(ch) })
 const oid = ch => ({ type: 'GITOID', algorithm: 'sha1', value: ch.repeat(40) })
@@ -25,11 +23,11 @@ function baseManifest() {
     id, order, type: 'SQL', actor: 'engineer', target: 'DEVELOP - Synthetic Target',
     depends_on: [], resumable_after_stop: false, preconditions: ['precheck PASS'],
     expected_state: 'state after step', postcheck: 'read-only count check',
-    objects: ['public.synthetic_table'], sql_sha256: sha('1'), develop_evidence: { result: 'PASS', date: '2026-12-16', sha256: sha('1') },
+    objects: ["public.synthetic_table"], sql_sha256: sha('1'), develop_evidence: { result: 'PASS', date: '2026-12-16', sha256: sha('1') },
     ...extra,
   })
   return {
-    package_kind: 'first', package_id: 'K1-SYNTH', workpackage_id: 'WP-SYNTH', target_display_name: 'PRODUCTION - Synthetic Target',
+    package_id: 'K1-SYNTH', workpackage_id: 'WP-SYNTH', target_display_name: 'PRODUCTION - Synthetic Target',
     develop_head_gitoid: oid('a'), develop_tree_gitoid: oid('b'), base_main_gitoid: oid('c'),
     sequence: 'DB_FIRST', sequence_basis: ['matrix 4.2.4 cell A'], lock_window_minutes: 20,
     steps: [
@@ -83,7 +81,7 @@ function fixtureRepo() {
   git('config', 'user.email', 'synthetic@example.invalid')
   git('config', 'user.name', 'Synthetic')
   git('config', 'commit.gpgsign', 'false')
-  const commit = (file, content, msg) => { mkdirSync(join(dir, 'scripts'), { recursive: true }); writeFileSync(join(dir, file), content); git('add', file); git('commit', '-q', '-m', msg); return git('rev-parse', 'HEAD') }
+  const commit = (file, content, msg) => { mkdirSync(dirname(join(dir, file)), { recursive: true }); writeFileSync(join(dir, file), content); git('add', file); git('commit', '-q', '-m', msg); return git('rev-parse', 'HEAD') }
   return { dir, git, commit }
 }
 
@@ -301,17 +299,19 @@ test('sequence rule: only DB_FIRST and MERGE_FIRST, MERGE_FIRST blocked, lock wi
   }))).findings, [])
 })
 
-test('the first package rejects OWNER_MERGE steps', () => {
+test('OWNER_MERGE is not executable: STOP unless explicitly a rehearsal', () => {
   const m = baseManifest()
-  m.steps.push({ ...mergeStep(), order: 4, id: 'M' })
-  assert.ok(codes(checkManifest(bytesOf(m), {})).includes('OWNER_MERGE_FIRST_PACKAGE'))
+  m.steps.push({ ...mergeStep(), order: 4, id: 'M', expected_deploy_trigger: 'deploy from main' })
+  assert.ok(codes(checkManifest(bytesOf(m), {})).includes('OWNER_MERGE_NOT_EXECUTABLE'))
+  assert.deepEqual(checkManifest(bytesOf(m), { rehearsal: true }).findings, [])
 })
 
 // --- T-36 -------------------------------------------------------------------------------
 
+const HASH = hex('a')
 function stopState(over = {}) {
   return {
-    stopped: true, sessionId: 's1', goSessionId: 's1', manifestSha256: 'h', boundManifestSha256: 'h', windowReopenedByOwner: true,
+    stopped: true, sessionId: 's1', goSessionId: 's1', manifestSha256: HASH, boundManifestSha256: HASH, windowReopenedByOwner: true,
     preconditionsPass: { A: true, B: true, C: true },
     statuses: {
       A: { status: 'FAILED' }, B: { status: 'NOT_STARTED', readOnlyEvidence: true }, C: { status: 'NOT_STARTED', readOnlyEvidence: true },
@@ -334,7 +334,7 @@ test('T-36: each negative variant is refused on its own', () => {
   refuse(m, stopState({ preconditionsPass: { C: false } }), 'PRECONDITIONS_NOT_PASS')
   refuse(m, stopState({ preconditionsPass: {} }), 'PRECONDITIONS_NOT_PASS')
   refuse(m, stopState({ sessionId: 's2' }), 'SESSION_DIFFERS')
-  refuse(m, stopState({ manifestSha256: 'changed' }), 'MANIFEST_CHANGED')
+  refuse(m, stopState({ manifestSha256: hex('b') }), 'MANIFEST_CHANGED')
   refuse(m, stopState({ windowReopenedByOwner: false }), 'WINDOW_NOT_REOPENED')
   refuse(m, stopState(), 'DEPENDENCY_NOT_COMMITTED', 'B') // B depends on A (FAILED)
   refuse(m, stopState(), 'STEP_NOT_STARTABLE', 'A') // the failed step is never repeated
@@ -346,9 +346,21 @@ test('T-36: each negative variant is refused on its own', () => {
 
 test('without a STOP the normal order is still enforced', () => {
   const m = baseManifest()
-  const ok = { stopped: false, sessionId: 's', goSessionId: 's', manifestSha256: 'h', boundManifestSha256: 'h', statuses: { A: { status: 'COMMITTED' }, B: { status: 'NOT_STARTED', readOnlyEvidence: true } } }
+  const ok = { stopped: false, sessionId: 's', goSessionId: 's', manifestSha256: HASH, boundManifestSha256: HASH, statuses: { A: { status: 'COMMITTED' }, B: { status: 'NOT_STARTED', readOnlyEvidence: true } } }
   assert.deepEqual(mayStart(m, 'B', ok), [])
   assert.ok(codes(mayStart(m, 'B', { ...ok, statuses: { A: { status: 'STARTED' } } })).includes('DEPENDENCY_NOT_COMMITTED'))
+})
+
+test('T-36: missing or empty identities and hashes are refused, never "equal"', () => {
+  const m = baseManifest()
+  const miss = patch => assert.ok(codes(mayStart(m, 'C', { ...stopState(), ...patch })).some(c => ['SESSION_MISSING', 'MANIFEST_HASH_MISSING', 'STATE_INCOMPLETE'].includes(c)), JSON.stringify(patch))
+  miss({ sessionId: undefined, goSessionId: undefined })
+  miss({ sessionId: '', goSessionId: '' })
+  miss({ goSessionId: undefined })
+  miss({ manifestSha256: undefined, boundManifestSha256: undefined })
+  miss({ manifestSha256: 'abc', boundManifestSha256: 'abc' })
+  miss({ manifestSha256: hex('A'), boundManifestSha256: hex('A') })
+  miss({ stopped: undefined })
 })
 
 // --- WP-C reuse and CLI ---------------------------------------------------------------
@@ -364,6 +376,7 @@ test('payload check reuses the WP-C runner serialization', async () => {
 })
 
 const cli = async argv => { let text = ''; const code = await main(argv, { out: s => { text += s }, err: s => { text += s } }); return { code, text } }
+const SQL_OK = id => `select '${id}' from public.synthetic_table;\n`
 
 function writeManifest(dir, m) {
   const file = join(dir, 'manifest.json')
@@ -375,7 +388,7 @@ function writeManifest(dir, m) {
 function bindSql(dir, m, contents = {}) {
   const args = []
   for (const step of m.steps.filter(x => x.type === 'SQL')) {
-    const bytes = Buffer.from(contents[step.id] ?? `select '${step.id}';\n`)
+    const bytes = Buffer.from(contents[step.id] ?? SQL_OK(step.id))
     const file = join(dir, `${step.id}.sql`)
     writeFileSync(file, bytes)
     step.sql_sha256 = { type: 'SHA256', value: sha256Hex(bytes) }
@@ -384,67 +397,112 @@ function bindSql(dir, m, contents = {}) {
   }
   return args
 }
-const sqlManifest = (dir, contents) => { const m = baseManifest(); return { m, args: bindSql(dir, m, contents) } }
 
-test('CLI: PASS exits 0, STOP exits 2, usage exits 1; output carries no GO claim', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'k1-wpd-cli-'))
-  const { m, args } = sqlManifest(dir)
-  const file = writeManifest(dir, m)
-  const pass = await cli(['--manifest', file, '--package-kind', 'first', ...args])
-  assert.equal(pass.code, 0, pass.text)
-  assert.match(pass.text, /PASS: evidence only, this is no GO/)
-  assert.match(pass.text, new RegExp(sha256Hex(bytesOf(m))))
-  const bad = await cli(['--manifest', file, '--package-kind', 'first', ...args, '--go-line', 'GO package=K1-SYNTH workpackage=WP-SYNTH target="PRODUCTION - Synthetic Target" manifest-sha256=abcd1234'])
-  assert.equal(bad.code, 2)
-  assert.match(bad.text, /STOP GO_HASH_NOT_FULL/)
-  assert.equal((await cli([])).code, 1)
-  assert.equal((await cli(['--manifest', file, '--package-kind', 'first', '--bogus'])).code, 1)
-})
-
-test('CLI: the package kind is mandatory and must agree with the manifest (fail closed)', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'k1-wpd-kind-'))
+/** Complete bind scenario: remote repo with develop, runner and migration blobs, an OWNER_RPC step bound to the real WP-C payload. */
+async function bindScenario({ sql = {}, mutate = () => {} } = {}) {
+  const f = remoteFixture()
+  const { git: g, commit, dir, push } = f
+  commit('base.txt', 'base\n', 'base'); push('main')
+  g('checkout', '-q', '-b', 'develop')
+  const runner = commit('scripts/runner.mjs', 'runner\n', 'runner')
+  const migrationBytes = 'create table public.synthetic_table (id int);\n'
+  commit('database/migrations/m.sql', migrationBytes, 'migration')
+  const dev = g('rev-parse', 'HEAD'); push('develop'); g('fetch', '-q', 'origin')
+  const reader = gitReader(dir)
+  const gitoid = v => ({ type: 'GITOID', algorithm: 'sha1', value: v })
   const m = baseManifest()
-  m.steps.push({ ...mergeStep(), order: 4, id: 'M', expected_deploy_trigger: 'Vercel deploy from main' })
-  const args = bindSql(dir, m)
-  const file = writeManifest(dir, m)
-  assert.equal((await cli(['--manifest', file, ...args])).code, 1) // no kind: usage error, nothing passes
-  assert.equal((await cli(['--manifest', file, '--package-kind', 'sometimes', ...args])).code, 1)
-  const first = await cli(['--manifest', file, '--package-kind', 'first', ...args])
-  assert.equal(first.code, 2)
-  assert.match(first.text, /OWNER_MERGE/)
-  const later = await cli(['--manifest', file, '--package-kind', 'later', ...args])
-  assert.match(later.text, /PACKAGE_KIND_MISMATCH/) // manifest says first
-  // Library level: a missing kind is never read as "not the first package".
-  const raw = codes(rawCheckManifest(bytesOf(m), {}))
-  assert.ok(raw.includes('PACKAGE_KIND_MISSING'))
-  assert.ok(raw.includes('OWNER_MERGE_FIRST_PACKAGE'))
+  m.develop_head_gitoid = gitoid(dev); m.develop_tree_gitoid = gitoid(reader.treeOf(dev)); m.base_main_gitoid = gitoid(g('rev-parse', 'main'))
+  const runnerSha = { type: 'SHA256', value: sha256Hex(Buffer.from('runner\n')) }
+  const runtimeRunner = await import('../scripts/sync-scmdb-blueprint-catalog.mjs')
+  const built = await runtimeRunner.buildPinnedLivePayload()
+  const payloadSha = { type: 'SHA256', value: runtimeRunner.serializeSyncPayload(built.payload).sha256 }
+  m.steps.push({
+    id: 'R', order: 4, type: 'OWNER_RPC', actor: 'owner', target: 'PRODUCTION - Synthetic Target', depends_on: ['A'],
+    resumable_after_stop: false, preconditions: ['p'], expected_state: 's', postcheck: 'counts',
+    rpc: 'public.sync_scmdb_blueprint_catalog', expect_version: built.pin.version,
+    runner_commit_gitoid: gitoid(dev), runner_file_path: 'scripts/runner.mjs', runner_file_gitoid: gitoid(reader.blobOid(dev, 'scripts/runner.mjs')), runner_file_sha256: runnerSha,
+    migration_file_path: 'database/migrations/m.sql', migration_sha256: { type: 'SHA256', value: sha256Hex(Buffer.from(migrationBytes)) },
+    payload_sha256: payloadSha, develop_evidence: { result: 'PASS', date: '2026-12-16', sha256: payloadSha },
+  })
+  void runner
+  mutate(m, { reader, dev })
+  const out = mkdtempSync(join(tmpdir(), 'k1-wpd-bind-'))
+  const sqlArgs = bindSql(out, m, sql)
+  const file = writeManifest(out, m)
+  const go = `GO package=${m.package_id} workpackage=${m.workpackage_id} target="${m.target_display_name}" manifest-sha256=${sha256Hex(readFileSync(file))}`
+  const argv = ['--mode', 'bind', '--manifest', file, '--go-line', go, '--repo', dir, '--develop-ref', 'origin/develop', ...sqlArgs]
+  return { ...f, reader, dev, m, file, argv, sqlArgs, go, out }
+}
+
+test('CLI bind: a complete, matching package passes, scoped to the checks that ran', async () => {
+  const s = await bindScenario()
+  const run = await cli(s.argv)
+  assert.equal(run.code, 0, run.text)
+  assert.match(run.text, /PASS \(mode bind\)/)
+  for (const part of ['GO line binding', 'develop head/tree', 'SQL bytes', 'runner and migration Git blobs', 'payload rebuilt']) assert.match(run.text, new RegExp(part))
+  assert.match(run.text, /no other claim, no GO/)
 })
 
-test('T-33 via CLI: a bound SQL artifact that mentions location is STOP, missing or unreadable SQL is STOP', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'k1-wpd-loc-'))
-  for (const sql of ['create table public.location_names (id int);\n', '-- sync of Locations\nselect 1;\n', 'select * from "LOCATION";\n']) {
-    const { m, args } = sqlManifest(dir, { A: sql })
-    const run = await cli(['--manifest', writeManifest(dir, m), '--package-kind', 'first', ...args])
-    assert.equal(run.code, 2)
-    assert.match(run.text, /STOP LOCATION_IN_PACKAGE: step A/)
+test('CLI bind: missing mandatory evidence is STOP or usage error, never a smaller PASS', async () => {
+  const s = await bindScenario()
+  const without = names => {
+    const a = [...s.argv]
+    for (const n of names) { const i = a.indexOf(n); a.splice(i, 2) }
+    return a
   }
-  // Hash-correct but not valid UTF-8: unclassifiable.
-  const { m, args } = sqlManifest(dir, { A: Buffer.from([0x73, 0xff, 0x3b]).toString('latin1') })
-  writeFileSync(join(dir, 'A.sql'), Buffer.from([0x73, 0xff, 0x3b]))
-  m.steps[0].sql_sha256 = { type: 'SHA256', value: sha256Hex(Buffer.from([0x73, 0xff, 0x3b])) }
-  m.steps[0].develop_evidence.sha256 = m.steps[0].sql_sha256
-  assert.match((await cli(['--manifest', writeManifest(dir, m), '--package-kind', 'first', ...args])).text, /SQL_UNCLASSIFIABLE/)
-  // No file supplied for an SQL step: cannot classify.
-  const { m: m2 } = sqlManifest(dir)
-  const none = await cli(['--manifest', writeManifest(dir, m2), '--package-kind', 'first'])
-  assert.equal(none.code, 2)
-  assert.match(none.text, /SQL_BYTES_MISSING/)
-  // For a later package the first-package exclusion does not apply.
-  const { m: m3, args: a3 } = sqlManifest(dir, { A: 'select 1 -- location\n' })
-  m3.package_kind = 'later'
-  assert.equal((await cli(['--manifest', writeManifest(dir, m3), '--package-kind', 'later', ...a3])).code, 0)
-  assert.deepEqual(classifySqlBytes({ id: 'X' }, Buffer.from('select 1;')), [])
-  assert.ok(codes(checkSqlArtifacts(m2, { Z: Buffer.from('x') })).includes('SQL_STEP_UNKNOWN'))
+  assert.equal((await cli(without(['--go-line']))).code, 1)
+  assert.equal((await cli(without(['--develop-ref']))).code, 1)
+  assert.equal((await cli(without(['--repo']))).code, 1)
+  const noSql = await cli(['--mode', 'bind', '--manifest', s.file, '--go-line', s.go, '--repo', s.dir, '--develop-ref', 'origin/develop'])
+  assert.equal(noSql.code, 2); assert.match(noSql.text, /SQL_BYTES_MISSING/)
+  assert.equal((await cli(['--manifest', s.file])).code, 1) // no mode
+  assert.equal((await cli(['--mode', 'check', '--manifest', s.file])).code, 1)
+  // the former --package-kind and --main-tree arguments do not exist
+  assert.equal((await cli([...s.argv, '--package-kind', 'later'])).code, 1)
+  assert.equal((await cli([...s.argv, '--main-tree', 'a'.repeat(40)])).code, 1)
+})
+
+test('CLI bind: runner blob, migration, payload, develop head and GO line deviations are STOP (T-05, T-06, T-07, T-34, T-37)', async () => {
+  const stopWith = async (opts, code) => { const r = await cli((await bindScenario(opts)).argv); assert.equal(r.code, 2, code); assert.match(r.text, new RegExp(code), r.text) }
+  await stopWith({ mutate: m => { m.steps[3].runner_file_sha256 = sha('9') } }, 'ARTIFACT_SHA256_MISMATCH')
+  await stopWith({ mutate: m => { m.steps[3].migration_sha256 = sha('9') } }, 'ARTIFACT_SHA256_MISMATCH')
+  await stopWith({ mutate: m => { m.steps[3].runner_file_gitoid = oid('9') } }, 'ARTIFACT_GITOID_MISMATCH')
+  await stopWith({ mutate: m => { m.steps[3].payload_sha256 = sha('9'); m.steps[3].develop_evidence.sha256 = sha('9') } }, 'PAYLOAD_MISMATCH')
+  await stopWith({ mutate: m => { m.develop_head_gitoid = oid('9') } }, 'DEVELOP_HEAD_CHANGED')
+  const s = await bindScenario()
+  const bad = [...s.argv]; bad[bad.indexOf('--go-line') + 1] = s.go.replace(/manifest-sha256=(.{8}).*/, 'manifest-sha256=$1')
+  const r = await cli(bad); assert.equal(r.code, 2); assert.match(r.text, /GO_HASH_NOT_FULL/)
+})
+
+test('T-33 via CLI: dynamic or unanalysable SQL is STOP even with a correct hash and a misleading object list', async () => {
+  const reviewerExample = "DO $$ BEGIN EXECUTE 'SELECT public.promote_active_scmdb_' || 'lo' || 'cation' || 's()'; END $$;\n"
+  const cases = {
+    'dynamic DO block (reviewer example)': reviewerExample,
+    'adjacent literals': "select 'lo'\n'cation' from public.synthetic_table;\n",
+    'concatenation': "select 'lo' || 'cation' from public.synthetic_table;\n",
+    'chr()': 'select chr(108) from public.synthetic_table;\n',
+    'format()': "select format('%s', 1) from public.synthetic_table;\n",
+    'escaped literal': "select E'\\x6c' from public.synthetic_table;\n",
+    'unicode escape': "select U&'\\006c' from public.synthetic_table;\n",
+    'quoted identifier': 'select 1 from public."synthetic_table";\n',
+    'dollar quote': 'select $a$x$a$ from public.synthetic_table;\n',
+    'unqualified object': 'select 1 from synthetic_table;\n',
+    'plain location': 'select 1 from public.location_names;\n',
+    'location in comment': '-- location\nselect 1 from public.synthetic_table;\n',
+    'unknown statement': 'vacuum public.synthetic_table;\n',
+  }
+  for (const [name, sql] of Object.entries(cases)) {
+    // The manifest lists only harmless objects, as in a misleading object list.
+    const s = await bindScenario({ sql: { A: sql }, mutate: m => { m.steps[0].objects = ['public.synthetic_table'] } })
+    const r = await cli(s.argv)
+    assert.equal(r.code, 2, name)
+    assert.match(r.text, /STOP (SQL_NOT_ANALYZABLE|LOCATION_IN_PACKAGE|SQL_OBJECTS_MISMATCH): step A/, `${name}: ${r.text}`)
+  }
+  // Analysable SQL whose real objects differ from the manifest's object list.
+  const s = await bindScenario({ sql: { A: 'select 1 from public.other_table;\n' } })
+  assert.match((await cli(s.argv)).text, /SQL_OBJECTS_MISMATCH/)
+  // Analysable subset passes.
+  assert.equal((await cli((await bindScenario({ sql: { A: 'insert into public.synthetic_table (id) values (1);\n' } })).argv)).code, 0)
 })
 
 test('T-33: the payload key names (not values) are scanned for location fields', async () => {
@@ -456,7 +514,51 @@ test('T-33: the payload key names (not values) are scanned for location fields',
   assert.ok(![...payloadKeyNames(built.payload)].some(k => /locat/i.test(k)))
 })
 
-// --- End-to-end CLI: T-35 pre-merge and T-08 post-merge from a real repository ---------------
+test('package type: there is no declared kind to forge; OWNER_MERGE is STOP without an explicit rehearsal, whatever the manifest says', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'k1-wpd-kind-'))
+  for (const claim of ['later', 'first', undefined]) {
+    const m = baseManifest()
+    if (claim) m.package_kind = claim // ignored field; a forged "later" opens nothing
+    m.steps.push({ ...mergeStep(), order: 4, id: 'M', expected_deploy_trigger: 'deploy from main' })
+    const args = bindSql(dir, m)
+    const r = await cli(['--mode', 'bind', '--manifest', writeManifest(dir, m), '--go-line', 'x', '--repo', dir, '--develop-ref', 'origin/develop', ...args])
+    assert.equal(r.code, 2)
+    assert.match(r.text, /OWNER_MERGE_NOT_EXECUTABLE/)
+  }
+  // Location is excluded for every package as well.
+  const m = baseManifest(); m.steps[1].target = 'DEVELOP - locations'
+  assert.match((await cli(['--mode', 'bind', '--manifest', writeManifest(dir, m), '--go-line', 'x', '--repo', dir, '--develop-ref', 'origin/develop'])).text, /LOCATION_IN_PACKAGE/)
+  // Merge modes need the explicit rehearsal flag.
+  assert.equal((await cli(['--mode', 'pre-merge', '--manifest', 'x', '--step', 'M', '--repo', dir, '--develop-ref', 'a/b', '--main-ref', 'a/c', '--merge-method', 'merge'])).code, 1)
+})
+
+test('CLI continue (T-36): reachable, hash computed from the manifest bytes, missing identities refused', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'k1-wpd-cont-'))
+  const m = baseManifest()
+  const args = bindSql(dir, m); void args
+  const file = writeManifest(dir, m)
+  const bound = sha256Hex(readFileSync(file))
+  const state = over => {
+    const f = join(dir, 'state.json')
+    writeFileSync(f, JSON.stringify({ ...stopState({ boundManifestSha256: bound }), manifestSha256: undefined, ...over }))
+    return ['--mode', 'continue', '--manifest', file, '--step', 'C', '--state', f]
+  }
+  const ok = await cli(state({}))
+  assert.equal(ok.code, 0, ok.text)
+  assert.match(ok.text, /continuation of step C/)
+  // a state claiming a different bound hash than the real manifest: STOP
+  assert.match((await cli(state({ boundManifestSha256: hex('c') }))).text, /MANIFEST_CHANGED/)
+  // missing session identities and hash: STOP
+  const noIds = await cli(state({ sessionId: undefined, goSessionId: undefined }))
+  assert.equal(noIds.code, 2); assert.match(noIds.text, /SESSION_MISSING/)
+  const noHash = await cli(state({ boundManifestSha256: undefined }))
+  assert.equal(noHash.code, 2); assert.match(noHash.text, /MANIFEST_HASH_MISSING/)
+  // a state file cannot supply the manifest hash itself
+  assert.match((await cli(state({ manifestSha256: bound, boundManifestSha256: hex('c') }))).text, /MANIFEST_CHANGED/)
+  assert.equal((await cli(['--mode', 'continue', '--manifest', file, '--step', 'C'])).code, 1)
+})
+
+// --- End-to-end CLI: T-35 pre-merge and T-08 post-merge from a real repository (rehearsal) ----------
 
 function mergeScenario() {
   const f = remoteFixture()
@@ -471,7 +573,6 @@ function mergeScenario() {
   const mainHead = g('rev-parse', 'main')
   const mergeTree = git.mergeTree(mainHead, dev)
   const m = baseManifest()
-  m.package_kind = 'later'
   m.steps.push({
     ...mergeStep(), order: 4, id: 'M', expected_deploy_trigger: 'Vercel production deploy from main',
     develop_head_gitoid: { type: 'GITOID', algorithm: 'sha1', value: dev },
@@ -487,30 +588,25 @@ function mergeScenario() {
 
 test('T-35 via CLI: a perfect state is still STOP because the WP-I safeguard is unproven', async () => {
   const s = mergeScenario()
-  const run = await cli(['--manifest', s.file, '--package-kind', 'later', ...s.args, '--repo', s.dir, '--pre-merge', 'M', '--develop-ref', 'origin/develop', '--main-ref', 'origin/main', '--merge-method', 'merge'])
+  const run = await cli(['--mode', 'pre-merge', '--rehearsal', '--manifest', s.file, '--repo', s.dir, '--step', 'M', '--develop-ref', 'origin/develop', '--main-ref', 'origin/main', '--merge-method', 'merge'])
   assert.equal(run.code, 2)
   assert.deepEqual(run.text.match(/STOP \w+/g), ['STOP MERGE_SAFEGUARD_UNPROVEN'], run.text)
 })
 
 test('T-35 via CLI: every deviation is STOP', async () => {
   const s = mergeScenario()
-  const common = ['--manifest', s.file, '--package-kind', 'later', ...s.args, '--repo', s.dir, '--pre-merge', 'M']
+  const common = ['--mode', 'pre-merge', '--rehearsal', '--manifest', s.file, '--repo', s.dir, '--step', 'M']
   const refs = ['--develop-ref', 'origin/develop', '--main-ref', 'origin/main']
   assert.match((await cli([...common, ...refs, '--merge-method', 'squash'])).text, /MERGE_METHOD/)
-  // missing arguments are usage errors, never defaults
   assert.equal((await cli([...common, '--develop-ref', 'origin/develop', '--merge-method', 'merge'])).code, 1)
   assert.equal((await cli([...common, ...refs])).code, 1)
-  // local refs are no basis
   assert.match((await cli([...common, '--develop-ref', 'develop', '--main-ref', 'main', '--merge-method', 'merge'])).text, /REF_NOT_REMOTE_TRACKING/)
-  // unknown deploy trigger in the manifest blocks the merge
   const git = gitReader(s.dir)
   const noTrigger = { ...s.step, expected_deploy_trigger: '' }
   assert.ok(codes(runPreMerge(noTrigger, git, { developRef: 'origin/develop', mainRef: 'origin/main', mergeMethod: 'merge' })).includes('MERGE_DEPLOY_TRIGGER_UNKNOWN'))
-  // a further commit on develop (remote and tracking ref updated): head, tree, merge tree and extra commit deviate
   s.git('checkout', '-q', 'develop'); s.commit('extra.txt', 'x\n', 'extra'); s.push('develop'); s.git('fetch', '-q', 'origin'); s.git('checkout', '-q', 'main')
   const moved = await cli([...common, ...refs, '--merge-method', 'merge'])
   for (const c of ['MERGE_DEVELOP_HEAD', 'MERGE_DEVELOP_TREE', 'MERGE_TREE', 'MERGE_EXTRA_COMMITS', 'MERGE_SAFEGUARD_UNPROVEN']) assert.match(moved.text, new RegExp(c), c)
-  // the remote main moves on without a fetch: stale tracking ref
   s.commit('main2.txt', 'm\n', 'main moved'); s.push('main')
   s.git('update-ref', 'refs/remotes/origin/main', s.mainHead)
   assert.match((await cli([...common, ...refs, '--merge-method', 'merge'])).text, /REF_STALE/)
@@ -518,19 +614,18 @@ test('T-35 via CLI: every deviation is STOP', async () => {
 
 test('T-08 via CLI: the tree is read from the repository; a real deviating tree is STOP', async () => {
   const s = mergeScenario()
-  const args = ['--manifest', s.file, '--package-kind', 'later', ...s.args, '--repo', s.dir, '--post-merge', 'M', '--main-ref', 'origin/main']
+  const args = ['--mode', 'post-merge', '--rehearsal', '--manifest', s.file, '--repo', s.dir, '--step', 'M', '--main-ref', 'origin/main']
   const before = await cli(args)
   assert.equal(before.code, 2)
   assert.match(before.text, /POST_MERGE_TREE_MISMATCH/)
   assert.match(before.text, /did not prevent anything/)
   assert.match(before.text, new RegExp(`main ${s.mainHead} tree ${s.reader.treeOf(s.mainHead)} \\(read from the repository\\)`))
-  // The merge happens in the test fixture only: the tree then equals the bound tree.
   s.git('merge', '-q', '--no-ff', '-m', 'merge develop', 'origin/develop'); s.push('main'); s.git('fetch', '-q', 'origin')
   const after = await cli(args)
   assert.equal(after.code, 0, after.text)
   assert.match(after.text, /not a preventive safeguard/)
+  assert.match(after.text, /rehearsal only, nothing is executable/)
   assert.match(after.text, new RegExp(s.mergeTree))
-  // There is no argument to hand in a tree.
   assert.equal((await cli([...args, '--main-tree', s.mergeTree])).code, 1)
   assert.equal(runPostMerge(s.step, s.reader, { mainRef: 'main' }).ok, false)
 })

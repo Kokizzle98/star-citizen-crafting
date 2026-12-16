@@ -8,7 +8,7 @@
 // never merges and never decides anything: a PASS is evidence for the owner,
 // not a GO. Every uncertainty is a STOP.
 //
-// PROPOSED, NOT DECIDED: the manifest schema below (field names, hash objects, package_kind, objects,
+// PROPOSED, NOT DECIDED: the manifest schema below (field names, hash objects, objects, runner and migration paths,
 // expected_deploy_trigger, UTF-8/LF rules) is this script's own proposal. The K1 plan does not fix a
 // format. It is no binding package contract and no GO basis until the owner decides a versioned schema.
 //
@@ -19,15 +19,22 @@
 // { "type": "GITOID", "algorithm": "sha1", "value": "<40 lowercase hex>" }.
 // A field named *_sha256 must hold SHA256, a field named *_gitoid must hold GITOID.
 //
-// Usage (all modes print PASS or STOP lines; exit 0 = PASS, 2 = STOP, 1 = usage):
-//   node scripts/k1-manifest-check.mjs --manifest <file> --package-kind first|later [--go-line "<line>"]
-//       [--repo <dir>] [--develop-ref <remote>/<branch>] [--sql <stepId>=<file>]... [--verify-payload]
-//       [--pre-merge <stepId> --develop-ref <r/b> --main-ref <r/b> --merge-method merge|squash|rebase]
-//       [--post-merge <stepId> --main-ref <r/b>]
-//   --package-kind is mandatory and must equal the manifest's package_kind (fail closed).
+// Modes (each mode states the checks it ran; a PASS covers exactly those and nothing else).
+// Missing mandatory inputs are STOP, never a smaller PASS. Exit 0 = PASS, 2 = STOP, 1 = usage.
+//   --mode bind --manifest <f> --go-line "<line>" --repo <dir> --develop-ref <remote>/<branch>
+//        --sql <stepId>=<file> (one per SQL step)
+//        Runs: bytes+structure+hashes+self reference+location (manifest), GO line, develop head/tree,
+//        bound SQL bytes + analysable-subset classification + object list, and for every OWNER_RPC step
+//        the runner file and migration artifacts (Git blobs) and the payload rebuilt through the WP-C runner.
+//   --mode continue --manifest <f> --step <id> --state <file>     (T-36, section 5.4)
+//   --mode pre-merge  --rehearsal ... --step <id> --develop-ref <r/b> --main-ref <r/b> --merge-method <m>
+//   --mode post-merge --rehearsal ... --step <id> --main-ref <r/b>
+//   There is no package kind argument: OWNER_MERGE and location are excluded for every package here, and a
+//   manifest with OWNER_MERGE is STOP unless --rehearsal is given (WP-I safeguard is not proven, so no
+//   package with OWNER_MERGE is executable; rehearsal output says so).
 //   Revisions are read from the repository and must be remote-tracking refs (<remote>/<branch>);
 //   each is verified against the live remote head (git ls-remote, no ref update) or the check is STOP.
-//   There is no way to pass a tree, head or "proven" flag as an argument.
+//   There is no way to pass a tree, head, hash of the state or a "proven" flag as an argument.
 //   GO line: GO package=<id> workpackage=<id> target="<display name>" manifest-sha256=<64 hex>
 
 import { createHash } from 'node:crypto'
@@ -175,16 +182,9 @@ export function checkNoLocation(manifest) {
 }
 
 /** Structure, sequence rule, step lines and DEVELOP evidence (sections 3.1, 3.2, 4.2.2). */
-export function checkManifestStructure(manifest, { successorInForce = false, packageKind } = {}) {
+export function checkManifestStructure(manifest, { successorInForce = false, rehearsal = false } = {}) {
   const findings = []
   const need = (cond, code, message) => { if (!cond) findings.push(stop(code, message)) }
-  // Fail closed: the kind must be stated by the caller and agree with the manifest.
-  if (packageKind !== 'first' && packageKind !== 'later') {
-    findings.push(stop('PACKAGE_KIND_MISSING', 'package kind (first or later) must be stated explicitly; a missing value is never read as "not the first package"'))
-  } else if (manifest.package_kind !== packageKind) {
-    findings.push(stop('PACKAGE_KIND_MISMATCH', `manifest package_kind ${JSON.stringify(manifest.package_kind)} differs from the stated kind ${packageKind}`))
-  }
-  const firstPackage = packageKind !== 'later'
   for (const key of ['package_id', 'workpackage_id', 'target_display_name']) {
     need(isString(manifest[key]), 'MANIFEST_STRUCTURE', `${key} missing`)
   }
@@ -252,9 +252,10 @@ export function checkManifestStructure(manifest, { successorInForce = false, pac
       }
       need(isString(step.rpc) && step.rpc.startsWith('public.'), 'STEP_BINDING', `${p}.rpc must be schema-qualified`)
       need(isString(step.expect_version), 'STEP_BINDING', `${p}.expect_version missing`)
+      need(isString(step.runner_file_path) && isString(step.migration_file_path), 'STEP_BINDING', `${p}.runner_file_path and migration_file_path missing`)
     }
     if (step.type === 'OWNER_MERGE') {
-      need(firstPackage === false, 'OWNER_MERGE_FIRST_PACKAGE', `${p}: the first K1 package excludes OWNER_MERGE (WP-I)`)
+      need(rehearsal === true, 'OWNER_MERGE_NOT_EXECUTABLE', `${p}: OWNER_MERGE is not executable (WP-I safeguard unproven; the first K1 package excludes it); allowed only as an explicit rehearsal`)
       need(Number.isInteger(step.pr_number), 'STEP_BINDING', `${p}.pr_number missing`)
       need(isString(step.expected_deploy_trigger), 'STEP_BINDING', `${p}.expected_deploy_trigger missing (an unknown deploy trigger blocks the merge)`)
       need(['merge', 'squash', 'rebase'].includes(step.merge_method), 'STEP_BINDING', `${p}.merge_method must be merge, squash or rebase`)
@@ -281,7 +282,7 @@ export function checkManifest(bytes, options = {}) {
     ...checkManifestStructure(manifest, options),
     ...checkAllHashes(manifest),
     ...checkSelfReference(manifest, bytes),
-    ...(options.packageKind === 'later' ? [] : checkNoLocation(manifest)),
+    ...checkNoLocation(manifest),
   ]
   // Report each message once.
   const seen = new Set()
@@ -486,6 +487,12 @@ export function mayStart(manifest, stepId, state) {
   const bad = (code, message) => findings.push(stop(code, message))
   const step = manifest.steps.find(s => s.id === stepId)
   if (!step) return [stop('STEP_UNKNOWN', `step ${stepId} is not in the manifest`)]
+  // Identities and hashes must be present and valid: two missing values are never "equal".
+  const idOk = v => typeof v === 'string' && v.trim() !== ''
+  const hashOk = v => typeof v === 'string' && /^[0-9a-f]{64}$/.test(v)
+  if (!idOk(state.sessionId) || !idOk(state.goSessionId)) bad('SESSION_MISSING', 'session identity of the GO or of this run is missing or empty')
+  if (!hashOk(state.manifestSha256) || !hashOk(state.boundManifestSha256)) bad('MANIFEST_HASH_MISSING', 'manifest hash or bound manifest hash is missing or not a full SHA-256')
+  if (typeof state.stopped !== 'boolean') bad('STATE_INCOMPLETE', 'state.stopped must be true or false')
   const effective = id => {
     const s = state.statuses?.[id]
     if (!s || !STEP_STATUSES.includes(s.status)) return 'UNKNOWN'
@@ -524,28 +531,101 @@ export function mayStart(manifest, stepId, state) {
   return findings
 }
 
+// Unqualified names that may precede "(" in the analysable SQL subset (keywords, types, plain aggregates).
+const PAREN_WORDS = new Set(['values', 'in', 'on', 'using', 'check', 'primary', 'key', 'unique', 'references', 'default', 'as', 'select', 'exists', 'any', 'all', 'and', 'or', 'not', 'when', 'then', 'else', 'where', 'set', 'returning', 'from', 'join', 'conflict', 'count', 'coalesce', 'nullif', 'now', 'max', 'min', 'sum', 'distinct', 'over', 'by', 'varchar', 'char', 'numeric', 'decimal', 'int', 'integer', 'bigint', 'smallint', 'text', 'boolean', 'timestamptz', 'timestamp', 'uuid', 'jsonb', 'json', 'table', 'index', 'unique', 'foreign', 'constraint', 'to', 'for', 'with', 'if', 'is', 'null', 'true', 'false', 'between', 'like', 'ilike'])
+const STATEMENT_START = new Set(['create', 'alter', 'drop', 'insert', 'update', 'delete', 'select', 'grant', 'revoke', 'comment', 'begin', 'commit', 'with'])
+
 /**
- * T-33 on the bytes actually bound: SQL that is not valid UTF-8, or that mentions location
- * (sync, tables, functions; comments included, deliberately conservative), is STOP.
- * Unclassifiable bytes are STOP, not PASS.
+ * Strict analysable SQL subset (T-33). The bound SQL is accepted for classification only if it is
+ * plain, statically readable SQL: no dollar quoting, no DO/EXECUTE/CALL/PERFORM, no string
+ * building (|| operator, adjacent literals, E'', U&'', B'', X'', N'' prefixes, quoted identifiers,
+ * any unqualified function call outside a small keyword/type list). Everything else is STOP
+ * (SQL_NOT_ANALYZABLE); "I cannot analyse it" is never a PASS. For analysable SQL the set of
+ * referenced objects is extracted and returned; it must equal the manifest's `objects`.
+ * Any appearance of "locat" (comments and literals included) is STOP.
  */
-export function classifySqlBytes(step, bytes) {
+export function analyzeSql(bytes) {
   let text
-  try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes) } catch {
-    return [stop('SQL_UNCLASSIFIABLE', `step ${step.id}: SQL bytes are not valid UTF-8; cannot be classified, STOP`)]
+  try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes) } catch { return { error: stop('SQL_NOT_ANALYZABLE', 'SQL bytes are not valid UTF-8') } }
+  if (/locat/i.test(text)) return { error: stop('LOCATION_IN_PACKAGE', 'bound SQL mentions location; location sync or location objects are excluded') }
+  const no = reason => ({ error: stop('SQL_NOT_ANALYZABLE', `${reason}; not provably free of location objects, STOP`) })
+  if (text.includes('$')) return no('dollar quoting or parameters ($)')
+  if (text.includes('"')) return no('quoted identifiers (")')
+  if (/\\/.test(text)) return no('backslash')
+  // Remove comments and literals; adjacent literals (implicit concatenation) are refused.
+  let code = ''
+  let i = 0
+  let lastWasLiteralAt = -1
+  while (i < text.length) {
+    const two = text.slice(i, i + 2)
+    if (two === '--') { const e = text.indexOf('\n', i); i = e === -1 ? text.length : e; continue }
+    if (two === '/*') { const e = text.indexOf('*/', i + 2); if (e === -1) return no('unterminated comment'); i = e + 2; continue }
+    if (text[i] === "'") {
+      if (/(^|[^a-z0-9_])(e|u&|b|x|n)$/i.test(text.slice(Math.max(0, i - 3), i))) return no('prefixed string literal (E, U&, B, X, N)')
+      let j = i + 1
+      for (;;) {
+        const q = text.indexOf("'", j)
+        if (q === -1) return no('unterminated string literal')
+        if (text[q + 1] === "'") { j = q + 2; continue }
+        j = q + 1; break
+      }
+      if (lastWasLiteralAt !== -1 && /^\s*$/.test(text.slice(lastWasLiteralAt, i))) return no('adjacent string literals (implicit concatenation)')
+      code += " '' "
+      lastWasLiteralAt = j
+      i = j
+      continue
+    }
+    if (!/\s/.test(text[i])) lastWasLiteralAt = -1
+    code += text[i]
+    i += 1
   }
-  return /locat/i.test(text) ? [stop('LOCATION_IN_PACKAGE', `step ${step.id}: bound SQL mentions location; location sync or location objects are excluded from the first K1 package`)] : []
+  if (code.includes('||')) return no('string concatenation operator')
+  if (/\b(do|execute|call|perform|language|plpgsql)\b/i.test(code)) return no('procedural or dynamic SQL (DO, EXECUTE, CALL, PERFORM, LANGUAGE)')
+  const statements = code.split(';').map(x => x.trim()).filter(Boolean)
+  if (statements.length === 0) return no('no statement')
+  for (const st of statements) {
+    if (!STATEMENT_START.has(st.split(/\s+/)[0].toLowerCase())) return no(`statement starts with ${JSON.stringify(st.split(/\s+/)[0])}`)
+  }
+  for (const m of code.matchAll(/(^|[^.\w])([a-z_][a-z0-9_]*)\s*\(/gi)) {
+    if (!PAREN_WORDS.has(m[2].toLowerCase())) return no(`unqualified call or construct ${m[2]}(`)
+  }
+  const objects = new Set()
+  for (const m of code.matchAll(/\b([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)\b/gi)) objects.add(`${m[1]}.${m[2]}`.toLowerCase())
+  // Objects introduced by object keywords must be schema-qualified (statement by statement).
+  const SKIP = new Set(['if', 'set', 'only', 'exists', 'cascade', 'restrict', 'no', 'not', 'select', 'values'])
+  for (const st of statements) {
+    const first = st.split(/\s+/)[0].toLowerCase()
+    const onTarget = /^(grant|revoke|comment)$/.test(first) || /^create\s+(unique\s+)?(index|policy|trigger)\b/i.test(st)
+    const re = onTarget ? /\b(from|join|into|update|table|view|function|trigger|type|sequence|schema|policy|references|on)\s+([a-z_][a-z0-9_]*)(\.)?/gi
+      : /\b(from|join|into|update|table|view|function|trigger|type|sequence|schema|policy|references)\s+([a-z_][a-z0-9_]*)(\.)?/gi
+    for (const m of st.matchAll(re)) {
+      if (m[3] === '.' || SKIP.has(m[2].toLowerCase())) continue
+      return no(`unqualified object after ${m[1].toUpperCase()} (${m[2]})`)
+    }
+  }
+  return { objects: [...objects].sort() }
+}
+
+/** T-33 on the bytes actually bound: classification plus the manifest's object list must equal the SQL's real objects. */
+export function classifySqlBytes(step, bytes) {
+  const r = analyzeSql(bytes)
+  if (r.error) return [{ ...r.error, message: `step ${step.id}: ${r.error.message}` }]
+  const declared = [...(step.objects ?? [])].map(x => String(x).toLowerCase()).sort()
+  if (JSON.stringify(declared) !== JSON.stringify(r.objects)) {
+    return [stop('SQL_OBJECTS_MISMATCH', `step ${step.id}: manifest objects ${JSON.stringify(declared)} differ from the objects the SQL references ${JSON.stringify(r.objects)}`)]
+  }
+  return []
 }
 
 /** Every SQL step needs its bytes: hash match first, then classification. Missing bytes = STOP. */
-export function checkSqlArtifacts(manifest, files, { first = true } = {}) {
+export function checkSqlArtifacts(manifest, files) {
   const findings = []
   for (const step of manifest.steps.filter(s => s.type === 'SQL')) {
     const bytes = files[step.id]
     if (!bytes) { findings.push(stop('SQL_BYTES_MISSING', `step ${step.id}: SQL bytes not supplied (--sql ${step.id}=<file>); cannot check or classify, STOP`)); continue }
     const bound = checkBoundBytes(step, bytes)
     findings.push(...bound)
-    if (first && bound.length === 0) findings.push(...classifySqlBytes(step, bytes))
+    if (bound.length === 0) findings.push(...classifySqlBytes(step, bytes))
   }
   for (const id of Object.keys(files)) {
     if (!manifest.steps.some(s => s.id === id && s.type === 'SQL')) findings.push(stop('SQL_STEP_UNKNOWN', `--sql ${id}: not an SQL step of the manifest`))
@@ -576,30 +656,38 @@ export async function checkPayloadAgainstManifest(step, { root } = {}) {
 
 // --- CLI -----------------------------------------------------------------------------
 
+const MODES = ['bind', 'continue', 'pre-merge', 'post-merge']
+
 function parseCli(argv) {
-  const o = { sql: [], verifyPayload: false }
+  const o = { sql: [], rehearsal: false }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     const val = () => { if (i + 1 >= argv.length) throw new Error(`${a} needs a value`); return argv[++i] }
     switch (a) {
+      case '--mode': o.mode = val(); break
       case '--manifest': o.manifest = val(); break
-      case '--package-kind': o.packageKind = val(); break
       case '--go-line': o.goLine = val(); break
       case '--repo': o.repo = val(); break
       case '--develop-ref': o.developRef = val(); break
       case '--main-ref': o.mainRef = val(); break
       case '--merge-method': o.mergeMethod = val(); break
-      case '--verify-payload': o.verifyPayload = true; break
       case '--sql': o.sql.push(val()); break
-      case '--pre-merge': o.preMerge = val(); break
-      case '--post-merge': o.postMerge = val(); break
+      case '--step': o.step = val(); break
+      case '--state': o.state = val(); break
+      case '--rehearsal': o.rehearsal = true; break
       default: throw new Error(`unknown argument ${a}`)
     }
   }
+  if (!MODES.includes(o.mode)) throw new Error(`--mode ${MODES.join('|')} is required`)
   if (!o.manifest) throw new Error('--manifest <file> is required')
-  if (o.packageKind !== 'first' && o.packageKind !== 'later') throw new Error('--package-kind first|later is required')
-  if (o.preMerge && (!o.developRef || !o.mainRef || !['merge', 'squash', 'rebase'].includes(o.mergeMethod))) throw new Error('--pre-merge needs --develop-ref, --main-ref and --merge-method merge|squash|rebase')
-  if (o.postMerge && !o.mainRef) throw new Error('--post-merge needs --main-ref')
+  const need = names => { for (const n of names) if (!o[n] || (Array.isArray(o[n]) && !o[n].length)) throw new Error(`--mode ${o.mode} needs --${n.replace(/[A-Z]/g, c => `-${c.toLowerCase()}`)}`) }
+  if (o.mode === 'bind') need(['goLine', 'repo', 'developRef'])
+  if (o.mode === 'continue') need(['step', 'state'])
+  if (o.mode === 'pre-merge') { need(['step', 'repo', 'developRef', 'mainRef', 'mergeMethod']); if (!['merge', 'squash', 'rebase'].includes(o.mergeMethod)) throw new Error('--merge-method merge|squash|rebase') }
+  if (o.mode === 'post-merge') need(['step', 'repo', 'mainRef'])
+  if ((o.mode === 'pre-merge' || o.mode === 'post-merge') && !o.rehearsal) {
+    throw new Error(`--mode ${o.mode} needs --rehearsal: no package with OWNER_MERGE is executable until WP-I has proven a safeguard`)
+  }
   return o
 }
 
@@ -607,32 +695,39 @@ export async function main(argv, { out = s => process.stdout.write(s), err = s =
   let o
   try { o = parseCli(argv) } catch (e) { err(`USAGE: ${e.message}\n`); return 1 }
   const bytes = readFileSync(o.manifest)
-  const checked = checkManifest(bytes, { packageKind: o.packageKind })
+  const checked = checkManifest(bytes, { rehearsal: o.rehearsal })
   const findings = [...checked.findings]
+  const ran = ['manifest bytes, structure, hashes, self reference, location']
   out(`manifest sha256 (external value for the GO line): ${checked.sha256}\n`)
-  if (checked.manifest) {
+  if (checked.manifest && checked.ok) {
     const m = checked.manifest
-    if (o.goLine) findings.push(...checkGoLine(o.goLine, bytes, m))
-    const git = (o.developRef || o.preMerge || o.postMerge) ? gitReader(o.repo ?? '.') : null
+    const stepOf = type => m.steps.find(x => x.id === o.step && (!type || x.type === type))
     try {
-      if (o.developRef && !o.preMerge) findings.push(...checkDevelopBinding(m, git, o.developRef))
-      if (o.sql.length || m.steps?.some(s => s.type === 'SQL')) {
+      if (o.mode === 'bind') {
+        const git = gitReader(o.repo)
+        findings.push(...checkGoLine(o.goLine, bytes, m)); ran.push('GO line binding')
+        findings.push(...checkDevelopBinding(m, git, o.developRef)); ran.push('develop head/tree/algorithm against the live remote')
         const files = {}
         for (const spec of o.sql) { const k = spec.indexOf('='); files[spec.slice(0, k)] = readFileSync(spec.slice(k + 1)) }
-        findings.push(...checkSqlArtifacts(m, files, { first: o.packageKind === 'first' }))
-      }
-      if (o.verifyPayload) for (const step of m.steps.filter(s => s.type === 'OWNER_RPC')) findings.push(...await checkPayloadAgainstManifest(step))
-      if (o.preMerge) {
-        const step = m.steps.find(s => s.id === o.preMerge && s.type === 'OWNER_MERGE')
-        if (!step) findings.push(stop('STEP_UNKNOWN', `${o.preMerge} is not an OWNER_MERGE step of the manifest`))
-        else findings.push(...runPreMerge(step, git, o))
-      }
-      if (o.postMerge) {
-        const step = m.steps.find(s => s.id === o.postMerge && s.type === 'OWNER_MERGE')
-        if (!step) findings.push(stop('STEP_UNKNOWN', `${o.postMerge} is not an OWNER_MERGE step of the manifest`))
+        findings.push(...checkSqlArtifacts(m, files)); ran.push('SQL bytes, analysable-subset classification, object list')
+        for (const step of m.steps.filter(x => x.type === 'OWNER_RPC')) {
+          findings.push(...checkGitArtifact(git, step.runner_commit_gitoid.value, step.runner_file_path, { gitoid: step.runner_file_gitoid, sha256: step.runner_file_sha256 }, `step ${step.id} runner`))
+          findings.push(...checkGitArtifact(git, m.develop_head_gitoid.value, step.migration_file_path, { sha256: step.migration_sha256 }, `step ${step.id} migration`))
+          findings.push(...await checkPayloadAgainstManifest(step))
+          ran.push(`step ${step.id}: runner and migration Git blobs, payload rebuilt through the WP-C runner`)
+        }
+      } else if (o.mode === 'continue') {
+        const state = JSON.parse(readFileSync(o.state, 'utf8'))
+        // The manifest hash is computed here from the bytes; it is never taken from the state file.
+        findings.push(...mayStart(m, o.step, { ...state, manifestSha256: checked.sha256 })); ran.push(`continuation of step ${o.step} (section 5.4)`)
+      } else {
+        const step = stepOf('OWNER_MERGE')
+        const git = gitReader(o.repo)
+        if (!step) findings.push(stop('STEP_UNKNOWN', `${o.step} is not an OWNER_MERGE step of the manifest`))
+        else if (o.mode === 'pre-merge') { findings.push(...runPreMerge(step, git, o)); ran.push('REHEARSAL pre-merge gates (fresh refs, head, tree, base, merge tree, method, extra commits, deploy trigger, WP-I safeguard)') }
         else {
           const r = runPostMerge(step, git, o)
-          findings.push(...r.findings)
+          findings.push(...r.findings); ran.push('REHEARSAL post-merge tree evidence')
           if (r.commit) out(`main ${r.commit} tree ${r.tree} (read from the repository)${r.note ? `: ${r.note}` : ''}\n`)
         }
       }
@@ -641,7 +736,7 @@ export async function main(argv, { out = s => process.stdout.write(s), err = s =
     }
   }
   for (const f of findings) out(`STOP ${f.code}: ${f.message}\n`)
-  if (findings.length === 0) out('PASS: evidence only, this is no GO and no merge or production release\n')
+  if (findings.length === 0) out(`PASS (mode ${o.mode}${o.rehearsal ? ', rehearsal only, nothing is executable' : ''}): ${ran.join('; ')}. Evidence for exactly these checks, no other claim, no GO, no merge or production release\n`)
   return findings.length === 0 ? 0 : 2
 }
 
