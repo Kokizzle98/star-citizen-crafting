@@ -28,7 +28,8 @@
 //        the runner file and migration artifacts (Git blobs) and the payload rebuilt through the WP-C runner.
 //   --mode continue --manifest <f> --step <id> --state <file>     (T-36, section 5.4; checks the consistency of a
 //        caller-supplied state file, not its origin or truth)
-//   --runner-root <dir> (bind): checkout whose files are executed/read for the payload (default --repo)
+//   The runner is executed only from --repo, only at the fixed path scripts/sync-scmdb-blueprint-catalog.mjs, only when its
+//   commit is the head of or an ancestor of the live-verified --develop-ref, only when ALL other checks passed (no STOP anywhere).
 //   --mode pre-merge  --rehearsal ... --step <id> --develop-ref <r/b> --main-ref <r/b> --merge-method <m>
 //   --mode post-merge --rehearsal ... --step <id> --main-ref <r/b>
 //   There is no package kind argument: OWNER_MERGE and location are excluded for every package here, and a
@@ -41,8 +42,8 @@
 
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
-import { join, posix, resolve } from 'node:path'
+import { existsSync, readFileSync } from 'node:fs'
+import { dirname, join, posix, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 export const STEP_TYPES = ['SQL', 'OWNER_RPC', 'OWNER_MERGE', 'AUTO_DEPLOY']
@@ -358,6 +359,7 @@ export function gitReader(repo = '.') {
     mergeTree: (a, b) => text(['merge-tree', '--write-tree', a, b]).split('\n')[0],
     lsRemote: (remote, branch) => text(['ls-remote', '--exit-code', remote, `refs/heads/${branch}`]).split(/\s+/)[0],
     remoteTrackingExists: (remote, branch) => { try { run(['rev-parse', '--verify', '--quiet', `refs/remotes/${remote}/${branch}^{commit}`]); return true } catch { return false } },
+    isAncestor: (a, b) => { try { run(['merge-base', '--is-ancestor', a, b]); return true } catch (e) { if (e.status === 1) return false; throw e } },
     commitsBetween: (from, to) => text(['rev-list', `${from}..${to}`]).split('\n').filter(Boolean),
   }
 }
@@ -713,13 +715,62 @@ export function verifyBoundInputs(git, root, commit, inputs) {
   return findings
 }
 
-/** The installed TypeScript (untracked node_modules) must be the version pinned by the bound lock file; its bytes are not hashed. */
-export function checkTypescriptPin(git, root, commit) {
+// The only runner path this checker will ever execute; it is fixed here, not chosen by the manifest.
+export const TRUSTED_RUNNER_PATH = 'scripts/sync-scmdb-blueprint-catalog.mjs'
+// Static imports the runner may have. Anything else (extra modules, dynamic loading, process or code evaluation) is STOP.
+const RUNNER_IMPORT_ALLOWLIST = new Set(['node:crypto', 'node:fs/promises', 'node:path', 'node:url', 'typescript'])
+// The only dynamic imports the runner may contain: the transpiled repository modules, and the database client that
+// only run() creates (the payload rebuild never calls it).
+const RUNNER_DYNAMIC_IMPORTS = ['import(await loadTsModule(root, file, cache))', "import('@supabase/supabase-js')"]
+
+/**
+ * The runner source must stay inside a narrow, readable shape: only allow-listed static imports, exactly one
+ * dynamic import of the transpiled repository modules, no require/eval/Function/child_process/worker use.
+ * The same applies to the bound TypeScript closure: relative imports only.
+ */
+export function checkRunnerSource(runnerText, tsTexts = {}) {
+  const findings = []
+  const specs = [...runnerText.matchAll(/(?:^|\n)\s*import\s+(?:[^'"\n]*?\s+from\s+)?(['"])([^'"]+)\1/g)].map(m => m[2])
+  for (const spec of specs) if (!RUNNER_IMPORT_ALLOWLIST.has(spec)) findings.push(stop('RUNNER_IMPORT_NOT_ALLOWED', `runner imports ${JSON.stringify(spec)}, which is not on the allow list`))
+  const dynamic = runnerText.match(/\bimport\s*\(/g) ?? []
+  let rest = runnerText
+  for (const known of RUNNER_DYNAMIC_IMPORTS) rest = rest.replace(known, '')
+  if (!runnerText.includes(RUNNER_DYNAMIC_IMPORTS[0]) || (rest.match(/\bimport\s*\(/g) ?? []).length !== 0 || dynamic.length > RUNNER_DYNAMIC_IMPORTS.length) {
+    findings.push(stop('RUNNER_IMPORT_NOT_ALLOWED', 'runner uses a dynamic import other than the two known ones (transpiled repository modules, database client)'))
+  }
+  for (const word of ['require(', 'createRequire', 'eval(', 'new Function', 'child_process', 'worker_threads', 'node:vm', 'process.binding', 'import.meta.resolve']) {
+    if (runnerText.includes(word)) findings.push(stop('RUNNER_IMPORT_NOT_ALLOWED', `runner source contains ${word}`))
+  }
+  for (const [file, raw] of Object.entries(tsTexts)) {
+    const text = raw.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1')
+    for (const m of text.matchAll(/(?:^|\n)\s*(?:import|export)\b[^'"\n;]*?\bfrom\s+(['"])([^'"]+)\1/g)) {
+      if (!/^\.{1,2}\//.test(m[2]) && !/^\s*(?:import|export)\s+type\b/.test(m[0])) findings.push(stop('RUNNER_IMPORT_NOT_ALLOWED', `${file} imports ${JSON.stringify(m[2])}; only relative imports are bound`))
+    }
+    if (/\bimport\s*\(|\brequire\s*\(/.test(text)) findings.push(stop('RUNNER_IMPORT_NOT_ALLOWED', `${file} loads modules dynamically`))
+  }
+  return findings
+}
+
+/**
+ * Which TypeScript Node would load for the runner: the first node_modules/typescript found walking up from the
+ * runner's directory (not only the runner root). It must be the one at the runner root and have the version
+ * pinned by the bound lock file; a nearer or different installation is STOP. Bytes are not hashed (open limit).
+ */
+export function checkTypescriptPin(git, root, commit, runnerPath) {
   try {
     const lock = JSON.parse(git.blobBytes(git.blobOid(commit, 'package-lock.json')).toString('utf8'))
     const pinned = lock?.packages?.['node_modules/typescript']?.version
-    const installed = JSON.parse(readFileSync(join(root, 'node_modules/typescript/package.json'), 'utf8')).version
-    if (!pinned || pinned !== installed) return [stop('TYPESCRIPT_MISMATCH', `installed typescript ${installed} differs from the version pinned by the bound lock file (${pinned}); run npm ci first`)]
+    const top = resolve(root)
+    let dir = resolve(top, dirname(runnerPath))
+    let found = null
+    for (;;) {
+      if (existsSync(join(dir, 'node_modules', 'typescript', 'package.json'))) { found = dir; break }
+      if (dir === top || dirname(dir) === dir) break
+      dir = dirname(dir)
+    }
+    if (found !== top) return [stop('TYPESCRIPT_SHADOWED', `the runner would resolve typescript from ${found ? `${found}/node_modules` : 'outside the runner root'}, not from the runner root's node_modules; STOP`)]
+    const installed = JSON.parse(readFileSync(join(top, 'node_modules/typescript/package.json'), 'utf8')).version
+    if (!pinned || pinned !== installed) return [stop('TYPESCRIPT_MISMATCH', `typescript that would be loaded is ${installed}, the bound lock file pins ${pinned}; run npm ci first`)]
     return []
   } catch (e) {
     return [stop('TYPESCRIPT_UNKNOWN', `typescript pin could not be verified (${String(e.message).split('\n')[0]}); STOP`)]
@@ -727,14 +778,24 @@ export function checkTypescriptPin(git, root, commit) {
 }
 
 /**
- * Rebuilds the payload with exactly the bound runner. The rebuild is run only after the runner and
- * every payload input (bound list equals the derived list) are proven byte-identical to the bound
- * Git blobs; the runner is imported from the runner root, not from the checker's own directory;
- * the files are re-hashed afterwards and any change during the rebuild is STOP. Unverified code is never imported.
+ * Everything that must hold BEFORE the runner may be imported. Pure checks, nothing is executed:
+ * the runner path is the fixed trusted path; the runner commit is the head of, or an ancestor of, the
+ * live-verified develop ref (the reviewed and merged line; the manifest alone cannot nominate code);
+ * payload_inputs equal the derived file set; every input is byte-identical to the bound blob and the
+ * file on disk; the runner source stays inside the import allow list; typescript resolves to the pinned one.
  */
-export async function checkPayloadAgainstManifest(step, { git, root }) {
-  const findings = []
+export function prepareRunner(step, { git, root, developRef }) {
   const commit = step.runner_commit_gitoid.value
+  const bad = []
+  if (step.runner_file_path !== TRUSTED_RUNNER_PATH) bad.push(stop('RUNNER_PATH_NOT_TRUSTED', `step ${step.id}: runner path ${JSON.stringify(step.runner_file_path)} is not the fixed trusted path ${TRUSTED_RUNNER_PATH}`))
+  const fresh = resolveFreshRef(git, developRef)
+  if (fresh.findings.length) bad.push(...fresh.findings)
+  else {
+    let ok = false
+    try { ok = git.isAncestor(commit, fresh.commit) } catch { ok = false }
+    if (!ok) bad.push(stop('RUNNER_COMMIT_NOT_TRUSTED', `step ${step.id}: runner commit ${commit} is not the head or an ancestor of ${developRef}; code from an unreviewed line is never executed`))
+  }
+  if (bad.length) return bad
   let derived
   try { derived = payloadInputPaths(git, commit, step.runner_file_path, step.mirror_manifest_path) } catch (e) {
     return [stop('PAYLOAD_INPUTS_UNKNOWN', `step ${step.id}: payload inputs cannot be derived from the bound commit (${String(e.message).split('\n')[0]}); STOP`)]
@@ -743,20 +804,33 @@ export async function checkPayloadAgainstManifest(step, { git, root }) {
   if (JSON.stringify(bound) !== JSON.stringify(derived)) {
     return [stop('PAYLOAD_INPUTS_MISMATCH', `step ${step.id}: bound payload_inputs differ from the files the rebuild reads (missing ${JSON.stringify(derived.filter(x => !bound.includes(x)))}, extra ${JSON.stringify(bound.filter(x => !derived.includes(x)))})`)]
   }
-  const inputs = step.payload_inputs
-  findings.push(...verifyBoundInputs(git, root, commit, inputs), ...checkTypescriptPin(git, root, commit))
-  if (!inputs.some(x => x.path === step.runner_file_path && x.sha256.value === step.runner_file_sha256?.value)) {
+  const findings = [...verifyBoundInputs(git, root, commit, step.payload_inputs), ...checkTypescriptPin(git, root, commit, step.runner_file_path)]
+  if (!step.payload_inputs.some(x => x.path === step.runner_file_path && x.sha256.value === step.runner_file_sha256?.value)) {
     findings.push(stop('RUNNER_INPUT_MISMATCH', `step ${step.id}: the bound runner file hash is not the one listed in payload_inputs`))
   }
-  if (findings.length) return findings
+  const text = path => git.blobBytes(git.blobOid(commit, path)).toString('utf8')
+  const tsTexts = Object.fromEntries(derived.filter(x => x.endsWith('.ts')).map(x => [x, text(x)]))
+  findings.push(...checkRunnerSource(text(step.runner_file_path), tsTexts))
+  return findings
+}
+
+/**
+ * Rebuilds the payload with exactly the bound runner. Callers must have run prepareRunner for every step and
+ * must call this only when NO finding exists anywhere; the function re-runs prepareRunner itself and returns
+ * before any import if it finds anything, and re-hashes all inputs right before the import and after the rebuild.
+ */
+export async function rebuildPayload(step, { git, root, developRef }) {
+  const pre = prepareRunner(step, { git, root, developRef })
+  if (pre.length) return pre
   const runner = await import(pathToFileURL(join(root, step.runner_file_path)).href)
   const built = await runner.buildPinnedLivePayload({ root: pathToFileURL(`${resolve(root)}/`) })
   const sha = runner.serializeSyncPayload(built.payload).sha256
+  const findings = []
   const locationKey = [...payloadKeyNames(built.payload)].find(k => /locat/i.test(k))
   if (locationKey || /locat/i.test(step.rpc ?? '')) findings.push(stop('LOCATION_IN_PACKAGE', `payload or RPC carries a location field (${locationKey ?? step.rpc}); excluded`))
   if (sha !== step.payload_sha256?.value) findings.push(stop('PAYLOAD_MISMATCH', `payload rebuilt with the bound runner (${sha}) differs from the bound SHA256`))
   if (step.expect_version !== built.pin?.version) findings.push(stop('VERSION_MISMATCH', `pinned version ${built.pin?.version} differs from the bound expect_version`))
-  findings.push(...verifyBoundInputs(git, root, commit, inputs).map(f => ({ ...f, message: `changed during the rebuild: ${f.message}` })))
+  findings.push(...verifyBoundInputs(git, root, step.runner_commit_gitoid.value, step.payload_inputs).map(f => ({ ...f, message: `changed during the rebuild: ${f.message}` })))
   return findings
 }
 
@@ -774,7 +848,6 @@ function parseCli(argv) {
       case '--manifest': o.manifest = val(); break
       case '--go-line': o.goLine = val(); break
       case '--repo': o.repo = val(); break
-      case '--runner-root': o.runnerRoot = val(); break
       case '--develop-ref': o.developRef = val(); break
       case '--main-ref': o.mainRef = val(); break
       case '--merge-method': o.mergeMethod = val(); break
@@ -812,18 +885,22 @@ export async function main(argv, { out = s => process.stdout.write(s), err = s =
     try {
       if (o.mode === 'bind') {
         const git = gitReader(o.repo)
-        const runnerRoot = o.runnerRoot ?? o.repo
-        const runnerGit = gitReader(runnerRoot)
         findings.push(...checkGoLine(o.goLine, bytes, m)); ran.push('GO line binding')
         findings.push(...checkDevelopBinding(m, git, o.developRef)); ran.push('develop head/tree/algorithm against the live remote')
         const files = {}
         for (const spec of o.sql) { const k = spec.indexOf('='); files[spec.slice(0, k)] = readFileSync(spec.slice(k + 1)) }
         findings.push(...checkSqlArtifacts(m, files)); ran.push('SQL bytes, analysable-subset classification, object list, attested dependency review present')
-        for (const step of m.steps.filter(x => x.type === 'OWNER_RPC')) {
-          findings.push(...checkGitArtifact(runnerGit, step.runner_commit_gitoid.value, step.runner_file_path, { gitoid: step.runner_file_gitoid, sha256: step.runner_file_sha256 }, `step ${step.id} runner`))
+        const rpcSteps = m.steps.filter(x => x.type === 'OWNER_RPC')
+        for (const step of rpcSteps) {
+          findings.push(...checkGitArtifact(git, step.runner_commit_gitoid.value, step.runner_file_path, { gitoid: step.runner_file_gitoid, sha256: step.runner_file_sha256 }, `step ${step.id} runner`))
           findings.push(...checkGitArtifact(git, m.develop_head_gitoid.value, step.migration_file_path, { sha256: step.migration_sha256 }, `step ${step.id} migration`))
-          findings.push(...await checkPayloadAgainstManifest(step, { git: runnerGit, root: runnerRoot }))
-          ran.push(`step ${step.id}: runner and migration Git blobs, all payload inputs byte-identical to the bound blobs, payload rebuilt with exactly that runner`)
+          findings.push(...prepareRunner(step, { git, root: o.repo, developRef: o.developRef }))
+          ran.push(`step ${step.id}: runner trust (fixed path, ancestor of develop), Git blobs, all payload inputs byte-identical, import allow list, typescript resolution`)
+        }
+        // Nothing is imported or executed while any STOP exists anywhere above.
+        if (findings.length === 0) {
+          for (const step of rpcSteps) findings.push(...await rebuildPayload(step, { git, root: o.repo, developRef: o.developRef }))
+          if (rpcSteps.length) ran.push('payload rebuilt with exactly the verified runner')
         }
       } else if (o.mode === 'continue') {
         const state = JSON.parse(readFileSync(o.state, 'utf8'))
