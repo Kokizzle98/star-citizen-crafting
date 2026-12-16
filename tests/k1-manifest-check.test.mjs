@@ -4,7 +4,7 @@ import { mkdtempSync, writeFileSync, readFileSync, mkdirSync, rmSync, symlinkSyn
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import test from 'node:test'
+import test, { after } from 'node:test'
 import {
   checkBoundBytes, checkDevelopBinding, checkGitArtifact, checkGoLine, checkHashStatement, checkManifest,
   checkPostMergeTree, checkPreMerge, checkRunnerSource, checkSqlArtifacts, checkTypescriptPin, classifySqlBytes, gitReader, main, mayStart, observeForMerge, payloadInputPaths, prepareRunner, rebuildPayload, resolveFreshRef, runPostMerge, runPreMerge, sha256Hex,
@@ -429,6 +429,8 @@ function syntheticEnv({ runner = SYNTHETIC_RUNNER } = {}) {
   return { ...f, reader, dev: g('rev-parse', 'HEAD'), runnerPath: RUNNER_PATH, migrationPath: MIGRATION_PATH, payloadSha: SYNTHETIC_PAYLOAD_SHA, version: 'v1' }
 }
 
+const cleanup = []
+after(() => cleanup.forEach(dir => rmSync(dir, { recursive: true, force: true })))
 let realEnvCache
 /** The real repository at its HEAD, cloned locally (bare "origin" with a develop branch), node_modules shared. */
 async function realEnv() {
@@ -441,6 +443,7 @@ async function realEnv() {
   execFileSync('git', ['-C', bare, 'update-ref', 'refs/heads/develop', head])
   execFileSync('git', ['clone', '-q', '-b', 'develop', bare, dir])
   symlinkSync(join(REAL_ROOT, 'node_modules'), join(dir, 'node_modules'))
+  cleanup.push(root) // the clone holds a full checkout of the mirror
   const reader = gitReader(dir)
   const runner = await import('../scripts/sync-scmdb-blueprint-catalog.mjs')
   const built = await runner.buildPinnedLivePayload()
