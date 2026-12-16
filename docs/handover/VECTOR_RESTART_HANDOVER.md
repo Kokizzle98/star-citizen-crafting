@@ -2,7 +2,7 @@
 
 This document is operational and non-normative.
 
-- Document version: v26 (counted up from v25; ROT-20 checkpoint rotation after the K1 WP-C runner gates (PR #123), anchor `fa6ab383a8a2d017c6cfc8b5c329e8b4509c0436`; checkpoint rotated)
+- Document version: v27 (counted up from v26; ROT-21 checkpoint rotation after the K1 WP-B merge (PR #125), anchor `ae99a194a57164a3aabac1a298d5ebee29913c1a`; checkpoint rotated)
 
 - Governed repository specifications remain authoritative according to their lifecycle and authority status.
 - This handover exists only to recover the current working state and to locate authoritative evidence.
@@ -13,19 +13,19 @@ This document is operational and non-normative.
 
 ### Current work package
 
-- Work package: `ROT-20: checkpoint rotation after #123 (K1 WP-C runner gates), documentation only`. The anchor is the verified `origin/develop` head after PR #123 (merge commit `fa6ab38`). PR #123 changed `scripts/sync-scmdb-blueprint-catalog.mjs` and `docs/architecture/DEV_DB_CONCEPT.md`, which lie outside the allowed path set, and `tests/blueprint-sync-runner-gates.test.mjs` and `tests/blueprint-sync-runner.test.mjs`, which lie inside it (`tests/` is allowed); the two paths outside the set cause `DRIFT_DETECTED` against the ROT-19 anchor `1f06bb0`; the new anchor lies after #123, so those paths drop out of `anchor..HEAD`. The allowed path set is unchanged: any later change to these paths is drift again and needs its own rotation. The new control revision is not confirmed until the owner confirms it separately. The next steps are listed under `NEXT STEP`.
-- Branch: `claude/project-thread-rj90zj`
+- Work package: `ROT-21: checkpoint rotation after #125 (K1 WP-B, DB_ENVIRONMENT_GOVERNANCE_V1_4 as PROPOSED), documentation only`. The anchor is the verified `origin/develop` head after PR #125 (merge commit `ae99a19`). PR #125 changed `docs/RULE_INDEX.md`, which lies outside the allowed path set, and added `docs/proposed/DB_ENVIRONMENT_GOVERNANCE_V1_4.md`, which lies inside it (proposal documents are allowed); `docs/RULE_INDEX.md` causes `DRIFT_DETECTED` against the ROT-20 anchor `fa6ab38`; the new anchor lies after #125, so that path drops out of `anchor..HEAD`. The allowed path set is unchanged: any later change to paths outside it is drift again and needs its own rotation. The new control revision is not confirmed until the owner confirms it separately. The next steps are listed under `NEXT STEP`.
+- Branch: `claude/project-thread-p5e9hd`
 - Base: `develop`
 - Checkpoint date: `2026-12-16`
-- Work-package base: `fa6ab383a8a2d017c6cfc8b5c329e8b4509c0436`
-- Active checkpoint anchor: `fa6ab383a8a2d017c6cfc8b5c329e8b4509c0436`
+- Work-package base: `ae99a194a57164a3aabac1a298d5ebee29913c1a`
+- Active checkpoint anchor: `ae99a194a57164a3aabac1a298d5ebee29913c1a`
 - Working-tree expectation: `CLEAN`
 - Active PR: none at rotation time (the rotation pull request itself is documentation only); every work package opens its own pull request against `develop`
 - PR base: `develop`
 
 Branch field (owner interpretation 2026-12-15, recorded on PR #118, made explicit here): while the rotation pull request is unmerged, `Branch` is the expected branch of that pull request. Once the checkpoint is merged, `Branch` names the historical rotation branch only; recovery then checks against `Base` (`develop`): HEAD is a checkout of `origin/develop` and the LVCR is an ancestor of HEAD.
 
-The active anchor is the verified `develop` head after PR #123. The allowed scope below authorizes this documentation rotation, new or updated proposal documents, `database/migrations/blueprints/README.md`, the paths of the UX series and its follow-ups, the SCMDB mirror workflow and precheck tooling, the owner-approved observation path `data/scmdb-sync/`, and the Vector Desktop asset access paths from PR #112 (migration, Edge Functions, desktop login and admin pages). Every other path under `data/` remains forbidden; no migration change, no Production mutation, and no Supabase or Vercel action outside the standing GO of `DB-ENV-12` (Supabase `DEVELOP`, Vercel Preview and Development, inside an assigned work package). Current HEAD may advance beyond that anchor only when all recovery invariants pass.
+The active anchor is the verified `develop` head after PR #125. The allowed scope below authorizes this documentation rotation, new or updated proposal documents, `database/migrations/blueprints/README.md`, the paths of the UX series and its follow-ups, the SCMDB mirror workflow and precheck tooling, the owner-approved observation path `data/scmdb-sync/`, and the Vector Desktop asset access paths from PR #112 (migration, Edge Functions, desktop login and admin pages). Every other path under `data/` remains forbidden; no migration change, no Production mutation, and no Supabase or Vercel action outside the standing GO of `DB-ENV-12` (Supabase `DEVELOP`, Vercel Preview and Development, inside an assigned work package). Current HEAD may advance beyond that anchor only when all recovery invariants pass.
 
 Allowed scope after the active checkpoint anchor (exactly these paths):
 
@@ -144,7 +144,7 @@ The anchor is intentionally not an exact expected HEAD. The current committed HE
 - PRs `#108` to `#110`, `#112`, `#113`, `#114` (ROT-15, GOV-5, privacy categories, Desktop asset access, GOV-6, ROT-16): merged into `develop` on 2026-12-13 / 2026-12-14; PR #111 closed, not merged.
 - PR `#116` (ROT-17) and PR `#117` (Supabase keepalive, documented in `docs/PROJECT_STATE.md`): merged into `develop` on 2026-12-14 / 2026-12-15; #117 as `732e3d4`.
 - PR `#118` (ROT-18) merged into `develop` on 2026-12-15 as `d3932ed`; the owner confirmed `d3932ed` as the ROT-18 control revision (comment on PR #118). PR `#119` (LIVE `4.10.3-live.13220821` mirror and pin, merged as `42bff95`) and PR `#121` (keepalive workflow fail-closed, merged as `1f06bb0`): merged into `develop` on 2026-12-15.
-- PR `#122` (ROT-19) merged into `develop` as `2234b6d`. PR `#123` (K1 WP-C runner gates for the SCMDB blueprint sync) merged into `develop` on 2026-12-16 as `fa6ab38`.
+- PR `#122` (ROT-19) merged into `develop` as `2234b6d`. PR `#123` (K1 WP-C runner gates for the SCMDB blueprint sync) merged into `develop` on 2026-12-16 as `fa6ab38`. PR `#124` (ROT-20) merged into `develop` as `c139a51`; the full recovery run reported `MATCH`. PR `#125` (K1 WP-B, `DB_ENVIRONMENT_GOVERNANCE_V1_4` as PROPOSED, `RULE_INDEX` v1.8) merged into `develop` on 2026-12-16 as `ae99a19`.
 - PR `#120` (release `develop` -> `main`, carries #116 to #119): merged into `main` on 2026-12-15 as merge commit `e7f4fe3`; PR #121 was merged into `develop` before #120 and is in `main` (`1f06bb0` is an ancestor of `e7f4fe3`).
 - PR `#115` (release `develop` -> `main`, carries #101 to #114 except #111; Desktop asset access in Production): merged into `main` on 2026-12-14 as merge commit `933afee`.
 - PR `#107` (GOV-4, `DB_ENVIRONMENT_GOVERNANCE_V1_3` FROZEN; `DB-ENV-12` standing GO for the non-production environments): merged into `develop` on 2026-12-13 as `dfc0b59`.
@@ -195,7 +195,9 @@ Review evidence must always be associated with the exact commit actually reviewe
 
 ## 5. ACTIVE WORK PACKAGE
 
-`ROT-20` (2026-12-16, documentation only, checkpoint rotation). No feature work package is active. PR #123 (K1 WP-C runner gates) is merged into `develop` and caused the drift this rotation resolves; the allowed path set stays unchanged.
+`ROT-21` (2026-12-16, documentation only, checkpoint rotation). No feature work package is active. PR #125 (K1 WP-B) is merged into `develop` and caused the drift this rotation resolves (`docs/RULE_INDEX.md`); the allowed path set stays unchanged.
+
+Previous: `ROT-20` (2026-12-16, documentation only, checkpoint rotation, PR #124, merged as `c139a51`, recovery `MATCH`). PR #123 (K1 WP-C runner gates, merged as `fa6ab38`) caused the drift it resolved.
 
 Previous: `ROT-19` (2026-12-15, documentation only, checkpoint rotation). No feature work package is active. PRs #119 and #121 are merged into `develop` and caused the drift this rotation resolves; release #120 put them on `main` (`e7f4fe3`). The allowed path set stays unchanged.
 
@@ -508,8 +510,9 @@ See `docs/workflows/AI_ASSISTED_DEVELOPMENT_WORKFLOW.md`. Compact summary:
 
 ## 10. NEXT STEP
 
-- ROT-20 (this rotation): the owner confirms the new control revision (the concrete 40-character commit of the rotation branch) and merges; until then recovery reports `DRIFT_DETECTED` by design. After the merge the merged `origin/develop` head is the LVCR; recovery must be run again and `MATCH` is only claimed after that run.
-- K1 WP-C (PR #123, `fa6ab38`): the sync runner now requires `--expect-version`, `--expect-payload-sha256` and `--expect-target` for `--apply` and `--postcheck`; an RPC error or lost answer is `UNKNOWN` (exit 3, no automatic retry; the retry block is organizational, not enforced); `--postcheck` is a read-only, limited state comparison. FROZEN `DB_ENVIRONMENT_GOVERNANCE_V1_3` still governs; the V1_4 proposal (WP-B) is not frozen. No runner run against `DEVELOP` or Production is recorded here and none was verified by ROT-20.
+- ROT-21 (this rotation): the owner confirms the new control revision (the concrete 40-character commit of the rotation branch) and merges; until then recovery reports `DRIFT_DETECTED` by design. After the merge the merged `origin/develop` head is the LVCR; recovery must be run again and `MATCH` is only claimed after that run.
+- K1 WP-C (PR #123, `fa6ab38`): the sync runner now requires `--expect-version`, `--expect-payload-sha256` and `--expect-target` for `--apply` and `--postcheck`; an RPC error or lost answer is `UNKNOWN` (exit 3, no automatic retry; the retry block is organizational, not enforced); `--postcheck` is a read-only, limited state comparison. FROZEN `DB_ENVIRONMENT_GOVERNANCE_V1_3` still governs; the V1_4 proposal (WP-B, delivered afterwards as PROPOSED by PR #125) is not frozen. No runner run against `DEVELOP` or Production is recorded here and none was verified by ROT-20.
+- K1 WP-B (PR #125, `ae99a19`): `docs/proposed/DB_ENVIRONMENT_GOVERNANCE_V1_4.md` is PROPOSED, not FROZEN, not adopted, no GO; FROZEN `DB_ENVIRONMENT_GOVERNANCE_V1_3` stays binding. Four passages on Production safeguards and backups are redacted for the public-repository boundary (owner decision); the original stays private. The independent reviewer check of the proposal was completed on PR #125 at head `a4fedec47de5cc0cb4661386fca9a6338db123ed` (a review result, not an adoption or a GO); the owner decision on v1.4 is still pending. No database or Production action.
 - LIVE 4.10.3 (PR #119): repository pin `4.10.3-live.13220821`; PTU mirror `5.0.0-ptu.13429580`. The `DEVELOP` and Production blueprint sync to 4.10.3 and the Production release #120 are reported by the owner and the engineering thread and were **not re-verified** by ROT-19. Open: SCMDB location sync for 4.10.3 (own package and owner GO); PTU test adaptation for `5.0.0-ptu.13429580` (own package).
 - Keepalive (PR #117, merged as `732e3d4`): read-only `public.keepalive()` (`database/migrations/ops/001_keepalive.sql`), scheduled workflow `.github/workflows/vector-supabase-keepalive.yml` (every 3 days, targets `develop` and `production`, repository secrets only by name) and `tests/keepalive-migration.test.mjs`. Repository state is verified; the Production runtime (migration applied, scheduled runs) is reported by the owner and PR #117 and was **not re-verified** by ROT-18 or ROT-19. PR #121 (`1f06bb0`) makes the workflow fail closed (explicit per-target secrets, no silent fallback to the `DEVELOP` secrets). Vector Desktop has its own parallel workflow `supabase-keepalive`, not reviewed here.
 - Desktop asset access is live in Production (migration, six Edge Functions, secrets, release #115 / `main` = `933afee`). The owner already held `SYSTEM_ADMIN` in Production and released two users. Open: the first real end-to-end test from Vector Desktop with a GitHub token and an asset release. Residual risk of direct GitHub downloads is accepted (owner decision 2026-12-14). A self-registration page does not exist yet (open follow-up).
