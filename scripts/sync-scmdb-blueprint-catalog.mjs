@@ -13,7 +13,7 @@
 //       --apply --expect-version 4.10.3-live.13220821 \
 //       --expect-payload-sha256 <64 hex> --expect-target "<target display name>"
 //
-//   Read-only postcheck (same bindings, no write):
+//   Read-only, limited state comparison (same bindings, no write):
 //     node --env-file=.env.local scripts/sync-scmdb-blueprint-catalog.mjs \
 //       --postcheck --expect-version ... --expect-payload-sha256 ... --expect-target "..."
 //
@@ -23,8 +23,12 @@
 // It never writes a table directly and never retries. Every gate (version,
 // payload hash, target display name) is checked before a client exists; the
 // payload hash is checked again immediately before the call. Any error,
-// invalid or missing answer of the RPC is reported as status UNKNOWN: the
-// state must then be determined read-only (--postcheck) before anything else.
+// invalid or missing answer of the RPC is reported as status UNKNOWN and
+// --apply stays blocked. The server may still commit after a lost answer.
+// --postcheck is only a limited read-only comparison (dataset row, ACTIVE
+// state, row counts; separate reads, no consistent snapshot). It confirms
+// neither the stored row contents nor the outcome of a call, so it never
+// turns UNKNOWN into a decided status.
 // The service_role secret (SUPABASE_SECRET_KEY) is read only on the apply and
 // postcheck paths, is never printed and stays on the owner's machine. This
 // file must never be imported by app/**, components/** or any other bundled
@@ -45,7 +49,7 @@ const REWARDS_TABLE = 'scmdb_blueprint_reward_sources'
 const TARGET_NAME_ENV = 'VECTOR_SUPABASE_TARGET_NAME'
 const RPC_TIMEOUT_MS = 300_000
 
-// 0: success / postcheck PASS. 1: definite failure / postcheck FAIL.
+// 0: success / comparison MATCH. 1: definite failure / comparison MISMATCH.
 // 2: usage error or gate refusal, always before any client exists.
 // 3: UNKNOWN, the database state is not known and must be checked read-only.
 const EXIT_OK = 0
@@ -54,6 +58,10 @@ const EXIT_USAGE = 2
 const EXIT_UNKNOWN = 3
 
 const SHA256_HEX = /^[0-9a-f]{64}$/
+
+const COMPARISON_LIMITS = 'limits: dataset row, ACTIVE state and row counts only; row contents and payload hash are not ' +
+  'compared; separate reads, no consistent snapshot; this does not confirm that any call committed or did not commit, ' +
+  'and an UNKNOWN operation stays UNKNOWN'
 
 // --- TypeScript module loading (no build step, no runtime dependency) -------
 
@@ -226,10 +234,12 @@ const HELP = `Usage:
 
   node --env-file=.env.local scripts/sync-scmdb-blueprint-catalog.mjs --postcheck \\
       --expect-version <version> --expect-payload-sha256 <64 hex> --expect-target "<display name>" [--dataset-id <uuid>]
-      Read-only: compares the stored dataset with the bound payload. Writes nothing.
+      Read-only, limited state comparison: dataset row, ACTIVE state and row counts
+      against the bound payload. Not a check of row contents and not a confirmation
+      that a call committed; separate reads, no consistent snapshot. Writes nothing.
 
-Exit codes: 0 success / PASS, 1 failed / FAIL, 2 usage or gate refusal (no client created),
-3 UNKNOWN (state not known: check read-only with --postcheck, never repeat --apply blindly).
+Exit codes: 0 success / MATCH, 1 failed / MISMATCH, 2 usage or gate refusal (no client created),
+3 UNKNOWN (operation status not known: never repeat --apply; a later comparison does not decide it).
 
 LIVE only. PTU is rejected.`
 
@@ -244,7 +254,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 const shellQuote = text => `"${String(text).replace(/(["\\$`])/g, '\\$1')}"`
 
-/** The read-only postcheck command line for the same bindings. */
+/** The read-only state comparison command line for the same bindings. */
 function postcheckCommand(options, datasetId) {
   return ['node --env-file=.env.local scripts/sync-scmdb-blueprint-catalog.mjs --postcheck',
     `--expect-version ${options.expectVersion}`,
@@ -276,7 +286,10 @@ const DATASET_COLUMNS = 'id,status,catalog_source_file,reward_source_file,bluepr
   'blueprint_review_required,reward_total,duplicate_source_rows'
 
 /**
- * Read-only postcheck of the stored dataset against the bound payload.
+ * Limited read-only comparison of the stored dataset with the bound payload:
+ * dataset row, ACTIVE state and row counts only. It does not compare row
+ * contents or a payload hash, so an earlier or different dataset with the
+ * same figures also matches. It is no proof of a commit and no snapshot.
  * Returns the list of checks; each is { name, expected, actual, pass }.
  */
 export async function postcheckDataset(client, payload, { datasetId = null } = {}) {
@@ -465,15 +478,17 @@ export async function run({
         checks = await postcheckDataset(client, payload, { datasetId: options.datasetId })
       } catch (error) {
         err(error instanceof Error ? error.message : 'SCMDB_BLUEPRINT_POSTCHECK_READ_FAILED')
-        out('postcheck: UNKNOWN (read failed; nothing was written)')
+        out('state comparison (limited): NOT AVAILABLE (read failed; nothing was written)')
+        out(COMPARISON_LIMITS)
         return EXIT_UNKNOWN
       }
       for (const c of checks) {
-        out(`${c.pass ? 'PASS' : 'FAIL'} ${c.name}: expected ${JSON.stringify(c.expected)}, actual ${JSON.stringify(c.actual)}`)
+        out(`${c.pass ? 'MATCH' : 'MISMATCH'} ${c.name}: expected ${JSON.stringify(c.expected)}, actual ${JSON.stringify(c.actual)}`)
       }
-      const pass = checks.every(c => c.pass)
-      out(`postcheck: ${pass ? 'PASS' : 'FAIL'}`)
-      return pass ? EXIT_OK : EXIT_FAILED
+      const match = checks.every(c => c.pass)
+      out(`state comparison (limited): ${match ? 'MATCH' : 'MISMATCH'}`)
+      out(COMPARISON_LIMITS)
+      return match ? EXIT_OK : EXIT_FAILED
     }
 
     // Apply: exactly the hashed bytes are sent. They are parsed back and
@@ -487,8 +502,9 @@ export async function run({
 
     const unknown = reason => {
       err(`SCMDB_BLUEPRINT_SYNC_STATUS_UNKNOWN: ${reason}`)
-      err('The call was made once and may or may not have committed. Do not run --apply again.')
-      err(`Determine the state read-only first: ${postcheckCommand(options)}`)
+      err('The call was made once and may or may not have committed; the server may still commit after this point.')
+      err('Operation status: UNKNOWN. Do not run --apply again: retry stays blocked until the owner decides on evidence that the operation ended and on its state.')
+      err(`A limited read-only state comparison (not a commit proof, not a snapshot) can be taken with: ${postcheckCommand(options)}`)
       return EXIT_UNKNOWN
     }
     let response
@@ -506,7 +522,7 @@ export async function run({
     }
     out(`dataset id: ${data}`)
     counts.forEach(out)
-    out('status: COMMITTED (RPC answer); confirm with the read-only postcheck:')
+    out('status: COMMITTED (per RPC answer); limited read-only state comparison:')
     out(postcheckCommand(options, data))
     return EXIT_OK
   } catch (error) {

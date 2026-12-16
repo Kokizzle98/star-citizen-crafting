@@ -145,7 +145,7 @@ test('PR 3 runner: apply makes exactly one RPC call to sync_scmdb_blueprint_cata
     `dataset id: ${DATASET_ID}`,
     'blueprints: 1634 (valid 1627, review required 7)',
     'rewards: 7503 (duplicate source rows 4)',
-    'status: COMMITTED (RPC answer); confirm with the read-only postcheck:',
+    'status: COMMITTED (per RPC answer); limited read-only state comparison:',
     `node --env-file=.env.local scripts/sync-scmdb-blueprint-catalog.mjs --postcheck --expect-version ${VERSION} ` +
       `--expect-payload-sha256 ${SHA} --expect-target "${TARGET}" --dataset-id ${DATASET_ID}`,
   ])

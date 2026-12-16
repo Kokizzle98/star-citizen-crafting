@@ -9,7 +9,7 @@ import {
 // no network, no database, no real RPC.
 
 const VERSION = '4.10.3-live.13220821'
-const SECRET = 'sb_secret_TEST-ONLY-0123456789abcdefghijklmnop'
+const SECRET = 'synthetic-test-secret-value-not-a-key'
 const TARGET = 'DEVELOP - Synthetic Test Target'
 const ENV = { NEXT_PUBLIC_SUPABASE_URL: 'https://example.invalid', SUPABASE_SECRET_KEY: SECRET, VECTOR_SUPABASE_TARGET_NAME: TARGET }
 const DATASET_ID = '11111111-2222-4333-8444-555555555555'
@@ -157,7 +157,9 @@ test('WP-C T-04: error, invalid, thrown or lost answers give UNKNOWN, no retry, 
     assert.equal(r.code, 3, `${name}: ${r.err}`)
     assert.match(r.err, /SCMDB_BLUEPRINT_SYNC_STATUS_UNKNOWN: /)
     assert.match(r.err, reason)
-    assert.match(r.err, /Do not run --apply again/)
+    assert.match(r.err, /Operation status: UNKNOWN\. Do not run --apply again: retry stays blocked/)
+    assert.match(r.err, /server may still commit after this point/)
+    assert.match(r.err, /not a commit proof, not a snapshot/)
     assert.match(r.err, new RegExp(`--postcheck --expect-version ${VERSION} --expect-payload-sha256 ${SHA} --expect-target "${TARGET}"`))
     assert.doesNotMatch(r.out, /dataset id|COMMITTED/)
     assert.equal(client.calls.length, 1, `${name}: exactly one call, no retry`)
@@ -176,6 +178,27 @@ test('WP-C T-04: the lost-answer path aborts the request through its abort signa
   assert.equal(r.code, 3)
   assert.ok(signal?.aborted)
   assert.equal(created.length, 1)
+})
+
+test('WP-C T-04: a delayed completion after the time limit stays UNKNOWN and changes nothing', async () => {
+  let complete
+  const late = new Promise(resolve => { complete = resolve })
+  const client = rpcClient(() => late)
+  const stdout = capture()
+  const stderr = capture()
+  const code = await run({
+    argv: ['--apply', ...bind()], env: ENV, stdout, stderr, rpcTimeoutMs: 20, createClient: client.createClient,
+  })
+  assert.equal(code, 3)
+  const before = { out: stdout.text(), err: stderr.text() }
+  // The server finishes later and answers with a dataset id: the runner has
+  // already reported UNKNOWN, prints nothing more and makes no further call.
+  complete({ data: DATASET_ID, error: null })
+  await new Promise(resolve => setTimeout(resolve, 30))
+  assert.deepEqual({ out: stdout.text(), err: stderr.text() }, before)
+  assert.match(before.err, /Operation status: UNKNOWN/)
+  assert.doesNotMatch(before.out + before.err, /dataset id|COMMITTED/)
+  assert.equal(client.calls.length, 1)
 })
 
 // --- T-34: shortened or foreign binding ----------------------------------------
@@ -245,8 +268,9 @@ test('WP-C postcheck: PASS on the synthetic expected state, reads only, writes n
   const { client, reads } = tableClient(syntheticTables())
   const r = await exec(['--postcheck', ...bind(), '--dataset-id', DATASET_ID], { createClient: async () => client })
   assert.equal(r.code, 0, r.out + r.err)
-  assert.match(r.out, /postcheck: PASS\n$/)
-  assert.doesNotMatch(r.out, /FAIL/)
+  assert.match(r.out, /state comparison \(limited\): MATCH\n/)
+  assert.match(r.out, /limits: .*row contents and payload hash are not compared.*no consistent snapshot.*does not confirm that any call committed.*UNKNOWN operation stays UNKNOWN\n$/)
+  assert.doesNotMatch(r.out, /MISMATCH|PASS|COMMITTED|confirmed/)
   assert.deepEqual([...new Set(reads.map(x => x.table))].sort(),
     ['scmdb_blueprint_catalog', 'scmdb_blueprint_datasets', 'scmdb_blueprint_reward_sources'])
 })
@@ -256,19 +280,20 @@ test('WP-C postcheck: deviations FAIL, read errors are UNKNOWN', async () => {
     const { client } = tableClient(syntheticTables(overrides))
     const r = await exec(['--postcheck', ...bind()], { createClient: async () => client })
     assert.equal(r.code, 1, JSON.stringify(overrides))
-    assert.match(r.out, /postcheck: FAIL/)
+    assert.match(r.out, /state comparison \(limited\): MISMATCH/)
+    assert.match(r.out, /an UNKNOWN operation stays UNKNOWN/)
   }
   let { client } = tableClient(syntheticTables())
   let r = await exec(['--postcheck', ...bind(), '--dataset-id', '99999999-2222-4333-8444-555555555555'], { createClient: async () => client })
   assert.equal(r.code, 1)
-  assert.match(r.out, /FAIL dataset id/)
+  assert.match(r.out, /MISMATCH dataset id/)
 
   const tables = syntheticTables()
   tables.scmdb_blueprint_catalog.pop()
   ;({ client } = tableClient(tables))
   r = await exec(['--postcheck', ...bind()], { createClient: async () => client })
   assert.equal(r.code, 1)
-  assert.match(r.out, /FAIL stored catalog rows/)
+  assert.match(r.out, /MISMATCH stored catalog rows/)
 
   ;({ client } = tableClient({ ...syntheticTables(), scmdb_blueprint_datasets: [] }))
   const checks = await postcheckDataset(client, PAYLOAD)
@@ -277,7 +302,25 @@ test('WP-C postcheck: deviations FAIL, read errors are UNKNOWN', async () => {
   ;({ client } = tableClient(syntheticTables(), { failOn: 'scmdb_blueprint_reward_sources' }))
   r = await exec(['--postcheck', ...bind()], { createClient: async () => client })
   assert.equal(r.code, 3)
-  assert.match(r.out, /postcheck: UNKNOWN/)
+  assert.match(r.out, /state comparison \(limited\): NOT AVAILABLE/)
+})
+
+test('WP-C postcheck limits: different contents with identical figures, or an earlier state, still only MATCH (no proof)', async () => {
+  // Synthetic negative fixtures: the comparison cannot tell these apart from
+  // the bound payload, so the output must not claim a payload or commit proof.
+  const differentContents = syntheticTables()
+  differentContents.scmdb_blueprint_catalog = differentContents.scmdb_blueprint_catalog
+    .map((row, i) => ({ ...row, product_name: `synthetic other content ${i}` }))
+  const earlierState = syntheticTables({ created_at: '2026-11-11T00:00:00Z', updated_at: '2026-11-11T00:00:00Z' })
+  for (const tables of [differentContents, earlierState]) {
+    const { client } = tableClient(tables)
+    const r = await exec(['--postcheck', ...bind(), '--dataset-id', DATASET_ID], { createClient: async () => client })
+    assert.equal(r.code, 0)
+    assert.match(r.out, /state comparison \(limited\): MATCH/)
+    assert.match(r.out, /row contents and payload hash are not compared/)
+    assert.match(r.out, /does not confirm that any call committed or did not commit/)
+    assert.doesNotMatch(r.out, /PASS|COMMITTED|confirmed|payload: valid/)
+  }
 })
 
 test('WP-C: mode and argument combinations are rejected before any client exists', async () => {
