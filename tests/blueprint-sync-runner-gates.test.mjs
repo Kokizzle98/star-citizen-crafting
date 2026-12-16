@@ -157,7 +157,7 @@ test('WP-C T-04: error, invalid, thrown or lost answers give UNKNOWN, no retry, 
     assert.equal(r.code, 3, `${name}: ${r.err}`)
     assert.match(r.err, /SCMDB_BLUEPRINT_SYNC_STATUS_UNKNOWN: /)
     assert.match(r.err, reason)
-    assert.match(r.err, /Operation status: UNKNOWN\. Do not run --apply again: retry stays blocked/)
+    assert.match(r.err, /Operation status: UNKNOWN\. Do not run --apply again \(organizational retry block, not enforced by this runner across runs\)/)
     assert.match(r.err, /server may still commit after this point/)
     assert.match(r.err, /not a commit proof, not a snapshot/)
     assert.match(r.err, new RegExp(`--postcheck --expect-version ${VERSION} --expect-payload-sha256 ${SHA} --expect-target "${TARGET}"`))

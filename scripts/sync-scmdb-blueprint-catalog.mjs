@@ -24,7 +24,10 @@
 // payload hash, target display name) is checked before a client exists; the
 // payload hash is checked again immediately before the call. Any error,
 // invalid or missing answer of the RPC is reported as status UNKNOWN and
-// --apply stays blocked. The server may still commit after a lost answer.
+// an organizational retry block applies: --apply must not be run again until
+// the owner decides. The runner does not enforce this across runs (no
+// persistent lock); it only never retries within a run. The server may still
+// commit after a lost answer.
 // --postcheck is only a limited read-only comparison (dataset row, ACTIVE
 // state, row counts; separate reads, no consistent snapshot). It confirms
 // neither the stored row contents nor the outcome of a call, so it never
@@ -503,7 +506,7 @@ export async function run({
     const unknown = reason => {
       err(`SCMDB_BLUEPRINT_SYNC_STATUS_UNKNOWN: ${reason}`)
       err('The call was made once and may or may not have committed; the server may still commit after this point.')
-      err('Operation status: UNKNOWN. Do not run --apply again: retry stays blocked until the owner decides on evidence that the operation ended and on its state.')
+      err('Operation status: UNKNOWN. Do not run --apply again (organizational retry block, not enforced by this runner across runs) until the owner decides on evidence that the operation ended and on its state.')
       err(`A limited read-only state comparison (not a commit proof, not a snapshot) can be taken with: ${postcheckCommand(options)}`)
       return EXIT_UNKNOWN
     }
