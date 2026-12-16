@@ -368,6 +368,7 @@ test('T-36: missing or empty identities and hashes are refused, never "equal"', 
 
 const REAL_ROOT = fileURLToPath(new URL('../', import.meta.url))
 const RUNNER_PATH = 'scripts/sync-scmdb-blueprint-catalog.mjs'
+const MIRROR_MANIFEST = 'data/scmdb/latest.json'
 
 /** An OWNER_RPC step bound to the real runner at the real HEAD, with every payload input bound. */
 let realStepCache
@@ -386,7 +387,8 @@ async function realRpcStep(mutate = () => {}) {
     runner_commit_gitoid: { type: 'GITOID', algorithm: 'sha1', value: head }, runner_file_path: RUNNER_PATH,
     runner_file_gitoid: { type: 'GITOID', algorithm: 'sha1', value: reader.blobOid(head, RUNNER_PATH) }, runner_file_sha256: blobSha(RUNNER_PATH),
     migration_file_path: 'database/migrations/m.sql', migration_sha256: sha('7'),
-    payload_inputs: payloadInputPaths(reader, head, RUNNER_PATH).map(path => ({ path, sha256: blobSha(path) })),
+    mirror_manifest_path: MIRROR_MANIFEST,
+    payload_inputs: payloadInputPaths(reader, head, RUNNER_PATH, MIRROR_MANIFEST).map(path => ({ path, sha256: blobSha(path) })),
     payload_sha256: payloadSha, develop_evidence: { result: 'PASS', date: '2026-12-16', sha256: payloadSha },
   }
   realStepCache = { step: structuredClone(step), reader, head }
@@ -413,6 +415,7 @@ test('payload rebuild: runner/blob/input divergence is STOP and nothing unverifi
   await stop(step => { step.payload_inputs.push({ path: 'extra.txt', sha256: sha('1') }) }, 'PAYLOAD_INPUTS_MISMATCH')
   await stop(step => { step.payload_inputs.find(x => x.path.startsWith('lib/blueprints/blueprint-sync-payload')).sha256 = sha('9') }, 'INPUT_BLOB_MISMATCH')
   await stop(step => { step.payload_inputs.find(x => x.path === RUNNER_PATH).sha256 = sha('9') }, 'RUNNER_INPUT_MISMATCH')
+  await stop(step => { step.mirror_manifest_path = 'data/other/latest.json' }, 'PAYLOAD_INPUTS_UNKNOWN') // the bound runner reads no such directory
   // The verified runner (bound commit) and the one that would be used (another checkout) fall apart: no import, no PASS.
   const other = remoteFixture()
   other.commit('x.txt', 'x\n', 'x')

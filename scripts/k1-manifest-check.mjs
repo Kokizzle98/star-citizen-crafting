@@ -265,7 +265,7 @@ export function checkManifestStructure(manifest, { successorInForce = false, reh
       }
       need(isString(step.rpc) && step.rpc.startsWith('public.'), 'STEP_BINDING', `${p}.rpc must be schema-qualified`)
       need(isString(step.expect_version), 'STEP_BINDING', `${p}.expect_version missing`)
-      need(isString(step.runner_file_path) && isString(step.migration_file_path), 'STEP_BINDING', `${p}.runner_file_path and migration_file_path missing`)
+      need(isString(step.runner_file_path) && isString(step.migration_file_path) && isString(step.mirror_manifest_path), 'STEP_BINDING', `${p}.runner_file_path, migration_file_path and mirror_manifest_path missing`)
       if (!Array.isArray(step.payload_inputs) || step.payload_inputs.length === 0) {
         findings.push(stop('STEP_BINDING', `${p}.payload_inputs missing: every file the payload rebuild reads (runner, TypeScript modules, mirror data, lock file) must be bound`))
       } else {
@@ -673,7 +673,7 @@ const FIXED_INPUTS = ['package-lock.json']
  * rule as the runner), the mirror files of the LIVE channel, the lock file (it pins the TypeScript
  * version the runner transpiles with; node_modules is not tracked in Git, see checkTypescriptPin). Returns sorted repository paths.
  */
-export function payloadInputPaths(git, commit, runnerPath) {
+export function payloadInputPaths(git, commit, runnerPath, mirrorManifestPath) {
   const text = path => git.blobBytes(git.blobOid(commit, path)).toString('utf8')
   const paths = new Set([runnerPath, ...FIXED_INPUTS])
   const seen = new Set()
@@ -686,10 +686,16 @@ export function payloadInputPaths(git, commit, runnerPath) {
     }
   }
   TS_ENTRY_MODULES.forEach(visit)
-  const latest = JSON.parse(text('data/scmdb/latest.json'))
+  // The mirror directory comes from the manifest, but only if the bound runner source really reads
+  // its channel files from that directory and its manifest as latest.json.
+  const mirrorDir = posix.dirname(String(mirrorManifestPath))
+  if (posix.basename(String(mirrorManifestPath)) !== 'latest.json' || !text(runnerPath).includes(`${mirrorDir}/\${file}`)) {
+    throw new Error('the bound runner does not read the declared mirror manifest path')
+  }
+  const latest = JSON.parse(text(mirrorManifestPath))
   const files = latest?.channels?.live?.files
   if (!files?.crafting_blueprints || !files?.merged) throw new Error('mirror manifest has no LIVE channel files')
-  paths.add('data/scmdb/latest.json'); paths.add(`data/scmdb/${files.crafting_blueprints}`); paths.add(`data/scmdb/${files.merged}`)
+  paths.add(mirrorManifestPath); paths.add(`${mirrorDir}/${files.crafting_blueprints}`); paths.add(`${mirrorDir}/${files.merged}`)
   return [...paths].sort()
 }
 
@@ -730,7 +736,7 @@ export async function checkPayloadAgainstManifest(step, { git, root }) {
   const findings = []
   const commit = step.runner_commit_gitoid.value
   let derived
-  try { derived = payloadInputPaths(git, commit, step.runner_file_path) } catch (e) {
+  try { derived = payloadInputPaths(git, commit, step.runner_file_path, step.mirror_manifest_path) } catch (e) {
     return [stop('PAYLOAD_INPUTS_UNKNOWN', `step ${step.id}: payload inputs cannot be derived from the bound commit (${String(e.message).split('\n')[0]}); STOP`)]
   }
   const bound = (step.payload_inputs ?? []).map(x => x.path).sort()
