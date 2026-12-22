@@ -18,6 +18,8 @@ const read = name => readFileSync(path.join(here, name), 'utf8').replaceAll('\r\
 const PACKAGE = read('phase1-develop.sql')
 const STATUS = read('phase1-develop-status.sql')
 const STEPS = readInputs().length
+const SEQUENCE = 'public.player_verification_events_id_seq'
+const ROLES = ['anon', 'authenticated', 'service_role']
 
 let pg, start
 
@@ -31,7 +33,7 @@ after(() => pg?.stop())
 async function bind(database, changes = {}) {
   const read = await pg.must(database, STATUS)
   assert.match(read, /^-- state: UNBOUND OLD$/m)
-  const values = { target: 'DEVELOP', write_pause: 'CONFIRMED', ownership_rows: OWNERSHIP_ROWS, lots: LOTS, ...changes }
+  const values = { target: 'DEVELOP', write_pause: 'CONFIRMED', ownership_rows: OWNERSHIP_ROWS, lots: LOTS, sequence_rights: 'NONE', ...changes }
   return `${read}\n${Object.entries(values).map(([k, v]) => `SET vector.package_${k} = '${v}';`).join('\n')}\n`
 }
 async function fresh(changes) {
@@ -77,11 +79,11 @@ test('success', async t => {
       const known = new Map(readExpected().objects.map(o => [o.name, o]))
       for (const object of objects) assert.deepEqual(object, known.get(object.name), object.name)
       const absent = [...known.keys()].filter(k => !objects.some(o => o.name === k))
-      if (options.rights === 'none') assert.ok(absent.every(k => k.startsWith('grant sequence public.player_verification_events_id_seq to ')))
-      else assert.deepEqual(absent, [])
+      const profile = name === 'wide_rights' ? 'ALL' : 'NONE'
+      assert.deepEqual(absent.sort(), profile === 'ALL' ? [] : ROLES.map(role => `grant sequence ${SEQUENCE} to ${role}`))
 
       const database = await pg.copy(from)
-      await applied({ database, binding: await bind(database) })
+      await applied({ database, binding: await bind(database, { sequence_rights: profile }) })
       assert.equal(await pg.dump(database), await pg.dump(single), name)
     }
   })
@@ -191,9 +193,59 @@ test('a violated final condition takes everything back', async t => {
   }
 })
 
+test('rights on the sequence of the verification events: none or all three, as confirmed', async t => {
+  // Bit n stands for role n: 0 is none of the rights, 7 is all three.
+  const subsets = Array.from({ length: 8 }, (_, bits) => ROLES.filter((_, n) => bits & (1 << n)))
+  const name = roles => roles.join(' and ') || 'nobody'
+  const other = profile => (profile === 'ALL' ? 'NONE' : 'ALL')
+  /** The delivered package meets a target whose default privileges give these roles the rights. */
+  const target = async (roles, profile) => {
+    const database = await pg.copy(start)
+    if (roles.length) await pg.must(database, `ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO ${roles.join(', ')};`)
+    return { database, binding: await bind(database, { sequence_rights: profile }), dump: await pg.dump(database) }
+  }
+  const refused = (roles, profile) => t.test(`${name(roles)}, confirmed ${profile}: refused, everything as before`, async () =>
+    stops(await target(roles, profile), PACKAGE, new RegExp(`VECTOR_PACKAGE_FAILED: SEQUENCE_RIGHTS ${roles.length} of 3, confirmed ${profile}`)))
+
+  for (const roles of subsets) {
+    if (roles.length > 0 && roles.length < 3) for (const profile of ['NONE', 'ALL']) await refused(roles, profile)
+  }
+  for (const [roles, profile] of [[subsets[0], 'NONE'], [subsets[7], 'ALL']]) {
+    await refused(roles, other(profile))
+    const run = await target(roles, profile)
+    await t.test(`${name(roles)}, confirmed ${profile}: applied`, () => applied(run))
+    const now = async binding => state(run.database, binding)
+    const reset = `REVOKE ALL ON SEQUENCE ${SEQUENCE} FROM ${ROLES.join(', ')};`
+    const allow = to => (to.length ? `GRANT ALL ON SEQUENCE ${SEQUENCE} TO ${to.join(', ')};` : '')
+    await t.test(`after ${profile}: every later change of these rights is unclear`, async () => {
+      for (const later of subsets) {
+        await pg.must(run.database, reset + allow(later))
+        const whole = later.length === 0 || later.length === 3
+        assert.equal(await now(run.binding), later.length === roles.length ? 'NEW' : 'UNCLEAR', name(later))
+        assert.equal(await now(''), `UNBOUND ${whole ? 'NEW' : 'UNCLEAR'}`, name(later))
+      }
+      for (const form of ['GRANT USAGE', 'GRANT ALL']) {
+        const option = form === 'GRANT ALL' ? ' WITH GRANT OPTION' : ''
+        await pg.must(run.database, `${reset}${ROLES.map(role => `${form} ON SEQUENCE ${SEQUENCE} TO ${role}${option};`).join('')}`)
+        assert.equal(await now(run.binding), 'UNCLEAR', `all three with ${form}${option}`)
+        assert.equal(await now(''), 'UNBOUND UNCLEAR')
+      }
+      await pg.must(run.database, `${reset}${allow(roles)}GRANT ALL ON SEQUENCE ${SEQUENCE} TO PUBLIC;`)
+      assert.equal(await now(run.binding), 'UNCLEAR', 'PUBLIC is none of the three')
+    })
+  }
+  await t.test('an earlier binding without this confirmation never says NEW', async () => {
+    const run = await fresh()
+    await applied(run)
+    assert.equal(await state(run.database, `${run.binding}RESET vector.package_sequence_rights;\n`), 'UNCLEAR')
+  })
+  await t.test('all three in another form: refused', async () => stops(await fresh({ sequence_rights: 'ALL' }),
+    inject(endOf(4), `GRANT USAGE ON SEQUENCE ${SEQUENCE} TO ${ROLES.join(', ')};`), /STRUCTURE_NOT_AS_REVIEWED/))
+})
+
 test('refused before the first step', async t => {
   const refused = code => new RegExp(`VECTOR_PACKAGE_REFUSED: ${code}`)
-  for (const name of ['build', 'target', 'write_pause', 'role', 'database', 'system', 'structure', 'rest', 'rows', 'ownership_rows', 'lots']) {
+  for (const name of ['build', 'target', 'write_pause', 'role', 'database', 'system', 'structure', 'rest', 'rows', 'ownership_rows', 'lots', 'sequence_rights']) {
     await t.test(`no ${name}`, async () => {
       const run = await fresh()
       await stops({ ...run, binding: `${run.binding}RESET vector.package_${name};\n` }, PACKAGE, refused(`BINDING_MISSING \\{${name}\\}`), { sameBinding: false })
@@ -206,6 +258,7 @@ test('refused before the first step', async t => {
     write_pause: ['PLANNED', 'WRITE_PAUSE_NOT_CONFIRMED'], database: ['another', 'WRONG_TARGET'], system: ['1', 'WRONG_TARGET'],
     role: ['supabase_admin', 'WRONG_ROLE'], structure: ['0', 'STRUCTURE_CHANGED'], rest: ['0', 'STRUCTURE_CHANGED'],
     rows: ['0', 'ROWS_CHANGED'], ownership_rows: [OWNERSHIP_ROWS + 1, 'UNEXPECTED_COUNTS'], lots: [LOTS - 1, 'UNEXPECTED_COUNTS'],
+    sequence_rights: ['SOME', 'SEQUENCE_RIGHTS_NOT_CONFIRMED'],
   }
   for (const [name, [value, code]] of Object.entries(wrong)) {
     await t.test(`another ${name}`, async () => stops(await fresh({ [name]: value }), PACKAGE, refused(code), { sameBinding: false }))

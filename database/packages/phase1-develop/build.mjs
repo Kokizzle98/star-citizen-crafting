@@ -11,7 +11,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-export const VERSION = '1.0.0'
+export const VERSION = '1.1.0'
 export const BASE = '65bad4a1916bc0a0f94a682e61d530c936e62b58'
 /** The forward list of ../../migrations/PHASE1_ORDER.md, pinned by content. */
 export const INPUTS = [
@@ -41,7 +41,8 @@ const REMOVED = '^(' + [
   String.raw`(constraint|index) public\.inventory inventory_lot_identity_v1_key`,
 ].join('|') + ')$'
 // Follows the target's default privileges, because identity/001 states no rights
-// for this sequence. Either none of these rights or exactly the known ones.
+// for this sequence. As a group: none of the three or all three in the known
+// form. The binding says which of the two holds for the target.
 const OPTIONAL = /^grant sequence public\.player_verification_events_id_seq to (anon|authenticated|service_role)$/
 // Stands for the build number until the text it is computed from is complete.
 const PENDING = '(build)'
@@ -132,7 +133,18 @@ export function assemble({ inputs, templates, expected }) {
   const columns = added('column').map(name => /^(.*)\.([^.]+)$/.exec(name).slice(1)).filter(([table]) => !tables.includes(table))
   const list = items => items.join(',\n')
   const hash = (alias, where = '') => `md5(coalesce(string_agg(${alias}, '|' ORDER BY s.name COLLATE "C")${where}, ''))`
-  const fill = (name, source) => templates[name].replace(/\/\*@([a-z-]+)@\*\//g, (_, key) => ({
+  // One rule for the package and the status file.
+  const group = (source, found) => {
+    const count = `(SELECT count(*) FROM ${source} o JOIN ${found} f USING (name) WHERE o.is_optional AND f.fingerprint = o.fingerprint)`
+    const total = `(SELECT count(*) FROM ${source} o WHERE o.is_optional)`
+    return {
+      'group-found': count,
+      'group-total': total,
+      'group-as-bound': `coalesce(${count} = CASE current_setting('vector.package_sequence_rights', true)
+      WHEN 'NONE' THEN 0 WHEN 'ALL' THEN ${total} END, false)`,
+    }
+  }
+  const fill = (name, source, found) => templates[name].replace(/\/\*@([a-z-]+)@\*\//g, (_, key) => ({
     build: PENDING,
     lock: LOCK,
     expected: list(expected.objects.map(o => `  (${literal(o.name)}, '${o.md5}', ${o.new && !OPTIONAL.test(o.name)}, ${OPTIONAL.test(o.name)})`)),
@@ -140,6 +152,7 @@ export function assemble({ inputs, templates, expected }) {
     'new-tables': list(tables.map(t => `        ${literal(t)}`)).trimStart(),
     'new-table-rows': list(tables.filter(t => t !== UNCOUNTED).map(t => `    (${literal(t)}, ${FIXED_ROWS[t] ?? 0}::bigint)`)).trimStart(),
     removed: literal(REMOVED),
+    ...group(source, found),
     'full-hash': hash("s.name || ' ' || s.fingerprint"),
     'rest-hash': hash("s.name || ' ' || s.fingerprint", ` FILTER (WHERE s.name !~ ${literal(REMOVED)}
       AND NOT EXISTS (SELECT 1 FROM ${source} e WHERE e.name = s.name))`),
@@ -159,8 +172,8 @@ export function assemble({ inputs, templates, expected }) {
     + `BEGIN;\n${title('Before: target, rights and starting state')}${fill('before', 'pg_temp.package_expected')}\n\n`
     + inputs.map((input, i) => `${title(`Step ${i + 1} of ${inputs.length}: ${input.path}\n-- SHA-256 ${INPUTS[i].sha256}`)}`
       + `${body(input.text, input.path).trimEnd()}\n-- <<< end of step ${i + 1}\n\n`).join('')
-    + `${title('After: everything is checked before the one COMMIT')}${fill('after')}\n\nCOMMIT;\n`
-  const status = header('Reads only: tells the previous from the new state.') + `${fill('status', 'expected')}\n`
+    + `${title('After: everything is checked before the one COMMIT')}${fill('after', 'pg_temp.package_expected', 'pg_temp.package_after')}\n\nCOMMIT;\n`
+  const status = header('Reads only: tells the previous from the new state.') + `${fill('status', 'expected', 'structure')}\n`
 
   const boundaries = statements(sql).filter(isControl)
   if (boundaries.length !== 2 || boundaries[0].text !== 'BEGIN;' || boundaries[1].text !== 'COMMIT;'

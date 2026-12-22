@@ -43,8 +43,9 @@ these seven pairs are replaced. Function bodies, locks, time limits, rights and 
        SET vector.package_write_pause = 'CONFIRMED';
        SET vector.package_ownership_rows = '<expected number, from the private record>';
        SET vector.package_lots = '<expected number, from the private record>';
+       SET vector.package_sequence_rights = 'NONE';
 
-   The file holds no credentials, but it identifies the target. It never belongs in Git. The system identifier alone
+   `NONE` is the confirmed profile of DEVELOP, see "Known limits". The file holds no credentials, but it identifies the target. It never belongs in Git. The system identifier alone
    need not be unique among hosted projects; the checksum of the rows, with account ids, is the stronger mark.
    In PowerShell older than 7.4, use `-o binding.sql` instead of `>`, which would write UTF-16.
 
@@ -109,5 +110,8 @@ The package itself cannot check 2 to 4, because they lie outside the database tr
 - Compared are the schemas `public` and `private` and the ids in `auth.users`. Not compared: comments, the current
   value of sequences, publications, other schemas. The seven files change none of these in previous objects.
 - `identity/001` states no rights for `player_verification_events_id_seq`. That sequence therefore follows the default
-  privileges of the target. Both outcomes are accepted, any other one stops the run.
+  privileges of the target. `anon`, `authenticated` and `service_role` get either none of these rights or all three in
+  the known form, and the binding names which: `NONE` or `ALL`. For DEVELOP it is `NONE`. One or two of the three, another form,
+  or the outcome that was not confirmed stops the run before the `COMMIT` and makes the status `UNCLEAR`. The package
+  itself grants and revokes nothing here.
 - The expected structure names the role `postgres` as owner. With another role the package stops.

@@ -23,6 +23,12 @@ BEGIN
   WHERE a.fingerprint IS DISTINCT FROM e.fingerprint AND NOT (e.is_optional AND a.name IS NULL);
   IF v_names IS NOT NULL THEN RAISE EXCEPTION 'VECTOR_PACKAGE_FAILED: STRUCTURE_NOT_AS_REVIEWED %', v_names[1:20]; END IF;
 
+  -- Rights that follow the target's default privileges: none or all of them, as confirmed.
+  IF NOT /*@group-as-bound@*/ THEN
+    RAISE EXCEPTION 'VECTOR_PACKAGE_FAILED: SEQUENCE_RIGHTS % of %, confirmed %', /*@group-found@*/, /*@group-total@*/,
+      current_setting('vector.package_sequence_rights');
+  END IF;
+
   SELECT array_agg(a.name ORDER BY a.name) INTO v_names
   FROM pg_temp.package_after a LEFT JOIN pg_temp.package_before b USING (name)
   WHERE a.fingerprint IS DISTINCT FROM b.fingerprint

@@ -31,6 +31,7 @@ const variation = `
   CREATE POLICY synthetic_read ON public.inventory FOR SELECT TO authenticated USING (user_id = auth.uid());
   CREATE POLICY synthetic_delete ON public.inventory FOR DELETE TO authenticated USING (user_id = auth.uid());
   REVOKE INSERT, UPDATE ON public.inventory FROM authenticated;
+  ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON SEQUENCES FROM anon, authenticated, service_role;
 `
 const accounts = [1, 2, 3, 4, 5, 6]
 const list = (n, row) => Array.from({ length: n }, (_, i) => row(i)).join(',\n')

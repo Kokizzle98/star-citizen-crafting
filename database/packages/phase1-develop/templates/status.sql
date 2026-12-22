@@ -33,6 +33,9 @@ WITH expected AS (
     (SELECT count(*) FROM expected e LEFT JOIN structure s USING (name)
       WHERE s.fingerprint IS DISTINCT FROM e.fingerprint AND NOT (e.is_optional AND s.name IS NULL)) AS different,
     (SELECT count(*) FROM structure s WHERE s.name ~ /*@removed@*/) AS not_removed,
+    /*@group-found@*/ AS group_found,
+    /*@group-total@*/ AS group_total,
+    /*@group-as-bound@*/ AS group_as_bound,
     (SELECT /*@full-hash@*/ FROM structure s) AS full_hash,
     (SELECT /*@rest-hash@*/ FROM structure s) AS rest_hash,
     (SELECT /*@rows-hash@*/ FROM stored r) AS rows_hash,
@@ -40,7 +43,7 @@ WITH expected AS (
     (SELECT r.n FROM stored r WHERE r.name = 'public.inventory') AS lots,
     (SELECT s.system_identifier::text FROM pg_catalog.pg_control_system() s) AS system
 ), judged AS (
-  SELECT seen.*, new_found = 0 AS is_old, different = 0 AND not_removed = 0 AS is_new,
+  SELECT seen.*, new_found = 0 AS is_old, different = 0 AND not_removed = 0 AND group_found IN (0, group_total) AS is_new,
     coalesce(current_setting('vector.package_structure', true), '') <> '' AS bound,
     coalesce(current_setting('vector.package_build', true) = '/*@build@*/'
       AND current_setting('vector.package_database', true) = current_database()
@@ -54,10 +57,10 @@ SELECT line FROM judged, LATERAL (VALUES
   (1, '-- state: ' || CASE
     WHEN NOT bound THEN 'UNBOUND ' || CASE WHEN is_old THEN 'OLD' WHEN is_new THEN 'NEW' ELSE 'UNCLEAR' END
     WHEN same_target AND same_rows AND is_old AND same_structure THEN 'OLD'
-    WHEN same_target AND same_rows AND is_new AND same_rest THEN 'NEW'
+    WHEN same_target AND same_rows AND is_new AND same_rest AND group_as_bound THEN 'NEW'
     ELSE 'UNCLEAR' END),
-  (2, format('-- new objects found: %s of %s, different from the review: %s, previous objects left: %s',
-    new_found, new_total, different, not_removed)),
+  (2, format('-- new objects found: %s of %s, different from the review: %s, previous objects left: %s, sequence rights: %s of %s',
+    new_found, new_total, different, not_removed, group_found, group_total)),
   (3, format('-- same as the binding: target %s, structure %s, unchanged part %s, rows %s',
     same_target, same_structure, same_rest, same_rows)),
   (4, format('-- counted: previous ownership rows %s, lots %s', ownership_rows, lots)),

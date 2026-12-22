@@ -16,7 +16,7 @@ BEGIN
     RAISE EXCEPTION 'VECTOR_PACKAGE_REFUSED: TRANSACTION_NOT_FRESH';
   END IF;
   FOREACH v_name IN ARRAY ARRAY['build', 'target', 'write_pause', 'role', 'database', 'system', 'structure', 'rest',
-    'rows', 'ownership_rows', 'lots'] LOOP
+    'rows', 'ownership_rows', 'lots', 'sequence_rights'] LOOP
     IF coalesce(current_setting('vector.package_' || v_name, true), '') = '' THEN v_missing := v_missing || v_name; END IF;
   END LOOP;
   IF v_missing IS NOT NULL THEN
@@ -30,6 +30,9 @@ BEGIN
   END IF;
   IF current_setting('vector.package_write_pause') <> 'CONFIRMED' THEN
     RAISE EXCEPTION 'VECTOR_PACKAGE_REFUSED: WRITE_PAUSE_NOT_CONFIRMED';
+  END IF;
+  IF current_setting('vector.package_sequence_rights') NOT IN ('NONE', 'ALL') THEN
+    RAISE EXCEPTION 'VECTOR_PACKAGE_REFUSED: SEQUENCE_RIGHTS_NOT_CONFIRMED';
   END IF;
   IF current_setting('vector.package_database') <> current_database()
     OR current_setting('vector.package_system') <> (SELECT s.system_identifier::text FROM pg_control_system() s) THEN

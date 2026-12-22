@@ -1,11 +1,11 @@
 {
   "package": "phase1-develop",
-  "build": "27a44c1b75464b57",
+  "build": "6eae5101b979e534",
   "base_commit": "65bad4a1916bc0a0f94a682e61d530c936e62b58",
   "generator": {
     "file": "build.mjs",
-    "version": "1.0.0",
-    "sha256": "12c18ef1d52acdbb8dfaab4ef49d843c6321bc919c88e6e569ba77e6db105866"
+    "version": "1.1.0",
+    "sha256": "e5c7e37f9913fa48c9ae7292c90fd80cda7018a883bbbe30012968168f01925f"
   },
   "command": "node database/packages/phase1-develop/build.mjs",
   "postgresql_major": 17,
@@ -47,9 +47,9 @@
     }
   ],
   "templates": {
-    "templates/before.sql": "29462676fbb5d985316db653cb2eb57637122007c578402e6c6322f87b65545a",
-    "templates/after.sql": "61813ad2f48dd13ccd26774cfcfbce3b7794eb0fa70551cae199db4e950ef9e2",
-    "templates/status.sql": "396a30c0c3651e2d4a8a5f8244f6a400e41b4ecea30edeba18947ab4f5660dd6",
+    "templates/before.sql": "112a1ce7c303bd17f6bba57a420759df1aa7ff768a48ae938c951e08c44ef0b0",
+    "templates/after.sql": "a9181580bd4028476ab9a13a80460a86c7acf4262a96687ebe3d0686700d1dc4",
+    "templates/status.sql": "f417d04606bd3a4612ceada48d6ea34b47ed68157c286c6cc3db2e99f3b89196",
     "templates/structure.sql": "1fca9ded48c391dc6f87e379e95dec8c28ba8d58ea773173a5659064e2e9e6e1",
     "templates/rows.sql": "4f60a1aae1edde64a220073433f6a4bbbaee1b3c4925dd6b8a1e9d55b7dc3677",
     "templates/settings-on.sql": "9a0c234ade6fa264f0e9c2dbaad0337258d423a7848743f00b3a04c33e9ce729",
@@ -62,12 +62,12 @@
   },
   "results": {
     "phase1-develop.sql": {
-      "bytes": 276535,
-      "sha256": "7862b043e6ad0c513ead21567d9115b0d3d81e38c5174cd82427ba86dd8a7932"
+      "bytes": 277539,
+      "sha256": "7a6a96afe7f663e426cbc04a23aca0f03a9d3a92682fa8052ea30331c5977e06"
     },
     "phase1-develop-status.sql": {
-      "bytes": 57109,
-      "sha256": "42cee98f33f5fd1dcf2ec4d193810eca055a9421cb8912b8d10890419472f9af"
+      "bytes": 57749,
+      "sha256": "582dff29e953d4b0693d9db140f953a7626519760ea012e63824ba5e256ba6fe"
     }
   }
 }
