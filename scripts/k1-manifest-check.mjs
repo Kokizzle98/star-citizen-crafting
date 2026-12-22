@@ -45,7 +45,7 @@
 
 import { createHash } from 'node:crypto'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { lstatSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, posix, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -767,7 +767,9 @@ export function payloadInputPaths(git, commit, runnerPath, mirrorManifestPath) {
     seen.add(file); paths.add(file)
     const out = text(file)
     for (const m of out.matchAll(/from\s+(['"])(\.{1,2}\/[^'"]+)\1/g)) {
-      visit(posix.join(posix.dirname(file), `${m[2]}.ts`))
+      const next = posix.join(posix.dirname(file), `${m[2]}.ts`)
+      if (!isConfinedPath(next)) throw new Error(`${file} imports ${m[2]}, which leaves the repository root`)
+      visit(next)
     }
   }
   TS_ENTRY_MODULES.forEach(visit)
@@ -780,7 +782,9 @@ export function payloadInputPaths(git, commit, runnerPath, mirrorManifestPath) {
   const latest = JSON.parse(text(mirrorManifestPath))
   const files = latest?.channels?.live?.files
   if (!files?.crafting_blueprints || !files?.merged) throw new Error('mirror manifest has no LIVE channel files')
-  paths.add(mirrorManifestPath); paths.add(`${mirrorDir}/${files.crafting_blueprints}`); paths.add(`${mirrorDir}/${files.merged}`)
+  const mirrorPaths = [mirrorManifestPath, `${mirrorDir}/${files.crafting_blueprints}`, `${mirrorDir}/${files.merged}`]
+  for (const mp of mirrorPaths) if (!isConfinedPath(mp)) throw new Error(`mirror path ${JSON.stringify(mp)} leaves the repository root`)
+  for (const mp of mirrorPaths) paths.add(mp)
   return [...paths].sort()
 }
 
@@ -800,7 +804,39 @@ export function verifyBoundInputs(git, root, commit, inputs) {
 
 // The only runner path this checker will ever execute; it is fixed here, not chosen by the manifest.
 export const TRUSTED_RUNNER_PATH = 'scripts/sync-scmdb-blueprint-catalog.mjs'
-const DRIVER_PATH = fileURLToPath(new URL('./k1-payload-driver.mjs', import.meta.url))
+// The sandbox driver is part of this file, not a separate working-copy file: what runs is exactly this text, so a
+// changed file on disk cannot stand in for it. It prints the rebuilt payload; every fact and the hash are derived
+// by the checker itself from that output, never taken from the runner.
+const DRIVER_SOURCE = `import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+const [root, runnerPath] = process.argv.slice(2)
+const runner = await import(pathToFileURL(join(root, runnerPath)).href)
+const built = await runner.buildPinnedLivePayload({ root: pathToFileURL(\`\${resolve(root)}/\`) })
+process.stdout.write(JSON.stringify({ pinVersion: built.pin?.version, payload: built.payload }))
+`
+
+/** Canonical JSON owned by the checker (same rules as the WP-C runner: sorted keys, no whitespace); fails closed on anything else. */
+export function canonicalJson(value) {
+  if (value === null) return 'null'
+  switch (typeof value) {
+    case 'boolean': return value ? 'true' : 'false'
+    case 'string': return JSON.stringify(value)
+    case 'number':
+      if (!Number.isFinite(value)) throw new Error('non-finite number')
+      return JSON.stringify(value)
+    case 'object': {
+      if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`
+      return `{${Object.keys(value).sort().map(k => `${JSON.stringify(k)}:${canonicalJson(value[k])}`).join(',')}}`
+    }
+    default: throw new Error(`not serializable: ${typeof value}`)
+  }
+}
+
+/** A repository-relative path that stays inside the repository: no absolute path, no .. segment, no backslash, no NUL. */
+export function isConfinedPath(path) {
+  const p = String(path)
+  return p.length > 0 && !p.startsWith('/') && !/[\\\0]/.test(p) && !/^[A-Za-z]:/.test(p) && p.split('/').every(seg => seg !== '..' && seg !== '.' && seg !== '')
+}
 // Static imports the runner may have. Anything else (extra modules, dynamic loading, process or code evaluation) is STOP.
 const RUNNER_IMPORT_ALLOWLIST = new Set(['node:crypto', 'node:fs/promises', 'node:path', 'node:url', 'typescript'])
 // The only dynamic imports the runner may contain: the transpiled repository modules, and the database client that
@@ -816,8 +852,8 @@ export function checkRunnerSource(runnerText, tsTexts = {}) {
   const findings = []
   const bad = message => findings.push(stop('RUNNER_IMPORT_NOT_ALLOWED', message))
   const specs = [
-    ...runnerText.matchAll(/(?:^|\n)\s*(?:import|export)\b[^'"\n;()]*?\bfrom\s*(['"])([^'"]+)\1/g),
-    ...runnerText.matchAll(/(?:^|\n)\s*import\s*(['"])([^'"]+)\1/g)
+    ...runnerText.matchAll(/\b(?:import|export)\b[^'";()]*?\bfrom\s*(['"])([^'"]+)\1/g),
+    ...runnerText.matchAll(/\bimport\s*(['"])([^'"]+)\1/g)
   ]
   for (const m of specs) {
     if (!RUNNER_IMPORT_ALLOWLIST.has(m[2])) bad(`runner imports ${JSON.stringify(m[2])}, which is not on the allow list`)
@@ -827,16 +863,19 @@ export function checkRunnerSource(runnerText, tsTexts = {}) {
   if (!runnerText.includes(RUNNER_DYNAMIC_IMPORTS[0]) || (rest.match(/\bimport\s*\(/g) ?? []).length !== 0) {
     bad('runner uses a dynamic import other than the two known ones (transpiled repository modules, database client)')
   }
-  for (const word of ['require(', 'createRequire', 'eval(', 'new Function', 'child_process', 'worker_threads', 'node:vm', 'process.binding', 'import.meta.resolve']) {
+  for (const word of ['require(', 'createRequire', 'eval(', 'new Function', 'child_process', 'worker_threads', 'node:vm', 'process.binding', 'process.dlopen', 'getBuiltinModule', 'import.meta.resolve']) {
     if (runnerText.includes(word)) bad(`runner source contains ${word}`)
   }
   for (const [file, raw] of Object.entries(tsTexts)) {
     const text = raw.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1')
-    for (const m of text.matchAll(/(?:^|\n)\s*(?:import|export)\b[^'"\n;]*?\bfrom\s*(['"])([^'"]+)\1/g)) {
-      if (!/^\.{1,2}\//.test(m[2]) && !/^\s*(?:import|export)\s+type\b/.test(m[0])) bad(`${file} imports ${JSON.stringify(m[2])}; only relative imports are bound`)
+    for (const m of text.matchAll(/\b(?:import|export)\b[^'";()]*?\bfrom\s*(['"])([^'"]+)\1/g)) {
+      if (!/^\.{1,2}\//.test(m[2]) && !/^(?:import|export)\s+type\b/.test(m[0])) bad(`${file} imports ${JSON.stringify(m[2])}; only relative imports are bound`)
     }
-    for (const m of text.matchAll(/(?:^|\n)\s*import\s*(['"])([^'"]+)\1/g)) bad(`${file} has a side-effect import of ${JSON.stringify(m[2])}; side-effect imports are not bound`)
+    for (const m of text.matchAll(/\bimport\s*(['"])([^'"]+)\1/g)) bad(`${file} has a side-effect import of ${JSON.stringify(m[2])}; side-effect imports are not bound`)
     if (/\bimport\s*\(|\brequire\s*\(|\bimport\s+\w+\s*=\s*require\b/.test(text)) bad(`${file} loads modules dynamically`)
+    for (const word of ['getBuiltinModule', 'process.binding', 'process.dlopen', 'child_process', 'worker_threads', 'eval(', 'new Function', 'createRequire']) {
+      if (text.includes(word)) bad(`${file} contains ${word}`)
+    }
   }
   return findings
 }
@@ -874,6 +913,7 @@ export function checkTypescriptPin(git, root, commit, runnerPath) {
  * there (read once, hashed, written: no gap in which they can change).
  */
 export function packageTreeDigest(dir, copyTo = null) {
+  if (!lstatSync(dir).isDirectory()) throw new Error('the package root is a link or not a directory; not allowed in a bound package')
   const lines = []
   const walk = rel => {
     for (const entry of readdirSync(join(dir, rel), { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
@@ -889,6 +929,20 @@ export function packageTreeDigest(dir, copyTo = null) {
   walk('')
   lines.sort()
   return sha256Hex(Buffer.from(lines.join('')))
+}
+
+/** True if the SQL text (comments removed) really defines the approved RPC with exactly the approved argument types. */
+export function definesApprovedRpc(sql) {
+  const clean = String(sql).replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/--[^\n]*/g, ' ')
+  const re = /\bcreate\s+(?:or\s+replace\s+)?function\s+public\.sync_scmdb_blueprint_catalog\s*\(([^)]*)\)\s*returns\b/gi
+  for (const m of clean.matchAll(re)) {
+    const types = m[1].split(',').map(arg => {
+      const parts = arg.trim().replace(/^(?:in|inout)\s+/i, '').split(/\s+/)
+      return (parts.length > 1 ? parts.slice(1) : parts).join('').toLowerCase()
+    }).join(',')
+    if (types === APPROVED_RPC_SIGNATURE) return true
+  }
+  return false
 }
 
 /**
@@ -936,8 +990,11 @@ export function prepareRunner(step, { git, root, developRef }) {
   const tsTexts = Object.fromEntries(derived.filter(x => x.endsWith('.ts')).map(x => [x, text(x)]))
   findings.push(...checkRunnerSource(text(step.runner_file_path), tsTexts))
   // The migration that defines the RPC must contain the approved function with its exact signature.
-  const migration = text(step.migration_file_path).replace(/\s+/g, '').toLowerCase()
-  if (!migration.includes(`${APPROVED_RPC}(${APPROVED_RPC_SIGNATURE})`)) findings.push(stop('RPC_NOT_IN_MIGRATION', `step ${step.id}: the bound migration does not contain ${APPROVED_RPC}(${APPROVED_RPC_SIGNATURE})`))
+  // The migration is read at the bound develop commit (the one checkGitArtifact verified), not at the runner commit:
+  // it may be newer than the runner. A mere textual occurrence (comment, REVOKE, GRANT) is not a definition.
+  let migrationText
+  try { migrationText = git.blobBytes(git.blobOid(fresh.commit, step.migration_file_path)).toString('utf8') } catch { migrationText = null }
+  if (migrationText === null || !definesApprovedRpc(migrationText)) findings.push(stop('RPC_NOT_IN_MIGRATION', `step ${step.id}: the bound migration at the develop commit has no CREATE FUNCTION for ${APPROVED_RPC}(${APPROVED_RPC_SIGNATURE})`))
   return findings
 }
 
@@ -982,20 +1039,34 @@ export async function rebuildPayload(step, { git, root, developRef, spawn = spaw
     if (digest !== step.typescript_package_sha256.value) findings.push(stop('TYPESCRIPT_BYTES_MISMATCH', `step ${step.id}: the installed typescript package digest ${digest} differs from the bound typescript_package_sha256`))
     if (findings.length) return findings
     writeFileSync(join(snapshot, 'package.json'), '{"type":"module"}\n')
-    const run = spawn(process.execPath, [permissionFlag(), `--allow-fs-read=${snapshot}`, `--allow-fs-read=${DRIVER_PATH}`, '--no-experimental-fetch', DRIVER_PATH, snapshot, step.runner_file_path],
-      { env: {}, cwd: snapshot, encoding: 'utf8', timeout: 180_000, maxBuffer: 16 * 1024 * 1024 })
+    const driver = join(dirname(snapshot), 'k1-payload-driver.mjs')
+    writeFileSync(driver, DRIVER_SOURCE, { mode: 0o444 })
+    const run = spawn(process.execPath, [permissionFlag(), `--allow-fs-read=${snapshot}`, `--allow-fs-read=${driver}`, '--no-experimental-fetch', driver, snapshot, step.runner_file_path],
+      { env: {}, cwd: snapshot, encoding: 'utf8', timeout: 180_000, maxBuffer: 512 * 1024 * 1024 })
     if (run.error || run.status !== 0) return [stop('SANDBOX_RUN_FAILED', `step ${step.id}: the sandboxed payload rebuild failed (${run.error?.message ?? `exit ${run.status}`}: ${String(run.stderr ?? '').split('\n').find(Boolean) ?? 'no message'}); STOP`)]
-    let facts
-    try { facts = JSON.parse(run.stdout) } catch { return [stop('SANDBOX_RUN_FAILED', `step ${step.id}: the sandboxed rebuild returned unreadable output; STOP`)] }
+    let payload, pinVersion, sha256
+    try {
+      ;({ payload, pinVersion } = JSON.parse(run.stdout))
+      sha256 = sha256Hex(Buffer.from(canonicalJson(payload), 'utf8'))
+    } catch { return [stop('SANDBOX_RUN_FAILED', `step ${step.id}: the sandboxed rebuild returned unreadable or non-canonical output; STOP`)] }
+    const keys = new Set()
+    const walk = value => {
+      if (Array.isArray(value)) value.forEach(walk)
+      else if (value && typeof value === 'object') for (const [k, v] of Object.entries(value)) { keys.add(k); walk(v) }
+    }
+    walk(payload)
     const out = []
-    const locationKey = (facts.keyNames ?? []).find(k => /locat/i.test(k))
+    const locationKey = [...keys].find(k => /locat/i.test(k))
     if (locationKey || /locat/i.test(step.rpc ?? '')) out.push(stop('LOCATION_IN_PACKAGE', `payload or RPC carries a location field (${locationKey ?? step.rpc}); excluded`))
-    if (facts.sha256 !== step.payload_sha256?.value) out.push(stop('PAYLOAD_MISMATCH', `payload rebuilt with the bound runner (${facts.sha256}) differs from the bound SHA256`))
-    if (step.expect_version !== facts.version) out.push(stop('VERSION_MISMATCH', `pinned version ${facts.version} differs from the bound expect_version`))
-    if (facts.channel !== step.channel) out.push(stop('CHANNEL_MISMATCH', `payload channel ${facts.channel} differs from the bound channel ${step.channel}`))
-    for (const key of COUNT_KEYS) if (facts.counts?.[key] !== step.expected_counts[key]) out.push(stop('COUNT_MISMATCH', `payload ${key} is ${facts.counts?.[key]}, bound ${step.expected_counts[key]}`))
+    // The hash is computed here, from the payload the runner returned; the runner is never asked for it.
+    if (sha256 !== step.payload_sha256?.value) out.push(stop('PAYLOAD_MISMATCH', `payload rebuilt with the bound runner (${sha256}) differs from the bound SHA256`))
+    if (payload?.p_version !== pinVersion) out.push(stop('VERSION_MISMATCH', `payload version ${payload?.p_version} differs from the runner's pinned version ${pinVersion}`))
+    if (step.expect_version !== payload?.p_version) out.push(stop('VERSION_MISMATCH', `payload version ${payload?.p_version} differs from the bound expect_version`))
+    if (payload?.p_channel !== step.channel) out.push(stop('CHANNEL_MISMATCH', `payload channel ${payload?.p_channel} differs from the bound channel ${step.channel}`))
+    const counts = { blueprint_total: payload?.p_blueprint_total, blueprint_valid: payload?.p_blueprint_valid, blueprint_review_required: payload?.p_blueprint_review_required, reward_total: payload?.p_reward_total, duplicate_source_rows: payload?.p_duplicate_source_rows }
+    for (const key of COUNT_KEYS) if (counts[key] !== step.expected_counts[key]) out.push(stop('COUNT_MISMATCH', `payload ${key} is ${counts[key]}, bound ${step.expected_counts[key]}`))
     const rawNames = (step.raw_files ?? []).map(x => posix.basename(x.path)).sort()
-    if (JSON.stringify([facts.catalogFile, facts.rewardFile].sort()) !== JSON.stringify(rawNames)) out.push(stop('RAW_FILES_MISMATCH', 'the source files named in the payload differ from the bound raw_files'))
+    if (JSON.stringify([payload?.p_catalog_source_file, payload?.p_reward_source_file].sort()) !== JSON.stringify(rawNames)) out.push(stop('RAW_FILES_MISMATCH', 'the source files named in the payload differ from the bound raw_files'))
     return out
   } finally {
     rmSync(dirname(snapshot), { recursive: true, force: true })
