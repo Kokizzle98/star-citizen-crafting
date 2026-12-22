@@ -306,7 +306,7 @@ export const verificationScenarios = {
     assert.equal((await v.finish(a, second, 'Synth-One', [second.code])).error.code, 'VERIFICATION_CLOSED')
 
     const third = await v.start(a.session, one)
-    await d.sql(`UPDATE public.game_accounts SET handle = 'Synth-Renamed', normalized_handle = 'synth-renamed' WHERE id = $1`, [one])
+    await d.sql(`UPDATE public.game_accounts SET handle = 'Synth-Renamed' WHERE id = $1`, [one])
     assert.deepEqual(await v.request(third), { close_reason: 'PLAYER_CHANGED', erased: true })
 
     const fourth = await v.start(a.session, two)

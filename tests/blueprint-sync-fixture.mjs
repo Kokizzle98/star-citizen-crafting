@@ -34,6 +34,10 @@ export const syncRollback = await readFile(
   'utf8',
 )
 
+export const [createPlayerMigration, createPlayerRollback, createPlayerCheck] = await Promise.all(
+  ['.sql', '.rollback.sql', '.check.sql'].map(end => readFile(
+    new URL(`../database/migrations/blueprints/005_create_player_generated_handle${end}`, import.meta.url), 'utf8')))
+
 export const verificationMigration = await readFile(
   new URL('../database/migrations/identity/001_rsi_profile_verification.sql', import.meta.url),
   'utf8',
@@ -49,7 +53,7 @@ export const identityContractFixture = `
     provider_subject text,
     external_account_id text,
     handle text NOT NULL CHECK (btrim(handle) <> ''),
-    normalized_handle text,
+    normalized_handle text GENERATED ALWAYS AS (lower(btrim(handle))) STORED,
     display_name text,
     verification_status text NOT NULL DEFAULT 'UNVERIFIED'
       CHECK (verification_status IN ('UNVERIFIED', 'PENDING', 'VERIFIED', 'STALE', 'REVOKED', 'CONFLICT')),
@@ -185,7 +189,7 @@ export const acquisition = (pin, target, guid = guids.X, op = uuid7()) => ({
 const argsOf = params => Object.keys(params).map((name, i) => `${name} => $${i + 1}::jsonb`).join(', ')
 
 /** Database-only driver: the same shape as the HTTP driver of the integration test. */
-export async function createSyncDriver(migrations = [syncMigration, syncSwitchMigration, syncWindowMigration, verificationMigration]) {
+export async function createSyncDriver(migrations = [syncMigration, syncSwitchMigration, syncWindowMigration, verificationMigration, createPlayerMigration]) {
   const db = await createDb()
   await db.exec(authSessionFixture + identityContractFixture)
   for (const migration of migrations) await db.exec(migration)

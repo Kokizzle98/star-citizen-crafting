@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createSyncDriver, guids, syncMigration, syncRollback, syncSwitchMigration, syncWindowMigration, verificationMigration } from './blueprint-sync-fixture.mjs'
+import { createPlayerMigration, createSyncDriver, guids, syncMigration, syncRollback, syncSwitchMigration, syncWindowMigration, verificationMigration } from './blueprint-sync-fixture.mjs'
 import { helpers } from './blueprint-sync-scenarios.mjs'
 
 // The switch from the previous ownership table (001) to the player-bound state
@@ -144,7 +144,10 @@ test('after the first change there is no way back in the database; the new entri
     await d.db.exec(syncMigration)
     const [{ session }] = users
     if (kind === 'blueprint') await h.ok(session, 'set_blueprint_state_v1', await h.set(session, 'UNASSIGNED', x, 'OWNED'))
-    else await h.addPlayer(session, 'Synth-New')
+    else {
+      await d.db.exec(createPlayerMigration)
+      await h.addPlayer(session, 'Synth-New')
+    }
     const [state, kept] = [await h.state(session), await rows()]
     await assert.rejects(d.db.exec(syncRollback), /ROLLBACK_REFUSED: the new state is in use/)
     await d.db.exec('ROLLBACK')

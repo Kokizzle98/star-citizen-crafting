@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  acquisition, createSyncDriver, guids, openRelease, syncMigration, syncSwitchMigration, syncWindowMigration,
+  acquisition, createPlayerMigration, createSyncDriver, guids, openRelease, syncMigration, syncSwitchMigration, syncWindowMigration,
   syncWindowRollback, uuid7, verificationMigration,
 } from './blueprint-sync-fixture.mjs'
 import { helpers } from './blueprint-sync-scenarios.mjs'
@@ -19,7 +19,7 @@ const steps = [verificationMigration, crewHostedFixture, crewMigration, archived
 
 /** A database before 004, or with all of phase 1. */
 async function start(t, all) {
-  const d = await createSyncDriver([syncMigration, syncSwitchMigration])
+  const d = await createSyncDriver([syncMigration, syncSwitchMigration, createPlayerMigration])
   t.after(() => d.db.close())
   if (all) for (const step of [syncWindowMigration, ...steps]) await d.db.exec(step)
   const h = helpers(d)

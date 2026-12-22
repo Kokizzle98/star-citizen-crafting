@@ -11,6 +11,7 @@ import path from 'node:path'
 import { after, before, test } from 'node:test'
 import { here, readExpected, readInputs } from '../../../database/packages/phase1-develop/build.mjs'
 import { uuid } from '../../blueprint-db-fixture.mjs'
+import { createPlayerCheck, createPlayerMigration, createPlayerRollback, uuid7 } from '../../blueprint-sync-fixture.mjs'
 import { reference } from './capture-expected.mjs'
 import { LOTS, OWNERSHIP_ROWS, prepare, startPostgres17 } from './postgres17.mjs'
 
@@ -99,6 +100,32 @@ test('success', async t => {
     assert.equal(await pg.dump(run.database), run.dump)
     await psql('binding.sql', 'phase1-develop.sql')
     assert.match((await psql('binding.sql', 'phase1-develop-status.sql')).stdout, /^-- state: NEW$/m)
+  })
+
+  await t.test('blueprints/005 on top: players can be created; the way back restores the state of the package', async () => {
+    const run = await fresh()
+    await applied(run)
+    const after = await pg.dump(run.database)
+    const player = handle => `BEGIN; SELECT set_config('request.jwt.claims', '${JSON.stringify({ sub: uuid(5), session_id: uuid(900) })}', true);
+      SELECT set_config('request.jwt.claim.sub', '${uuid(5)}', true); -- where auth.uid() of the image looks
+      SET LOCAL ROLE authenticated; SELECT public.create_player_v1('1', to_jsonb('${uuid7()}'::text), to_jsonb('${handle}'::text)); COMMIT;`
+    await pg.must(run.database, `INSERT INTO auth.sessions (id, user_id, created_at, updated_at)
+      VALUES ('${uuid(900)}', '${uuid(5)}', now(), now());`, { user: 'supabase_auth_admin' })
+    const checked = async () => (await pg.must(run.database, createPlayerCheck)).split('|')[0]
+    assert.equal(await checked(), 'BEFORE_005')
+    assert.match((await pg.psql(run.database, player('Synth-New'))).err, /cannot insert a non-DEFAULT value into column "normalized_handle"/)
+    await pg.must(run.database, createPlayerMigration)
+    assert.equal(await checked(), 'AFTER_005')
+    await pg.must(run.database, createPlayerRollback)
+    assert.equal(await checked(), 'BEFORE_005')
+    await pg.must(run.database, `DELETE FROM auth.sessions;`, { user: 'supabase_auth_admin' })
+    assert.equal(await pg.dump(run.database), after, 'exactly the state of the package')
+    await pg.must(run.database, createPlayerMigration)
+    await pg.must(run.database, `INSERT INTO auth.sessions (id, user_id, created_at, updated_at)
+      VALUES ('${uuid(900)}', '${uuid(5)}', now(), now());`, { user: 'supabase_auth_admin' })
+    await pg.must(run.database, player('  Synth-NEW '))
+    assert.equal(await pg.must(run.database, `SELECT handle, normalized_handle FROM public.game_accounts WHERE user_id = '${uuid(5)}';`), 'Synth-NEW|synth-new')
+    assert.match((await pg.psql(run.database, player('synth-new'))).err, /PLAYER_ALREADY_LINKED/)
   })
 
   await t.test('duration and locks', async t => {

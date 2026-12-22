@@ -16,7 +16,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import { crewContractFixture, migration } from '../../blueprint-db-fixture.mjs'
-import { catalogSeed, identityContractFixture, openWindow, syncMigration, syncSwitchMigration, syncWindowMigration, verificationMigration } from '../../blueprint-sync-fixture.mjs'
+import { catalogSeed, createPlayerMigration, identityContractFixture, openWindow, syncMigration, syncSwitchMigration, syncWindowMigration, verificationMigration } from '../../blueprint-sync-fixture.mjs'
 import { archivedCrewMigration, crewHostedFixture, crewMigration } from '../../crew-management-fixture.mjs'
 import { inventoryHostedFixture, inventoryMigrations } from '../../inventory-local-fixture.mjs'
 
@@ -39,9 +39,12 @@ async function waitFor(url, what) {
 const literal = v => v === null || v === undefined ? 'NULL' : `'${String(v).replaceAll("'", "''")}'`
 const bind = (text, params = []) => text.replace(/\$(\d+)/g, (_, n) => literal(params[n - 1]))
 
-/** `previous: true` starts before migration 002, to test the switch with `migrate`. */
+/**
+ * `previous: true` starts before migration 002, to test the switch with `migrate`.
+ * `corrected: false` leaves out blueprints/005, the state of DEVELOP after phase 1.
+ */
 export async function startStack({
-  gatewayPort, siteUrl = 'http://127.0.0.1:3000', seedCatalog = true, previous = false,
+  gatewayPort, siteUrl = 'http://127.0.0.1:3000', seedCatalog = true, previous = false, corrected = true,
 } = {}) {
   const pgBin = required('VECTOR_PG_BIN')
   const postgrest = required('VECTOR_POSTGREST_BIN')
@@ -130,6 +133,7 @@ export async function startStack({
       await script('postgres', archivedCrewMigration)
       await script('postgres', inventoryHostedFixture)
       for (const migration of inventoryMigrations) await script('postgres', migration)
+      if (corrected) await script('postgres', createPlayerMigration)
     }
     if (seedCatalog) await script('postgres', previous ? catalogSeed : `${catalogSeed}${openWindow};`)
 
