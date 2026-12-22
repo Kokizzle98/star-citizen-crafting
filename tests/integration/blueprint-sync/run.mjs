@@ -341,8 +341,24 @@ test('desktop sign-in with OAuth 2.1 and PKCE', async t => {
     const a = await h.account('A-One')
     const desktop = await signIn(a.session, desktopClient)
     await h.fails(desktop, 'get_blueprint_state_v1', v1, 'AUTH_REQUIRED', 'RELOGIN')
+    // An open release alone is not enough.
+    assert.equal((await h.state(a.session)).acquisition_window.status, 'OPEN')
+    await h.fails(desktop, 'prepare_blueprint_sync_v1', v1, 'AUTH_REQUIRED', 'RELOGIN')
   })
   await stack.sql('INSERT INTO private.blueprint_desktop_client (client_id) VALUES ($1)', [desktopClient])
+
+  await t.test('a registered client without a release takes nothing over', async () => {
+    const a = await h.account('A-One')
+    const desktop = await signIn(a.session, desktopClient)
+    const windows = await stack.sql('SELECT private.blueprint_window_close() AS status')
+    assert.equal(windows[0].status, 'REVOKED')
+    try {
+      await h.fails(desktop, 'commit_blueprint_import_v1', acquisition(await h.pin(desktop), a.players[0]), 'ACQUISITION_WINDOW_CLOSED', 'DISCARD')
+      assert.equal((await h.counts(a.user)).states, 0)
+    } finally {
+      await stack.sql(openWindow)
+    }
+  })
 
   await t.test('sign-in, own players, automatic acquisition, renewal', async () => {
     const a = await h.account('A-One', 'A-Two')

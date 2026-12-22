@@ -247,7 +247,7 @@ export function guides(features: FeatureState): HelpSection[] {
       title: 'Einen Player entfernen',
       steps: [
         'Öffne „Account & Sicherheit“ und beim Player „Entfernen“. Dort steht, wie viele Lots betroffen sind.',
-        'Der Player verlässt alle Crews. Seine Lots und Blueprints werden ausgeblendet, auch für dich, und gehen an keinen anderen Player.',
+        'Der Player verlässt alle Crews. Seine Lots und Blueprints bleiben gespeichert, werden aber ausgeblendet und gehen an keinen anderen Player. Bei den Lots siehst du danach nur noch die Anzahl.',
         'Das lässt sich nicht rückgängig machen. Ein neuer Player mit demselben Handle beginnt leer.',
       ],
     },

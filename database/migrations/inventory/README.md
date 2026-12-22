@@ -1,6 +1,6 @@
 # Inventory: stock per player and private lots
 
-`005_player_lots_and_private.sql` needs `inventory/001` to `004`, `blueprints/002` and `crews/001`. Not applied anywhere
+`005_player_lots_and_private.sql` needs `inventory/001` to `004`, `blueprints/001` and `002` and `crews/001`. Not applied anywhere
 by being here; see `docs/frozen/DB_ENVIRONMENT_GOVERNANCE_V1_3.md`. The web version of the same change needs it, and the
 previous web version cannot write after it: deploy both together.
 
@@ -27,7 +27,8 @@ know no player.
 | Function | Result |
 | --- | --- |
 | `get_my_inventory_v1(version, player)` | own players, lots of the chosen or only player, lots without a player |
-| `get_crew_inventory_v1(version)` | name of the active crew and its shared lots, without account ids and visibility |
+| `get_crew_inventory_v1(version)` | name of the active crew and its shared lots, without visibility. `player_id` is the internal, stable id of the player (opaque, visible to the crew), `player_name` its name; the id of the sign-in account is not returned |
+| `get_inventory_materials_v1(version)` | the materials that can be booked, each `count` or `volume`, and the LIVE dataset they come from |
 | `add_inventory_lot_v1` | `CREATED` or `MERGED` |
 | `update_inventory_lot_v1` | `UPDATED` or `MERGED` |
 | `set_inventory_lot_private_v1` | `PRIVATE` or `SHARED`; changes nothing else |
@@ -43,6 +44,35 @@ know no player.
 - The crew sees a lot if it is shared, its player is active and takes part in the active crew, and the account is a
   member. Each lot counts once. This is evaluated at every read, so leaving, removal and the switch apply to the next one.
 - The caller needs an own player in that crew: `PLAYER_NOT_IN_CREW`.
+
+## Material and unit
+
+The database decides, so a direct call of a function is checked like the form. `add_inventory_lot_v1` and
+`update_inventory_lot_v1`, also when they join lots, accept only
+
+- a material that a recipe of the ACTIVE LIVE dataset in `scmdb_blueprint_catalog` names, written exactly like there;
+- a unit of its kind: `ITEM` in `COUNT`, `RESOURCE` in `SCU`, `cSCU`, `mSCU` or `µSCU`.
+
+Otherwise nothing is booked: `MATERIAL_UNKNOWN`, `UNIT_NOT_ALLOWED_FOR_MATERIAL_KIND`, `MATERIAL_UNIT_UNKNOWN` (named in
+both ways) or `MATERIAL_CATALOG_UNAVAILABLE` (no ACTIVE LIVE dataset; PTU never steps in). There is no list of materials
+to maintain: the catalog sync brings them, and the web reads the same source through `get_inventory_materials_v1`.
+`tests/inventory-materials.test.mjs` proves for the current LIVE data that the recipes name exactly the materials SCMDB
+lists. A material that appears only outside the recipes could not be entered; the test fails then.
+
+A lot from before with an unknown material or the wrong unit stays as it is. It cannot be edited or increased. Assigning,
+hiding, sharing and deleting it need no catalog, because they book no quantity.
+
+## Removed players
+
+Removing a player (`revoke_player_v1`) deletes no lot and moves none. The lots keep their player, are left out of every
+crew at the next read, and cannot be read or changed by anybody; `get_my_inventory_v1` returns only their number
+(`removed_player_lots`). The web says so before the removal, with the number of lots. A new player with the same name is
+another player and starts empty.
+
+They are kept until the account is deleted, which removes them with it. No other period is defined. No function brings a
+removed player or its lots back; doing it by hand in a hosted database would be a separate, approved step for one named
+player, after its identity is checked. Whether there will be such an offer, and a period after which the lots are deleted,
+is an open decision of the owner.
 
 ## Way back
 

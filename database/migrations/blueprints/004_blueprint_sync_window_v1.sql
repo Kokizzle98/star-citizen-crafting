@@ -23,6 +23,20 @@ BEGIN
 END;
 $$;
 
+-- What 004_blueprint_sync_window_v1.rollback.sql puts back: the three functions
+-- replaced below, exactly as they are now.
+CREATE TABLE private.blueprint_before_004 (
+  position integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  statement text NOT NULL
+);
+ALTER TABLE private.blueprint_before_004 ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON private.blueprint_before_004 FROM PUBLIC, anon, authenticated, service_role;
+INSERT INTO private.blueprint_before_004 (statement)
+  SELECT pg_get_functiondef(f) FROM unnest(ARRAY[
+    'public.get_blueprint_state_v1(jsonb)',
+    'public.prepare_blueprint_sync_v1(jsonb)',
+    'public.commit_blueprint_import_v1(jsonb, jsonb, jsonb, jsonb, jsonb, jsonb)']::regprocedure[]) f;
+
 -- ---------------------------------------------------------------------------
 -- Counter: one part per account, one part shared by all accounts. The answer
 -- carries the sum. Both parts only rise, so an equal sum means "no change".
@@ -410,8 +424,10 @@ BEGIN
 END;
 $$;
 
--- Privileges of the replaced functions stay. New ones: explicit, independent of
--- default privileges.
+-- Explicit, independent of default privileges. The way back closes prepare and
+-- commit, so they are granted here again.
+GRANT EXECUTE ON FUNCTION public.prepare_blueprint_sync_v1(jsonb),
+  public.commit_blueprint_import_v1(jsonb, jsonb, jsonb, jsonb, jsonb, jsonb) TO authenticated;
 DO $$
 DECLARE
   v_function regprocedure;

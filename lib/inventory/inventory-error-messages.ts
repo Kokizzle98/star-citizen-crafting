@@ -23,6 +23,8 @@
   MATERIAL_UNIT_UNKNOWN:
     'Für dieses Material ist keine eindeutige Mengeneinheit verfügbar. Das Lot kann deshalb nicht gespeichert werden.',
 
+  LOT_MATERIAL_UNKNOWN:
+    'Dieses Material steht nicht im LIVE Katalog. Das Lot bleibt unverändert; du kannst es weiterhin privat stellen oder löschen.',
   LOT_ID_INVALID:
     'Das Lot konnte nicht eindeutig bestimmt werden.',
   LOT_NOT_FOUND:

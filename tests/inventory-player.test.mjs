@@ -53,6 +53,7 @@ test('inventory per player: database contract', async t => {
     await h.state(desktop)
     await h.fails(desktop, 'get_my_inventory_v1', { p_contract_version: 1 }, 'AUTH_REQUIRED')
     await h.fails(desktop, 'get_crew_inventory_v1', { p_contract_version: 1 }, 'AUTH_REQUIRED')
+    await h.fails(desktop, 'get_inventory_materials_v1', { p_contract_version: 1 }, 'AUTH_REQUIRED')
     await h.fails(desktop, 'add_inventory_lot_v1', await i.lot(a.players[0], 1), 'AUTH_REQUIRED')
   })
 
@@ -64,7 +65,7 @@ test('inventory per player: database contract', async t => {
         has_function_privilege('service_role', p.oid, 'EXECUTE') AS service_role
       FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
       WHERE (n.nspname = 'private' AND p.proname LIKE 'inventory\\_%') OR (n.nspname = 'public' AND p.proname ~ 'inventory.*_v1$')`)
-    assert.equal(rows.filter(r => r.schema === 'public').length, 7)
+    assert.equal(rows.filter(r => r.schema === 'public').length, 8)
     for (const r of rows) {
       assert.deepEqual([r.anon, r.authenticated, r.service_role], [false, r.schema === 'public', false], r.name)
       assert.deepEqual(r.config, ['search_path=""'], r.name)

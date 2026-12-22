@@ -187,7 +187,8 @@ export const inventoryScenarios = {
       const view = await i.crew(account, red)
       assert.equal(view.lots.some(l => l.inventory_id === four), false)
       assert.equal(view.lots.find(l => l.inventory_id === ten).own, account === a)
-      assert.equal(JSON.stringify(view).includes(a.user.id), false, 'no account ids')
+      assert.equal(JSON.stringify(view).includes(a.user.id), false, 'no id of a sign-in account')
+      assert.deepEqual(view.lots.map(l => l.player_id).sort(), [a1, b1].sort(), 'the internal id of the player')
       assert.equal(view.lots.some(l => 'is_private' in l || 'revision' in l), false)
     }
     assert.ok((await d.select(a.session, 'inventory')).error, 'no direct reading, not even own rows')
@@ -235,7 +236,7 @@ export const inventoryScenarios = {
     assert.deepEqual([again.result, again.lot_id], ['MERGED', first.lot_id])
     const north = await i.location('testlager nord')
     for (const [player, isPrivate, extra] of [[p, true], [q, false], [p, false, { p_quality: 701 }],
-      [p, false, { p_location_id: north }], [p, false, { p_material: 'Beryl' }], [p, false, { p_input_unit: 'COUNT' }]]) {
+      [p, false, { p_location_id: north }], [p, false, { p_material: 'Beryl' }], [p, false, { p_material: 'Hadanite', p_input_unit: 'COUNT' }]]) {
       assert.equal((await i.add(a.session, player, 5, isPrivate, extra)).result, 'CREATED', JSON.stringify(extra ?? isPrivate))
     }
     assert.equal((await i.add(a.session, p, 5, false, { p_input_unit: 'cSCU' })).result, 'MERGED', 'volume units are compatible')
@@ -328,5 +329,91 @@ export const inventoryScenarios = {
     assert.deepEqual([assigned.is_private, Number(assigned.amount), assigned.player_name], [true, 50, 'A-Two'])
     await h.ok(a.session, 'delete_inventory_lot_v1', i.target(unassigned[1]))
     assert.deepEqual((await i.own(a.session, a1)).unassigned, [])
+  },
+
+  // Direct calls of the database functions as a signed-in user: the web form is
+  // not involved, so the refusal comes from the only way in.
+  async 'material and unit: only what the LIVE catalog names, on every way in'(d, h, c, i) {
+    const a = await h.account('K-One')
+    const b = await h.account('K-Two')
+    const [p] = a.players
+    const crew = await c.create(b.session, 'Katalog')
+    await h.join(b.session, crew, b.players[0])
+    await c.join(b, crew, a, p)
+    const pieces = { p_material: 'Hadanite', p_input_unit: 'COUNT', p_amount_micro_scu: '3' }
+
+    // Valid quantities in volume and in pieces; a second one joins the lot.
+    const { lot_id: volume } = await i.add(a.session, p, 10)
+    const { lot_id: count } = await i.add(a.session, p, 0, false, pieces)
+    assert.deepEqual((await i.add(a.session, p, 0, false, pieces)).result, 'MERGED')
+    assert.equal(Number((await i.find(a.session, p, count)).amount), 6)
+    await h.ok(a.session, 'update_inventory_lot_v1', i.edit(await i.find(a.session, p, count), { p_amount_micro_scu: '4' }))
+    await h.ok(a.session, 'update_inventory_lot_v1',
+      i.edit(await i.find(a.session, p, volume), { p_amount_micro_scu: '2500000', p_input_unit: 'cSCU' }))
+
+    // Lots from before the check: an unknown name, and a known one in the wrong unit.
+    const place = await i.location()
+    for (const [material, unit] of [['Altmetall', 'SCU'], ['Agricium', 'COUNT']]) {
+      await d.sql(`INSERT INTO public.inventory (user_id, game_account_id, is_private, player_name, material, amount,
+        amount_micro_scu, input_unit, quality, location_id) VALUES ($1, $2, true, 'K-One', $3, 5, 5, $4, 600, $5)`,
+      [a.user.id, p, material, unit, place])
+    }
+    const lots = Object.fromEntries((await i.own(a.session, p)).lots.map(l => [`${l.material} ${l.input_unit}`, l]))
+    // The Fabricator calculates with the answer of the crew function.
+    const state = async () => [await i.own(a.session, p), await i.crew(a, crew), await i.crew(b, crew),
+      await d.sql('SELECT i::text FROM public.inventory i WHERE i.user_id = $1 ORDER BY i.id', [a.user.id])]
+    const before = await state()
+    assert.deepEqual(before[2].lots.map(l => [l.material, Number(l.amount)]), [['Agricium', 2.5], ['Hadanite', 4]])
+    const refused = async (name, request, code) => {
+      // The same request again, and the same content as a new request.
+      for (const p_operation_id of [request.p_operation_id, request.p_operation_id, uuid7()]) {
+        await h.fails(a.session, name, { ...request, p_operation_id }, code)
+      }
+      assert.deepEqual(await state(), before, `${name}: ${code}`)
+    }
+    const WRONG_UNIT = 'UNIT_NOT_ALLOWED_FOR_MATERIAL_KIND'
+    for (const [p_material, p_input_unit, code] of [
+      ['Unobtainium', 'SCU', 'MATERIAL_UNKNOWN'], ['Unobtainium', 'COUNT', 'MATERIAL_UNKNOWN'],
+      ['agricium', 'SCU', 'MATERIAL_UNKNOWN'], ['Altmetall', 'SCU', 'MATERIAL_UNKNOWN'],
+      ['Agricium', 'COUNT', WRONG_UNIT], ['Hadanite', 'SCU', WRONG_UNIT], ['Hadanite', 'mSCU', WRONG_UNIT],
+      ['Twofold', 'SCU', 'MATERIAL_UNIT_UNKNOWN'], ['Twofold', 'COUNT', 'MATERIAL_UNIT_UNKNOWN'],
+    ]) for (const p_separate of [false, true]) {
+      await refused('add_inventory_lot_v1', await i.lot(p, 1, false, { p_material, p_input_unit, p_separate }), code)
+    }
+    // Editing and joining: quality 700 would join the old lot with the shared one.
+    for (const [lot, extra, code] of [
+      ['Agricium cSCU', { p_input_unit: 'COUNT' }, WRONG_UNIT], ['Hadanite COUNT', { p_input_unit: 'SCU' }, WRONG_UNIT],
+      ['Altmetall SCU', { p_amount_micro_scu: '9' }, 'MATERIAL_UNKNOWN'], ['Altmetall SCU', { p_quality: 700 }, 'MATERIAL_UNKNOWN'],
+      ['Agricium COUNT', { p_quality: 700 }, WRONG_UNIT], ['Agricium COUNT', { p_quality: 700, p_input_unit: 'SCU' }, WRONG_UNIT],
+    ]) await refused('update_inventory_lot_v1', i.edit(lots[lot], extra), code)
+
+    // The form reads the same source.
+    const materials = await h.ok(a.session, 'get_inventory_materials_v1', v1)
+    assert.deepEqual([materials.channel, materials.units], ['LIVE', { Agricium: 'volume', Beryl: 'volume', Hadanite: 'count' }])
+
+    // Without an active LIVE catalog nothing is booked; PTU does not step in.
+    const booked = await i.lot(p, 1, true, { p_quality: 1 })
+    const answer = await h.ok(a.session, 'add_inventory_lot_v1', booked)
+    const [{ id }] = await d.sql(`SELECT id FROM public.scmdb_blueprint_datasets WHERE channel = 'LIVE' AND status = 'ACTIVE'`)
+    const only = (await i.own(a.session, p)).lots
+    await d.sql(`UPDATE public.scmdb_blueprint_datasets SET channel = 'PTU' WHERE id = $1`, [id])
+    try {
+      await h.fails(a.session, 'add_inventory_lot_v1', await i.lot(p, 1), 'MATERIAL_CATALOG_UNAVAILABLE')
+      await h.fails(a.session, 'update_inventory_lot_v1', i.edit(lots['Hadanite COUNT']), 'MATERIAL_CATALOG_UNAVAILABLE')
+      assert.deepEqual(await h.ok(a.session, 'add_inventory_lot_v1', booked), answer, 'a stored answer books nothing again')
+      const none = await h.ok(a.session, 'get_inventory_materials_v1', v1)
+      assert.deepEqual([none.dataset, none.units], [null, {}])
+      assert.deepEqual((await i.own(a.session, p)).lots, only)
+    } finally {
+      await d.sql(`UPDATE public.scmdb_blueprint_datasets SET channel = 'LIVE' WHERE id = $1`, [id])
+    }
+
+    // Ownership and visibility need no catalog: an old lot can be hidden, shared and deleted.
+    await i.setPrivate(a.session, p, lots['Altmetall SCU'].inventory_id, false)
+    await i.setPrivate(a.session, p, lots['Altmetall SCU'].inventory_id, true)
+    for (const old of ['Altmetall SCU', 'Agricium COUNT']) {
+      await h.ok(a.session, 'delete_inventory_lot_v1', i.target(await i.find(a.session, p, lots[old].inventory_id)))
+    }
+    assert.deepEqual((await i.crew(b, crew)).lots, before[2].lots)
   },
 }

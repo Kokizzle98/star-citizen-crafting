@@ -12,7 +12,7 @@
 // FILE_GIT. Database-backed consumers (blueprint catalog, crew status) are
 // DATABASE. The two paths are never aligned silently (section 35.3).
 
-export const REGISTER_VERSION = '1'
+export const REGISTER_VERSION = '2'
 
 export const ACTIVATION_PATHS = Object.freeze(['FILE_GIT', 'DATABASE'])
 
@@ -119,7 +119,9 @@ export const DOMAINS = Object.freeze([
     depends_on: [],
     inputs: [sections('crafting_blueprints', ['items', 'resources'])],
     consumers: [
-      { path: 'lib/inventory/material-units.ts', kind: 'MIRROR_READER', activation_path: 'FILE_GIT' },
+      // Version 2: read from the database catalog, whose recipes name exactly these materials
+      // (tests/inventory-materials.test.mjs).
+      { path: 'lib/inventory/material-units.ts', kind: 'DATABASE_READER', activation_path: 'DATABASE' },
     ],
   },
   {

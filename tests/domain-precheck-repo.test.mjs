@@ -66,7 +66,7 @@ test('register: every consumer exists, and every FILE_GIT consumer really reads 
       assert.ok(consumer.kind === 'MIRROR_READER' || consumer.kind === 'MIRROR_TRANSFORM', consumer.path)
     }
     if (consumer.kind === 'DATABASE_READER') {
-      assert.ok(/\.from\('scmdb_blueprint_catalog'\)|\.rpc\('get_active_crew_blueprint_status'\)/.test(source), `${consumer.path} reads the database`)
+      assert.ok(/\.from\('scmdb_blueprint_catalog'\)|\.rpc\('get_active_crew_blueprint_status'\)|\.rpc\('get_inventory_materials_v1'/.test(source), `${consumer.path} reads the database`)
       assert.ok(!readsMirror, `${consumer.path} does not read the mirror`)
     }
   }
@@ -94,8 +94,6 @@ test('register: the section names exist in the real mirror files and in the real
   for (const section of ['blueprints', 'properties', 'resources', 'items']) read('lib/fabricator/fabricator-live-source.ts', `blueprintDocument.${section}`)
   read('lib/fabricator/fabricator-live-source.ts', 'itemDocument.items')
   read('lib/fabricator/fabricator-live-source.ts', "endsWith('Pools')")
-  read('lib/inventory/material-units.ts', 'dataset.items')
-  read('lib/inventory/material-units.ts', 'dataset.resources')
 })
 
 function walk(directory, out = []) {

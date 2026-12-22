@@ -18,6 +18,7 @@ BEGIN
     RAISE EXCEPTION 'INVENTORY_ROLLBACK_REFUSED: lots of players exist';
   END IF;
   DROP FUNCTION public.get_my_inventory_v1(jsonb, jsonb), public.get_crew_inventory_v1(jsonb),
+    public.get_inventory_materials_v1(jsonb),
     public.add_inventory_lot_v1(jsonb, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb),
     public.update_inventory_lot_v1(jsonb, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb),
     public.set_inventory_lot_private_v1(jsonb, jsonb, jsonb, jsonb, jsonb),

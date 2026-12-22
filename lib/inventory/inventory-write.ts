@@ -63,7 +63,8 @@ async function fallbackLocation(): Promise<string | null> {
 }
 
 // Identity, player, location, visibility and joining are decided by the
-// database function. Only the LIVE unit of the material is checked here.
+// database function, which also checks material and unit against the LIVE catalog.
+// The check here uses the same source and only answers earlier.
 export async function addInventoryLot(input: AddInventoryLotInput): Promise<AddInventoryLotResult> {
   if (!input.player) return { ok: false, code: 'PLAYER_CONTEXT_REQUIRED' }
   const material = input.material.trim()

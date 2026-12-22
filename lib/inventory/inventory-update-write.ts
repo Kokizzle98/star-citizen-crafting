@@ -13,7 +13,7 @@ export type AssignLotsResult = { ok: true; code: 'LOTS_ASSIGNED' } | InventoryFa
 export async function updateInventoryLot(
   input: UpdateInventoryLotInput & LotChange & { separate: boolean },
 ): Promise<UpdateInventoryLotResult> {
-  // The unit tells pieces from volume; the database refuses a unit that does not fit the stored lot.
+  // The unit tells pieces from volume; the database checks it against the LIVE catalog and the stored lot.
   const prepared = prepareInventoryLotUpdate(input, input.inputUnit === 'COUNT' ? 'count' : 'volume')
   if (!prepared.ok) return prepared
   const change = await changeInventory('update_inventory_lot_v1', input.operation, {
@@ -25,7 +25,8 @@ export async function updateInventoryLot(
     p_location_id: prepared.value.locationId,
     p_separate: input.separate,
   }, 'UPDATE_FAILED', 'UPDATE_NOT_ALLOWED')
-  if (!change.ok) return change
+  // The material of a lot cannot be edited, so "choose another name" would not help.
+  if (!change.ok) return change.code === 'MATERIAL_UNKNOWN' ? { ok: false, code: 'LOT_MATERIAL_UNKNOWN' } : change
   return { ok: true, code: change.result === 'MERGED' ? 'LOT_MERGED' : 'LOT_UPDATED' }
 }
 

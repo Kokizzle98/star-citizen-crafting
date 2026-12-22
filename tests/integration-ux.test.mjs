@@ -13,8 +13,8 @@ const load = async path => import(`data:text/javascript,${encodeURIComponent(ts.
 test('removing a player: the warning names every lot, and a failed count is never shown as empty', async () => {
   const { removalInventoryText } = await load('lib/players/player-removal.ts')
   assert.equal(removalInventoryText({ total: 0, shared: 0 }), 'Es ist leer.')
-  assert.match(removalInventoryText({ total: 1, shared: 0 }), /^Ein Lot wird ausgeblendet, auch für dich\. Es geht an keinen anderen/)
-  assert.match(removalInventoryText({ total: 5, shared: 1 }), /^5 Lots werden ausgeblendet, auch für dich\. Den Crews fehlt dann ein geteiltes Lot\./)
+  assert.match(removalInventoryText({ total: 1, shared: 0 }), /^Ein Lot bleibt gespeichert, wird aber ausgeblendet\. Du siehst danach nur noch die Anzahl\. VECTOR bucht es auf keinen anderen/)
+  assert.match(removalInventoryText({ total: 5, shared: 1 }), /^5 Lots bleiben gespeichert, werden aber ausgeblendet\. Du siehst danach nur noch ihre Anzahl\. Den Crews fehlt dann ein geteiltes Lot\./)
   assert.match(removalInventoryText({ total: 5, shared: 3 }), /Den Crews fehlen dann 3 geteilte Lots\./)
   assert.match(removalInventoryText(null), /Umfang konnte gerade nicht geladen werden/)
   for (const lots of [null, { total: 1, shared: 1 }, { total: 9, shared: 2 }]) {

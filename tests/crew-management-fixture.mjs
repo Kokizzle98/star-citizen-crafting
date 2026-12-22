@@ -18,6 +18,11 @@ export const archivedCrewMigration = await readFile(
   'utf8',
 )
 
+export const archivedCrewRollback = await readFile(
+  new URL('../database/migrations/crews/002_archived_crew_leave_v1.rollback.sql', import.meta.url),
+  'utf8',
+)
+
 export const crewHostedFixture = `
   CREATE TABLE public.group_invites (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

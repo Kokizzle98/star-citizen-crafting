@@ -183,6 +183,20 @@ test('acceptance matrix with three accounts, two players and two crews', async t
     const content = await pa.content()
     assert.match(content, /quality\\":614/)
     assert.doesNotMatch(content, /quality\\":613/)
+
+    // Direct calls beside the form change nothing here and in both inventories.
+    const seen = async () => {
+      await pa.reload()
+      await pa.locator('.fabricator-filters').waitFor()
+      return [await pa.locator('main').innerText(), await i.mine(a.session, a1), await i.total(b, red)]
+    }
+    const before = await seen()
+    for (const [extra, code] of [[{ p_material: 'Unobtainium' }, 'MATERIAL_UNKNOWN'],
+      [{ p_input_unit: 'COUNT', p_amount_micro_scu: '999' }, 'UNIT_NOT_ALLOWED_FOR_MATERIAL_KIND']]) {
+      const request = await i.lot(a1, 999, false, extra)
+      for (let n = 0; n < 2; n++) await h.fails(a.session, 'add_inventory_lot_v1', request, code)
+    }
+    assert.deepEqual(await seen(), before)
   })
 })
 
@@ -425,8 +439,8 @@ test('removing a player: warned with the number of lots, hidden for everybody, n
 
   await page.goto(`${app}/account/security`)
   await page.locator('summary[aria-label="Weg-One entfernen"]').click()
-  await says(page, '2 Lots werden ausgeblendet, auch für dich. Den Crews fehlt dann ein geteiltes Lot.')
-  await says(page, 'VECTOR verspricht keine Wiederherstellung.')
+  await says(page, '2 Lots bleiben gespeichert, werden aber ausgeblendet. Du siehst danach nur noch ihre Anzahl. Den Crews fehlt dann ein geteiltes Lot.')
+  await says(page, 'VECTOR bucht sie auf keinen anderen Player um und verspricht keine Wiederherstellung.')
   await shot(page, '10-desktop-player-entfernen')
   // The number cannot be read: said, not shown as empty.
   await stack.sql('REVOKE EXECUTE ON FUNCTION public.get_my_inventory_v1(jsonb, jsonb) FROM authenticated')

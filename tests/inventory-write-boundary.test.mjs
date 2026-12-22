@@ -63,6 +63,20 @@ test('add: without a player, material or LIVE unit nothing is sent', async () =>
   assert.equal(calls.length, 0)
 })
 
+test('the answer of the database counts when it refuses a material the form would accept', async () => {
+  for (const [reason, added, edited] of [
+    ['MATERIAL_UNKNOWN', 'MATERIAL_UNKNOWN', 'LOT_MATERIAL_UNKNOWN'],
+    ['MATERIAL_UNIT_UNKNOWN', 'MATERIAL_UNIT_UNKNOWN', 'MATERIAL_UNIT_UNKNOWN'],
+    ['MATERIAL_CATALOG_UNAVAILABLE', 'MATERIAL_UNIT_UNKNOWN', 'MATERIAL_UNIT_UNKNOWN'],
+    ['UNIT_NOT_ALLOWED_FOR_MATERIAL_KIND', 'UNIT_NOT_ALLOWED_FOR_MATERIAL_KIND', 'UNIT_NOT_ALLOWED_FOR_MATERIAL_KIND'],
+  ]) {
+    reset(refused(reason))
+    assert.deepEqual(await boundary.addInventoryLot(add), failure(added))
+    assert.deepEqual(await boundary.updateInventoryLot(update), failure(edited))
+    assert.equal(calls.length, 2)
+  }
+})
+
 test('update, private, delete and assign send the lot with the revision that was on screen', async () => {
   reset(committed('UPDATED'))
   assert.deepEqual(await boundary.updateInventoryLot(update), { ok: true, code: 'LOT_UPDATED' })

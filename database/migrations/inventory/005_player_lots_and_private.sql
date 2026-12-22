@@ -4,7 +4,8 @@
 -- presence; every hosted database needs the approval of
 -- docs/frozen/DB_ENVIRONMENT_GOVERNANCE_V1_3.md.
 -- Rules, functions, errors and the way back: README.md in this folder.
--- Needs inventory/001 to 004, blueprints/002 and crews/001.
+-- Needs inventory/001 to 004, blueprints/001 and 002 and crews/001. Material can
+-- be booked only while the blueprint catalog has an ACTIVE LIVE dataset.
 --
 -- Scope
 --   - a lot belongs to one player (game_accounts) of its account, and is
@@ -14,6 +15,8 @@
 --   - every read and write of the application goes through the functions
 --     below. Direct access of signed-in users to the table ends, and the two
 --     previous write functions, which know no player, are closed;
+--   - material and unit are checked here against the LIVE catalog, for every
+--     new, changed or joined lot. The web check is only a convenience;
 --   - get_active_group_inventory() keeps its signature and returns shared lots
 --     only.
 
@@ -32,8 +35,9 @@ DECLARE
 BEGIN
   IF to_regprocedure('private.crew_begin(uuid,uuid,jsonb,jsonb,jsonb)') IS NULL
     OR to_regprocedure('private.blueprint_own_player(uuid,uuid)') IS NULL
-    OR to_regclass('public.player_group_memberships') IS NULL THEN
-    RAISE EXCEPTION 'INVENTORY_PLAYER_PRECONDITION_FAILED: blueprints/002 or crews/001 is missing';
+    OR to_regclass('public.player_group_memberships') IS NULL
+    OR to_regclass('public.scmdb_blueprint_catalog') IS NULL THEN
+    RAISE EXCEPTION 'INVENTORY_PLAYER_PRECONDITION_FAILED: blueprints/001, blueprints/002 or crews/001 is missing';
   END IF;
   IF to_regprocedure('public.get_active_group_inventory()') IS NULL
     OR to_regprocedure('public.add_or_merge_inventory_lot(text,numeric,bigint,text,text,integer,uuid)') IS NULL
@@ -213,6 +217,42 @@ BEGIN
 END;
 $$;
 
+-- Every material the recipes of the active LIVE catalog name, and how it is
+-- counted: items in pieces, resources in volume. The catalog comes from the
+-- SCMDB sync; there is no second list to maintain. is_count is NULL for a name
+-- used in both ways. No active LIVE dataset, no material: never PTU instead.
+CREATE FUNCTION private.inventory_materials() RETURNS TABLE (material text, is_count boolean)
+LANGUAGE sql STABLE SET search_path = '' AS $$
+  SELECT o ->> 'name', CASE WHEN count(DISTINCT o ->> 'kind') = 1 THEN min(o ->> 'kind') = 'ITEM' END
+  FROM public.scmdb_blueprint_datasets d
+  JOIN public.scmdb_blueprint_catalog c ON c.dataset_id = d.id
+  CROSS JOIN LATERAL pg_catalog.jsonb_array_elements(c.recipe -> 'slots') s
+  CROSS JOIN LATERAL pg_catalog.jsonb_array_elements(s -> 'options') o
+  WHERE d.source = 'SCMDB' AND d.channel = 'LIVE' AND d.status = 'ACTIVE'
+  GROUP BY 1
+$$;
+
+-- Nothing is booked without a clear answer for exactly this name.
+CREATE FUNCTION private.inventory_require_material(p_material text, p_unit text) RETURNS void
+LANGUAGE plpgsql STABLE SET search_path = '' AS $$
+DECLARE
+  v_is_count boolean;
+BEGIN
+  SELECT m.is_count INTO v_is_count FROM private.inventory_materials() m WHERE m.material = p_material;
+  IF NOT FOUND THEN
+    IF NOT EXISTS (SELECT 1 FROM public.scmdb_blueprint_datasets d
+      WHERE d.source = 'SCMDB' AND d.channel = 'LIVE' AND d.status = 'ACTIVE') THEN
+      PERFORM private.blueprint_fail('MATERIAL_CATALOG_UNAVAILABLE', 'RELOAD');
+    END IF;
+    PERFORM private.blueprint_fail('MATERIAL_UNKNOWN', 'RELOAD');
+  END IF;
+  IF v_is_count IS NULL THEN PERFORM private.blueprint_fail('MATERIAL_UNIT_UNKNOWN', 'NONE'); END IF;
+  IF v_is_count <> private.inventory_is_count(p_unit) THEN
+    PERFORM private.blueprint_fail('UNIT_NOT_ALLOWED_FOR_MATERIAL_KIND', 'NONE');
+  END IF;
+END;
+$$;
+
 CREATE FUNCTION private.inventory_finish(p_actor uuid, p_operation jsonb, p_request jsonb, p_result text, p_lot bigint)
 RETURNS jsonb LANGUAGE plpgsql SET search_path = '' AS $$
 DECLARE
@@ -360,7 +400,9 @@ END;
 $$;
 
 -- Shared lots of the players in the active crew. Private lots leave no trace
--- here, not even the caller's own. No account ids.
+-- here, not even the caller's own. `player_id` is the internal id of the player
+-- (game_accounts.id): opaque and stable, so the crew can tell players apart. The
+-- id of the sign-in account (auth.users.id) is not returned.
 CREATE FUNCTION public.get_crew_inventory_v1(p_contract_version jsonb DEFAULT NULL) RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
@@ -377,6 +419,24 @@ BEGIN
           'player_id', (c.lot).game_account_id, 'player_name', c.handle, 'own', (c.lot).user_id = v_actor)
         ORDER BY (c.lot).id)
       FROM private.inventory_crew_lots(v_group) c), '[]'::jsonb));
+END;
+$$;
+
+-- The materials that can be booked and their kind of unit. The web server and the
+-- checks below use the same source, so the form offers what is accepted.
+CREATE FUNCTION public.get_inventory_materials_v1(p_contract_version jsonb DEFAULT NULL) RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
+BEGIN
+  PERFORM private.blueprint_actor(true);
+  PERFORM private.blueprint_require_v1(private.blueprint_integer(p_contract_version));
+  RETURN pg_catalog.jsonb_build_object(
+    'contract_version', 1,
+    'channel', 'LIVE',
+    'dataset', (SELECT d.version FROM public.scmdb_blueprint_datasets d
+      WHERE d.source = 'SCMDB' AND d.channel = 'LIVE' AND d.status = 'ACTIVE'),
+    'units', coalesce((
+      SELECT pg_catalog.jsonb_object_agg(m.material, CASE WHEN m.is_count THEN 'count' ELSE 'volume' END)
+      FROM private.inventory_materials() m WHERE m.is_count IS NOT NULL), '{}'::jsonb));
 END;
 $$;
 
@@ -400,8 +460,6 @@ $$;
 -- stored result. No change can therefore book twice.
 -- ---------------------------------------------------------------------------
 
--- Whether the unit fits the material is checked by the web server against the
--- LIVE data, as before; the database has no material catalogue.
 CREATE FUNCTION public.add_inventory_lot_v1(
   p_contract_version jsonb DEFAULT NULL, p_operation_id jsonb DEFAULT NULL, p_game_account_id jsonb DEFAULT NULL,
   p_material jsonb DEFAULT NULL, p_amount_micro_scu jsonb DEFAULT NULL, p_input_unit jsonb DEFAULT NULL,
@@ -437,6 +495,7 @@ BEGIN
   v_private := private.inventory_boolean(p_private);
   PERFORM private.blueprint_own_player(v_actor, v_player);
   PERFORM private.inventory_require_location(v_location);
+  PERFORM private.inventory_require_material(v_material, v_unit);
 
   v_lot := private.inventory_merge_target(v_player, v_material, v_quality, v_location, v_private, v_unit, NULL,
     private.inventory_boolean(p_separate));
@@ -485,6 +544,8 @@ BEGIN
   IF private.inventory_is_count(v_unit) IS DISTINCT FROM private.inventory_is_count(v_lot.input_unit) THEN
     PERFORM private.blueprint_fail('UNIT_NOT_ALLOWED_FOR_MATERIAL_KIND', 'NONE');
   END IF;
+  -- Also for a lot from before: hiding and deleting it stay possible.
+  PERFORM private.inventory_require_material(v_lot.material, v_unit);
   -- An archived location may stay, but not be chosen.
   IF v_location <> v_lot.location_id THEN PERFORM private.inventory_require_location(v_location); END IF;
 
@@ -588,7 +649,8 @@ BEGIN
     SELECT p.oid::regprocedure AS f, n.nspname = 'public' AS open
     FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE (n.nspname = 'private' AND p.proname LIKE 'inventory\_%')
-      OR (n.nspname = 'public' AND p.proname IN ('get_my_inventory_v1', 'get_crew_inventory_v1', 'add_inventory_lot_v1',
+      OR (n.nspname = 'public' AND p.proname IN ('get_my_inventory_v1', 'get_crew_inventory_v1', 'get_inventory_materials_v1',
+        'add_inventory_lot_v1',
         'update_inventory_lot_v1', 'set_inventory_lot_private_v1', 'delete_inventory_lot_v1', 'assign_inventory_lots_v1',
         'get_active_group_inventory'))
   LOOP

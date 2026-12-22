@@ -24,6 +24,11 @@ export const syncWindowMigration = await readFile(
   'utf8',
 )
 
+export const syncWindowRollback = await readFile(
+  new URL('../database/migrations/blueprints/004_blueprint_sync_window_v1.rollback.sql', import.meta.url),
+  'utf8',
+)
+
 export const syncRollback = await readFile(
   new URL('../database/migrations/blueprints/002_player_blueprint_sync_v1.rollback.sql', import.meta.url),
   'utf8',
@@ -100,6 +105,19 @@ export const liveVersion = '9.9.9-live.1'
 /** What an operator does to allow the automatic takeover; here for synthetic data only. */
 export const openWindow = `SELECT private.blueprint_window_open((SELECT version FROM public.scmdb_blueprint_datasets
   WHERE channel = 'LIVE' AND status = 'ACTIVE'), now() + interval '1 day', 'synthetic-test') AS status`
+/**
+ * Materials of the synthetic LIVE catalog: two in volume, one in pieces, and one
+ * that is used in both ways and therefore has no clear unit.
+ */
+export const syntheticRecipe = {
+  craftTimeSeconds: 1,
+  slots: [{
+    name: 'Synthetic',
+    options: [['RESOURCE', 'Agricium'], ['RESOURCE', 'Beryl'], ['ITEM', 'Hadanite'], ['RESOURCE', 'Twofold'], ['ITEM', 'Twofold']]
+      .map(([kind, name]) => ({ kind, name, quantity: 1, minQuality: 0 })),
+  }],
+}
+
 export const catalogSeed = `
   INSERT INTO public.blueprints (source, source_guid) VALUES
     ${Object.values(guids).map(guid => `('SCMDB', '${guid}')`).join(', ')};
@@ -111,7 +129,8 @@ export const catalogSeed = `
   )
   INSERT INTO public.scmdb_blueprint_catalog (dataset_id, blueprint_id, source_tag, product_entity_class,
     product_name, gear, recipe, scmdb_is_default, cig_data_error, review_state, issues)
-  SELECT d.id, b.id, 'synthetic', 'synthetic', 'Synthetic ' || right(b.source_guid, 1), 'Weapon', '{}', false, false,
+  SELECT d.id, b.id, 'synthetic', 'synthetic', 'Synthetic ' || right(b.source_guid, 1), 'Weapon',
+    '${JSON.stringify(syntheticRecipe)}', false, false,
     'VALID', '{}'
   FROM d, public.blueprints b;
 `

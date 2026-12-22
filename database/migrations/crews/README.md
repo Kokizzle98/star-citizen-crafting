@@ -47,10 +47,22 @@ One own player joins or leaves with the existing `set_player_crew_membership_v1`
 - Inviting tells OWNER and ADMIN whether a nickname exists. There is no search and no other detail.
 - Changes are written to `crew_audit_log`. A single player joining or leaving is not, as before.
 
+## Way back
+
+`002_archived_crew_leave_v1.rollback.sql` can be used at any time. It puts `leave_crew_v1` of 001 back and removes
+`get_my_archived_crews_v1`; no row changes. An archived crew can then not be left any more, and the web says that archived
+crews could not be loaded. Who has left stays out: the script does not bring a membership back, and an archived crew takes
+no invitation. `crew_audit_log` shows who left which crew and when, but neither the role nor the players, so restoring
+one membership needs a backup or the decision of a person. 002 can be applied again afterwards.
+
+001 has no script of its own. It adds functions only, so a fault is corrected by a further migration.
+
+## Locks
+
 Locks are taken in one order: blueprint account rows by user id, the crew row, then the rest. The crew row
 serializes all changes of one crew, so accepting and withdrawing at the same time gives exactly one result, and
 two owners leaving at the same time cannot leave the crew without one.
 
 ## Tests
 
-`tests/crew-management.test.mjs` (part of `npm test`) and `tests/integration/crew-management/`.
+`tests/crew-management.test.mjs` and `tests/phase1-way-back.test.mjs` (part of `npm test`) and `tests/integration/crew-management/`.

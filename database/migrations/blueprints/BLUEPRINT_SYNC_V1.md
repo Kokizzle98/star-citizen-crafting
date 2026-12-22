@@ -143,7 +143,8 @@ Migration 004. The answers of *Read* and *Prepare* both carry, from the same tra
 - `acquisition_window` is `null` without a release for the active LIVE dataset. `status` is `OPEN`, `PENDING`,
   `EXPIRED` or `REVOKED`. Only `OPEN` allows the takeover; missing fields and unknown values block.
 - A find belongs to the release when `opened_at` <= event < `valid_until`. The server does not learn the time of the
-  event, so the desktop checks this against the time in the answers.
+  event, so the desktop checks this against the time in the answers. What the server proves is the time of the booking;
+  the time and origin of a find stay a claim of the client.
 - A release never begins before it is entered. A dataset that stops being active loses its release, and a catalog
   change never opens one, not even when the same dataset comes back.
 - A pin is bound to the counter and the open release. Commit answers in this order: stored answer, unknown or used
