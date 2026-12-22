@@ -22,6 +22,9 @@ Already required: `blueprints/001`, `inventory/001` to `004`, `security/002`.
 The local test stack applies the files in exactly this order. Every file is one transaction, checks what it needs first
 and stops without a change on a difference. Each one tells the API to read the changed functions again.
 
+For DEVELOP the owner decided to run steps 1 to 7 together in one transaction. The file for that is generated from
+exactly these files and described in `database/packages/phase1-develop/README.md`.
+
 Going back runs in reverse order: 7, 6, 3. `tests/phase1-way-back.test.mjs` does this with stored data and then goes
 forward again. Steps 1, 2, 4 and 5 stay in place; faults there are corrected by a further migration. Details and what to do when a script refuses: README of each folder.
 The scripts are not migrations and need their own approval on a hosted database.

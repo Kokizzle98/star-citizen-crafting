@@ -785,6 +785,31 @@ export const scenarios = {
     await h.fails(a.session, 'get_blueprint_state_v1', v1, 'AUTH_REQUIRED', 'RELOGIN')
   },
 
+  async 'an expired desktop session neither prepares nor commits'(d, h) {
+    const a = await h.account('A-One')
+    const session = change => d.sql(
+      `UPDATE auth.sessions SET ${change} WHERE user_id = $1 AND oauth_client_id IS NOT NULL`, [a.user.id])
+    const user = change => d.sql(`UPDATE auth.users SET ${change} WHERE id = $1`, [a.user.id])
+    const ends = {
+      'older than 90 days': [() => session(`created_at = now() - interval '91 days'`), () => session('created_at = now()')],
+      'not renewed for 30 days': [() => session(`refreshed_at = (now() - interval '31 days') AT TIME ZONE 'UTC'`),
+        () => session(`refreshed_at = now() AT TIME ZONE 'UTC'`)],
+      'end reached': [() => session(`not_after = now() - interval '1 second'`), () => session('not_after = NULL')],
+      'account banned': [() => user(`banned_until = now() + interval '1 day'`), () => user('banned_until = NULL')],
+    }
+    for (const [name, [expire, renew]] of Object.entries(ends)) {
+      // Prepared while the session was still valid, so only its end can be the reason.
+      const request = acquisition(await h.pin(a.desktop), a.players[0])
+      const before = await h.counts(a.user)
+      await expire()
+      await h.fails(a.desktop, 'prepare_blueprint_sync_v1', v1, 'AUTH_REQUIRED', 'RELOGIN')
+      await h.fails(a.desktop, 'commit_blueprint_import_v1', request, 'AUTH_REQUIRED', 'RELOGIN')
+      assert.deepEqual(await h.counts(a.user), before, `${name}: no booking, no pin issued or used, no answer stored`)
+      await renew()
+      if (name === 'account banned') await h.ok(a.desktop, 'commit_blueprint_import_v1', request)
+    }
+  },
+
   async 'the automatic takeover belongs to the registered desktop client alone'(d, h) {
     const a = await h.account('A-One')
     const refused = async (session, request) => {

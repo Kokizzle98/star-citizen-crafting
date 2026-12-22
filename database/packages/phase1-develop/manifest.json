@@ -1,0 +1,73 @@
+{
+  "package": "phase1-develop",
+  "build": "27a44c1b75464b57",
+  "base_commit": "65bad4a1916bc0a0f94a682e61d530c936e62b58",
+  "generator": {
+    "file": "build.mjs",
+    "version": "1.0.0",
+    "sha256": "12c18ef1d52acdbb8dfaab4ef49d843c6321bc919c88e6e569ba77e6db105866"
+  },
+  "command": "node database/packages/phase1-develop/build.mjs",
+  "postgresql_major": 17,
+  "inputs": [
+    {
+      "step": 1,
+      "path": "database/migrations/blueprints/002_player_blueprint_sync_v1.sql",
+      "sha256": "03a59e72617e2441efec88aba15bc444af4c9b18632957d4b5d66b9e9542a8d1"
+    },
+    {
+      "step": 2,
+      "path": "database/migrations/blueprints/003_blueprint_sync_switch_v1.sql",
+      "sha256": "8f2044ebe84e2217420b48aa9dc4a15bc484300aa0ca7ee68269ae881532b1b7"
+    },
+    {
+      "step": 3,
+      "path": "database/migrations/blueprints/004_blueprint_sync_window_v1.sql",
+      "sha256": "1a5d087cedf1c52458ef099525883d3f8cc56add28b730b9405fc903b4f1cb15"
+    },
+    {
+      "step": 4,
+      "path": "database/migrations/identity/001_rsi_profile_verification.sql",
+      "sha256": "6813d3ff2bd4416ebd18235d684c87fc1d188515a65892d0eb4ee594662ba8ab"
+    },
+    {
+      "step": 5,
+      "path": "database/migrations/crews/001_crew_management_v1.sql",
+      "sha256": "fad20d6ed16be1fe1cc36e121c9f9752b298bcda49a5633c7ef32742967df1f8"
+    },
+    {
+      "step": 6,
+      "path": "database/migrations/crews/002_archived_crew_leave_v1.sql",
+      "sha256": "d4ec1c520b0322aadd52b7dd5bbbccfbb7a0e114401f3cf8e339952f949ea29c"
+    },
+    {
+      "step": 7,
+      "path": "database/migrations/inventory/005_player_lots_and_private.sql",
+      "sha256": "18fe343e260f97b61f0a6f237371ee3b64647c414ce3059e258fea64323b9393"
+    }
+  ],
+  "templates": {
+    "templates/before.sql": "29462676fbb5d985316db653cb2eb57637122007c578402e6c6322f87b65545a",
+    "templates/after.sql": "61813ad2f48dd13ccd26774cfcfbce3b7794eb0fa70551cae199db4e950ef9e2",
+    "templates/status.sql": "396a30c0c3651e2d4a8a5f8244f6a400e41b4ecea30edeba18947ab4f5660dd6",
+    "templates/structure.sql": "1fca9ded48c391dc6f87e379e95dec8c28ba8d58ea773173a5659064e2e9e6e1",
+    "templates/rows.sql": "4f60a1aae1edde64a220073433f6a4bbbaee1b3c4925dd6b8a1e9d55b7dc3677",
+    "templates/settings-on.sql": "9a0c234ade6fa264f0e9c2dbaad0337258d423a7848743f00b3a04c33e9ce729",
+    "templates/settings-off.sql": "733ee8ac4df0f0dee6889a0226cd4f3402224ced06d4c0f309c3f476bfc4f36b"
+  },
+  "expected_structure": {
+    "file": "expected-structure.json",
+    "objects": 368,
+    "sha256": "38c540966a3d98f250d81b85356a346d64c079d28abefffd441860cb3a737639"
+  },
+  "results": {
+    "phase1-develop.sql": {
+      "bytes": 276535,
+      "sha256": "7862b043e6ad0c513ead21567d9115b0d3d81e38c5174cd82427ba86dd8a7932"
+    },
+    "phase1-develop-status.sql": {
+      "bytes": 57109,
+      "sha256": "42cee98f33f5fd1dcf2ec4d193810eca055a9421cb8912b8d10890419472f9af"
+    }
+  }
+}
