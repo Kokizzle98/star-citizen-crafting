@@ -22,7 +22,7 @@ export default async function CrewInventoryPage() {
   const viewerUserId = auth && !auth.error ? auth.data.user?.id ?? null : null
 
   return (
-    <div className="vector-dashboard">
+    <div className="vector-dashboard" data-crew-data>
       <header className="vector-page-header">
         <div>
           <p className="eyebrow">VECTOR · USABLE ALPHA</p>

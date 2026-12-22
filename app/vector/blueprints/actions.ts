@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { requireUser } from '@/lib/auth/authorization'
+import { crewErrorCode, isUuid } from '@/lib/crews/crew-state'
 import { playerErrorCode } from '@/lib/players/player-state'
 import { setBlueprintOwnership } from '@/lib/blueprints/blueprint-ownership-write'
 import type { BlueprintOwnershipWriteResult } from '@/lib/blueprints/blueprint-catalog-result'
@@ -28,15 +29,20 @@ export async function submitBlueprintOwnership(formData: FormData): Promise<Blue
 export async function submitPlayerCrewMembership(formData: FormData) {
   const { supabase } = await requireUser()
   const player = text(formData, 'player')
+  const group = text(formData, 'group')
+  const action = text(formData, 'action') === 'JOIN' ? 'JOIN' : 'LEAVE'
   const { error } = await supabase.rpc('set_player_crew_membership_v1', {
     p_contract_version: 1,
     p_operation_id: text(formData, 'operation'),
     p_expected_revision: Number(text(formData, 'revision')),
-    p_group_id: text(formData, 'group'),
+    p_group_id: group,
     p_game_account_id: player,
-    p_action: text(formData, 'action') === 'JOIN' ? 'JOIN' : 'LEAVE',
+    p_action: action,
   })
-  revalidatePath('/vector/blueprints')
+  revalidatePath('/', 'layout')
+  if (text(formData, 'back') === 'crew' && isUuid(group)) {
+    redirect(`/vector/crews/${group}?${error ? `fehler=${crewErrorCode(error)}` : `ok=${action === 'JOIN' ? 'beigetreten' : 'ausgetragen'}`}`)
+  }
   const query = new URLSearchParams({ player })
   if (error) query.set('fehler', playerErrorCode(error))
   redirect(`/vector/blueprints?${query}`)

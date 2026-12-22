@@ -19,7 +19,7 @@ export default async function FabricatorPage() {
   const data = await getFabricatorWorkspaceData()
 
   return (
-    <div className="vector-dashboard fabricator-page">
+    <div className="vector-dashboard fabricator-page" data-crew-data>
       <header className="vector-page-header">
         <div>
           <p className="eyebrow">VECTOR · USABLE ALPHA{data.status === 'ready' ? ` · LIVE ${data.catalog.version}` : ''}</p>

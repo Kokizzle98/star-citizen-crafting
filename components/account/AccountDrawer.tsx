@@ -172,8 +172,8 @@ export function AccountDrawer({
               CREW
             </p>
 
-            <Link href="/vector">
-              Crew Übersicht
+            <Link href="/vector/crews">
+              Meine Crews
             </Link>
           </section>
 

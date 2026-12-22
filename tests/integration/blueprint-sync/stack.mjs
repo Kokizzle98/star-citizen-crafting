@@ -17,6 +17,7 @@ import path from 'node:path'
 import { promisify } from 'node:util'
 import { crewContractFixture, migration } from '../../blueprint-db-fixture.mjs'
 import { catalogSeed, identityContractFixture, syncMigration, verificationMigration } from '../../blueprint-sync-fixture.mjs'
+import { crewHostedFixture, crewMigration } from '../../crew-management-fixture.mjs'
 
 const run = promisify(execFile)
 const required = name => process.env[name] ?? (() => { throw new Error(`${name} is not set, see README.md`) })()
@@ -117,6 +118,8 @@ export async function startStack({ gatewayPort, siteUrl = 'http://127.0.0.1:3000
     await script('postgres', identityContractFixture)
     await script('postgres', syncMigration)
     await script('postgres', verificationMigration)
+    await script('postgres', crewHostedFixture)
+    await script('postgres', crewMigration)
     await script('postgres', catalogSeed)
 
     const start = (program, args, env, cwd) => {

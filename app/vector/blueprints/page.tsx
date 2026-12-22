@@ -41,7 +41,7 @@ export default async function BlueprintsPage({ searchParams }: Props) {
       {own.status === 'success' && <BlueprintPlayerBar own={own} crew={crew} currentUserId={user.id} loadedAt={loadedAt} />}
 
       {catalog.status === 'success' && (
-        <BlueprintCatalogView
+        <div data-crew-data><BlueprintCatalogView
           key={own.status === 'success' ? `${own.target}:${own.revision}` : null}
           rows={catalog.rows}
           own={own.status === 'success' && own.target !== null
@@ -49,7 +49,7 @@ export default async function BlueprintsPage({ searchParams }: Props) {
           crew={crew}
           currentUserId={user.id}
           loadedAt={loadedAt}
-        />
+        /></div>
       )}
       {catalog.status === 'no_active_dataset' && <p role="status">Es ist kein aktiver LIVE Blueprint-Katalog verfügbar.</p>}
       {catalog.status === 'read_error' && <p role="alert">Der Blueprint-Katalog konnte nicht geladen werden.</p>}

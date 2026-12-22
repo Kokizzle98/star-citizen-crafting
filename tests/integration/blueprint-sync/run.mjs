@@ -5,69 +5,20 @@
 import assert from 'node:assert/strict'
 import { createHash, randomBytes } from 'node:crypto'
 import { after, before, test } from 'node:test'
-import { createClient } from '@supabase/supabase-js'
 import { acquisition, guids, uuid7 } from '../../blueprint-sync-fixture.mjs'
 import { helpers, scenarios } from '../../blueprint-sync-scenarios.mjs'
 import { verificationHelpers, verificationScenarios } from '../../rsi-verification-scenarios.mjs'
+import { httpDriver } from './driver.mjs'
 import { startStack } from './stack.mjs'
 
 const callback = 'http://127.0.0.1:8950/oauth/callback'
 const v1 = { p_contract_version: 1 }
 const desktopCallbacks = [8950, 8951, 8952, 8953].map(port => `http://127.0.0.1:${port}/oauth/callback`)
-const password = randomBytes(18).toString('base64url')
-let stack, d, h, admin
-
-const client = () => createClient(stack.url, stack.anonKey, { auth: { persistSession: false, autoRefreshToken: false } })
-const claims = token => JSON.parse(Buffer.from(token.split('.')[1], 'base64url'))
-
-async function post(path, body, token, extra = {}) {
-  const response = await fetch(stack.url + path, {
-    method: 'POST', redirect: 'manual',
-    headers: { apikey: stack.anonKey, authorization: `Bearer ${token ?? stack.anonKey}`, 'content-type': 'application/json', ...extra },
-    body: JSON.stringify(body),
-  })
-  const text = await response.text()
-  return { status: response.status, body: text ? JSON.parse(text) : null }
-}
+let stack, d, h, admin, post, claims
 
 before(async () => {
   stack = await startStack()
-  admin = createClient(stack.url, stack.serviceKey, { auth: { persistSession: false, autoRefreshToken: false } })
-  d = {
-    sql: stack.sql,
-    async createUser(nickname) {
-      const email = `${nickname}@example.invalid`
-      const { data, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true })
-      assert.equal(error, null)
-      await stack.sql('INSERT INTO public.profiles (id, nickname) VALUES ($1, $2)', [data.user.id, nickname])
-      return { id: data.user.id, email }
-    },
-    async login(user) {
-      const supabase = client()
-      const { data, error } = await supabase.auth.signInWithPassword({ email: user.email, password })
-      assert.equal(error, null)
-      return { supabase, token: data.session.access_token, refresh: data.session.refresh_token, sessionId: claims(data.session.access_token).session_id }
-    },
-    async logout(session) {
-      const { error } = await session.supabase.auth.signOut({ scope: 'local' })
-      assert.equal(error, null)
-    },
-    async rpc(session, name, params = {}) {
-      const { status, body } = await post(`/rest/v1/rpc/${name}`, params, session?.token)
-      return status < 300 ? { data: body }
-        : { error: { code: body.message, hint: body.hint, details: body.details, sqlstate: body.code, status } }
-    },
-    async serverRpc(name, params) {
-      const { data, error } = await admin.rpc(name, params)
-      return error ? { error: { code: error.message, hint: error.hint, sqlstate: error.code } } : { data }
-    },
-    async select(session, table) {
-      const response = await fetch(`${stack.url}/rest/v1/${table}?select=*`,
-        { headers: { apikey: stack.anonKey, authorization: `Bearer ${session.token}` } })
-      const body = await response.json()
-      return response.ok ? { data: body } : { error: { sqlstate: body.code, status: response.status } }
-    },
-  }
+  ;({ d, admin, post, claims } = httpDriver(stack))
   h = helpers(d)
 })
 after(() => stack?.stop())

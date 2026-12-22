@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import type { AvailableGroup } from '@/lib/groups/crew-context'
+import { useScopeChange } from '@/components/layout/useScopeChange'
 import { setActiveCrew } from '@/lib/groups/set-active-crew'
 
 type Props = {
@@ -18,6 +19,7 @@ export function CrewSelector({ activeGroupId, availableGroups }: Props) {
   const [message, setMessage] = useState('')
   const [failed, setFailed] = useState(false)
   const inFlight = useRef(false)
+  useScopeChange(saving || refreshing)
 
   useEffect(() => {
     setSelectedId(activeGroupId)

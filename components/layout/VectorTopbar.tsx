@@ -3,6 +3,8 @@ import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { getLayoutUser } from '@/components/layout/layout-user'
 import { AccountDrawer } from '@/components/account/AccountDrawer'
 import { getCrewContext } from '@/lib/groups/crew-context'
+import { getMyCrews } from '@/lib/crews/crew-read'
+import { CrewEntry } from '@/components/crews/CrewEntry'
 import { CrewSelector } from '@/components/layout/CrewSelector'
 import { UnitControl } from '@/components/layout/UnitPreference'
 import { liveDatasetLabel } from '@/components/layout/dataset-label'
@@ -30,6 +32,7 @@ export async function VectorTopbar() {
     { data: recheck },
     { data: appRole },
     crewContext,
+    myCrews,
   ] = await Promise.all([
     supabase
       .from('profiles')
@@ -48,6 +51,7 @@ export async function VectorTopbar() {
 
     supabase.rpc('get_my_app_role'),
     getCrewContext(user.id),
+    getMyCrews(),
   ])
 
   const activeGroup = crewContext.activeGroup
@@ -65,6 +69,7 @@ export async function VectorTopbar() {
           activeGroupId={crewContext.activeGroupId}
           availableGroups={crewContext.availableGroups}
         />
+        <CrewEntry invitations={myCrews ? myCrews.invitations.length : null} />
 
         <button
           type="button"

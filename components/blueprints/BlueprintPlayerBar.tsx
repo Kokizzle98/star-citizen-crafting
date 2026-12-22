@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { PlayerChoice } from '@/components/blueprints/PlayerChoice'
 import { PlayerCrewForm } from '@/components/blueprints/PlayerCrewForm'
 import type { CrewBlueprintResult, OwnBlueprintResult } from '@/lib/blueprints/blueprint-catalog-result'
 import { confirmationText } from '@/lib/players/player-state'
@@ -25,12 +26,7 @@ export function BlueprintPlayerBar({ own, crew, currentUserId, loadedAt }: {
       )}
       {own.players.length === 1 && <p>Player: <strong>{own.players[0].handle}</strong> ({confirmationText(own.players[0].verified)})</p>}
       {own.players.length > 1 && (
-        <nav className="blueprint-player__choice" aria-label="Player auswählen">
-          {own.players.map((player) => (
-            <Link key={player.id} href={`/vector/blueprints?player=${player.id}`} prefetch={false}
-              aria-current={player.id === own.target ? 'page' : undefined}>{player.handle} ({confirmationText(player.verified)})</Link>
-          ))}
-        </nav>
+        <PlayerChoice players={own.players} selected={own.target} />
       )}
       {own.target === null && <p role="status" className="blueprint-notice">Wähle zuerst einen Player, um seinen Bestand zu sehen.</p>}
 
