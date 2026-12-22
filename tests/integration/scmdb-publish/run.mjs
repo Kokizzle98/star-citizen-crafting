@@ -124,6 +124,16 @@ test('4.10.3 LIVE to the real next LIVE, with the program of the workflow', { sk
   assert.match(first.out, new RegExp(`PUBLISHED: ${next.manifest.version.replaceAll('.', '\\.')}, read back and equal`))
   const now = await identities()
   for (const [guid, id] of before) assert.equal(now.get(guid), id)
+  // The shared reference find of desktop and web is one of these armor pieces.
+  const monde = JSON.parse(old.content).catalog.p_blueprints.filter(b => b.product_name?.startsWith('Monde ')).map(b => b.source_guid)
+  const offered = new Map((await x.sql(`SELECT b.source_guid, b.id, c.review_state,
+      (SELECT count(*)::int FROM public.scmdb_blueprint_reward_sources r WHERE r.dataset_id = d.id AND r.blueprint_id = b.id) AS rewards
+    FROM public.scmdb_blueprint_catalog c JOIN public.blueprints b ON b.id = c.blueprint_id
+    JOIN public.scmdb_blueprint_datasets d ON d.id = c.dataset_id AND d.status = 'ACTIVE' WHERE c.product_name LIKE 'Monde %'`))
+    .map(r => [r.source_guid, r]))
+  assert.ok(monde.length > 0)
+  for (const guid of monde) assert.deepEqual([offered.get(guid)?.id, offered.get(guid)?.review_state], [before.get(guid), 'VALID'])
+  t.diagnostic(`Monde: ${monde.length} kept, ${[...offered.values()].filter(r => r.rewards === 33).length} with 33 rewards`)
   t.diagnostic(`identities ${before.size} -> ${now.size}`)
   assert.deepEqual(await holding(), owned)
   assert.equal((await x.h.state(a.session)).entries.length, 1)

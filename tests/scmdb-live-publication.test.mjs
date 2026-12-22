@@ -5,6 +5,7 @@ import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { after, test } from 'node:test'
+import { fileURLToPath } from 'node:url'
 import { prepareContent, ptuStatus } from '../scripts/scmdb-publish/prepare.mjs'
 import { createClient, Refused, Unclear } from '../scripts/scmdb-publish/publish.mjs'
 import {
@@ -76,7 +77,7 @@ test('the way back of the migration keeps the active catalog and restores the im
 })
 
 test('prepare: everything comes from one LIVE revision, PTU is only noted', async t => {
-  const source = new URL('../data/scmdb', import.meta.url).pathname
+  const source = fileURLToPath(new URL('../data/scmdb', import.meta.url))
   const manifest = JSON.parse(await readFile(path.join(source, 'latest.json'), 'utf8'))
   const names = Object.values(manifest.channels.live.files)
   const options = { revision: 'b'.repeat(40), committedAt: '2026-01-01T00:00:00Z' }

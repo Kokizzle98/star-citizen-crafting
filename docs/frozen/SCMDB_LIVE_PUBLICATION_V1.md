@@ -1,11 +1,11 @@
 # VECTOR SCMDB LIVE Publication v1
 
-**Status:** FROZEN  
-**Version:** 1.0  
-**Base Commit:** `fd16dac` (`develop`)  
-**Authority Scope:** SCMDB_LIVE_PUBLICATION (regular publication of SCMDB LIVE data into the two databases)  
-**Approved By:** project_owner (owner decisions 2026-12-22T22:02:43Z and 2026-12-22T22:08:29Z; in force with the owner's merge of this change set)  
-**Supersedes:** for the operation of section 2 only, the single owner GO per Production write of `DB_ENVIRONMENT_GOVERNANCE_V1_3.md` `DB-ENV-04`, `DB-ENV-09` (condition 3) and `DB-ENV-10`. Everything else in that document stays in force, unchanged  
+**Status:** FROZEN\
+**Version:** 1.0\
+**Base Commit:** `fd16dac` (`develop`)\
+**Authority Scope:** SCMDB_LIVE_PUBLICATION (regular publication of SCMDB LIVE data into the two databases)\
+**Approved By:** project_owner (owner decisions 2026-12-22T22:02:43Z and 2026-12-22T22:08:29Z; in force with the owner's merge of this change set)\
+**Supersedes:** for the operation of section 2 only, the single owner GO per Production write of `DB_ENVIRONMENT_GOVERNANCE_V1_3.md` `DB-ENV-04`, `DB-ENV-09` (condition 3) and `DB-ENV-10`. Everything else in that document stays in force, unchanged
 
 ## 1. Decision
 
@@ -38,8 +38,11 @@ other table, any other data area of the mirror, PTU data, or a manual write by a
   or a wrong checksum leaves the last consistent state in place. A content with fewer than half of the active blueprints
   or rewards is treated as a cut-off source. A single known review case is stored with its mark and holds nothing.
 - **SLP-06 Unclear answer.** The actual state is read before anything is sent again.
-- **SLP-07 Way back.** If the check after activation finds a difference, the previous content is restored and the run fails
-  with the cause. The same content is not published again until someone asks for it.
+- **SLP-07 Way back.** If the check after activation finds a difference or cannot read the content, and the own publication
+  is still the active one, the previous content is restored and the run fails with the cause. A restoration counts only when
+  the previous content was read back completely and is equal. Without that proof the run ends as UNKNOWN. A state of
+  another run, or data this run has not written, is never taken back. Production never follows any of these ends. The same
+  content is not published again until someone asks for it.
 - **SLP-08 Identity.** A blueprint is identified by source and GUID, never by name. A GUID that vanishes leaves the current
   offer; its internal ID, ownership and history stay. If it returns, it has the same internal ID.
 - **SLP-09 No wipe.** A publication changes no ownership, no consent and no user data. An acquisition release ends when the
@@ -56,7 +59,8 @@ other table, any other data area of the mirror, PTU data, or a manual write by a
 
 ## 4. Source
 
-`https://github.com/KrovaxCode/SCMDB_DATA`, without a stated licence upstream (checked at `6b826f3`). Its role as a source is
+`https://github.com/KrovaxCode/SCMDB_DATA`, without a stated licence upstream (checked at `6b826f33e36c65ed7a3f1a2cc22d4e8ae176b97b`), internal owner approval
+as a source of 2026-12-22. That approval settles no redistribution rights. Its role as a source is
 defined in `VECTOR_SOURCE_AUTHORITY_V1.md`.
 
 ## 5. Implementation

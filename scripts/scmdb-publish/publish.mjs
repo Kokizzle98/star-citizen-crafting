@@ -4,6 +4,7 @@
 // job that holds the token runs only this file and payload-hash.mjs.
 //
 // node scripts/scmdb-publish/publish.mjs --target DEVELOP|PRODUCTION --dir <folder of prepare.mjs> [--retry-restored]
+// Exit codes: 0 published or unchanged and checked, 1 failed with a known state, 3 state UNKNOWN.
 // Environment: SCMDB_TARGET_URL, SCMDB_TARGET_KEY (publishable key), SCMDB_PUBLISH_TOKEN.
 
 import { appendFile, readFile } from 'node:fs/promises'
@@ -27,7 +28,8 @@ export function createClient({ url, key, token, fetch = globalThis.fetch, timeou
         headers: { apikey: key, 'content-type': 'application/json', 'x-vector-publish-token': token },
         body: JSON.stringify(args),
         redirect: 'error',
-        signal: AbortSignal.timeout(timeoutMs),
+        // The state without the content is a small answer; it need not wait for long.
+        signal: AbortSignal.timeout(args.p_with_content === false ? Math.min(timeoutMs, 30_000) : timeoutMs),
       })
       body = await response.json()
     } catch (error) {
@@ -42,9 +44,15 @@ export function createClient({ url, key, token, fetch = globalThis.fetch, timeou
   }
 }
 
+/** The end state could not be confirmed. Nobody may build on it; the run ends with exit code 3. */
+export class Unknown extends Error {}
+
+const RESUME = 'Read the active state before anything else; docs/workflows/SCMDB_LIVE_PUBLICATION.md, "Unknown state"'
+
 /**
  * Publishes and checks. `report` gets short lines for the log.
- * Resolves with UNCHANGED or PUBLISHED; every other end throws and says what is active.
+ * Resolves with UNCHANGED or PUBLISHED only after the complete content was read
+ * back and compared. Every other end throws, so no further target follows.
  */
 export async function publish({ rpc, target, content, manifest, retryRestored = false, report = () => {}, waits = [5_000, 20_000, 60_000] }) {
   const text = content.toString('utf8')
@@ -61,10 +69,12 @@ export async function publish({ rpc, target, content, manifest, retryRestored = 
       }
     }
   }
-  const sameContent = state => state.content !== null && serializeSyncPayload(state.content).sha256 === manifest.content_sha256
+  const hash = state => serializeSyncPayload(state.content).sha256
 
-  const before = await read(false)
+  // The complete predecessor is read before the write: only it can prove a way back later.
+  const before = await read(true)
   if (before.target !== target) throw new Error(`SCMDB_PUBLISH_WRONG_TARGET: this database is ${before.target}, expected ${target}`)
+  const previous = { publication: before.publication_id, version: before.version, sha256: hash(before) }
   report(`Active before: ${before.version ?? 'nothing'}`)
 
   let answer
@@ -74,16 +84,20 @@ export async function publish({ rpc, target, content, manifest, retryRestored = 
         p_content: text, p_content_sha256: manifest.content_sha256, p_source_revision: manifest.source_revision,
         p_source_committed_at: manifest.source_committed_at, p_retry_restored: retryRestored,
       })
+      // A lost request that finished late makes its own repeat answer UNCHANGED.
+      if (i > 0 && answer.result === 'UNCHANGED' && answer.publication_id !== previous.publication) answer.result = 'PUBLISHED'
     } catch (error) {
       if (!(error instanceof Unclear)) throw error
       report(`${error.message}. Reading the actual state first.`)
-      const state = await read(false)
+      const state = await read(false).catch(failure => {
+        throw new Unknown(`SCMDB_PUBLISH_UNKNOWN: no clear answer to the publication and the state is not readable (${failure.message}). ${RESUME}`)
+      })
       // Compare the publication, not only the checksum: the same content may have been active before.
-      if (state.content_sha256 === manifest.content_sha256 && state.publication_id !== before.publication_id) {
+      if (state.content_sha256 === manifest.content_sha256 && state.publication_id !== previous.publication) {
         answer = { result: 'PUBLISHED', publication_id: state.publication_id, version: state.version }
         report('The publication had arrived.')
       } else if (i >= waits.length) {
-        throw new Error(`SCMDB_PUBLISH_NO_ANSWER: ${error.message}. Active at the last read: ${state.version}`)
+        throw new Unknown(`SCMDB_PUBLISH_NO_ANSWER: ${error.message}. Active at the last read: ${state.version}. ${RESUME}`)
       } else {
         // A repeat is safe: the database works on one at a time and writes the same content only once.
         await sleep(waits[i])
@@ -91,28 +105,59 @@ export async function publish({ rpc, target, content, manifest, retryRestored = 
     }
   }
 
-  const after = await read(true)
-  if (after.version === manifest.version && sameContent(after)) {
-    report(`${answer.result}: ${after.version}, read back and equal`)
-    return { result: answer.result, version: after.version, datasetId: after.dataset_id }
-  }
-  if (answer.result === 'UNCHANGED' || after.publication_id !== answer.publication_id) {
-    throw new Error(`SCMDB_PUBLISH_OVERTAKEN: another publication is active (${after.version}); it was left as it is`)
-  }
-  const cause = 'SCMDB_PUBLISH_CHECK_FAILED: the read back content differs'
-  for (let i = 0; ; i++) {
-    try {
-      const restored = await rpc('restore_scmdb_live_v1', {
-        p_publication_id: answer.publication_id, p_reason: 'read back content differs from the prepared content',
-      })
-      throw new Error(`${cause}. Restored: ${restored.version}`)
-    } catch (error) {
-      if (!(error instanceof Unclear)) throw error instanceof Refused ? new Error(`${cause}. NOT restored: ${error.message}`) : error
-      const state = await read(false)
-      if (state.publication_id !== answer.publication_id) throw new Error(`${cause}. Restored: ${state.version}`)
-      if (i >= waits.length) throw new Error(`${cause}. NOT restored: ${error.message}`)
-      await sleep(waits[i])
+  let cause, state
+  try {
+    state = await read(true)
+    if (state.version === manifest.version && hash(state) === manifest.content_sha256) {
+      report(`${answer.result}: ${state.version}, read back and equal`)
+      return { result: answer.result, version: state.version, datasetId: state.dataset_id }
     }
+    cause = 'the read back content differs'
+  } catch (error) {
+    cause = `the content could not be read back (${error.message})`
+    if (answer.result === 'UNCHANGED') {
+      throw new Unknown(`SCMDB_PUBLISH_UNKNOWN: ${cause}. This run has written nothing and takes nothing back. ${RESUME}`)
+    }
+    report(`${cause}. Reading which publication is active.`)
+    // The answer without the content is small, so it may still arrive.
+    state = await read(false).catch(failure => {
+      throw new Unknown(`SCMDB_PUBLISH_UNKNOWN: ${cause}, and the active state is not readable (${failure.message}). Nothing was taken back. ${RESUME}`)
+    })
+  }
+  if (answer.result === 'UNCHANGED' || state.publication_id !== answer.publication_id) {
+    throw new Error(`SCMDB_PUBLISH_OVERTAKEN: another publication is active (${state.version}); it was left as it is`)
+  }
+  await takeBack({ rpc, read, hash, answer, previous, cause, waits, report })
+}
+
+/**
+ * Takes back exactly this publication and proves it. Always throws: CHECK_FAILED
+ * when the predecessor is active again with its complete content, else UNKNOWN.
+ */
+async function takeBack({ rpc, read, hash, answer, previous, cause, waits, report }) {
+  const unknown = detail => new Unknown(`SCMDB_PUBLISH_UNKNOWN: ${cause}. ${detail} ${RESUME}`)
+  if (previous.version === null) throw unknown('There is no earlier state to go back to; the new publication is still active, unchecked.')
+  for (let i = 0; ; i++) {
+    let failure = null
+    try {
+      await rpc('restore_scmdb_live_v1', { p_publication_id: answer.publication_id, p_reason: cause })
+    } catch (error) {
+      failure = error
+      report(`${error.message}. Reading the actual state first.`)
+    }
+    // Whatever the answer was: only the stored content counts, never a changed publication alone.
+    const state = await read(true).catch(error => { throw unknown(`The way back is not confirmed (${error.message}).`) })
+    if (state.publication_id === previous.publication && state.version === previous.version && hash(state) === previous.sha256) {
+      throw new Error(`SCMDB_PUBLISH_CHECK_FAILED: ${cause}. Restored: ${state.version}, read back and equal`)
+    }
+    if (state.publication_id !== answer.publication_id) {
+      throw unknown(`The active state (${state.version}) is neither this publication nor its predecessor; it was left as it is.`)
+    }
+    // Still this publication. A repeat names it again, so it cannot touch a later one.
+    if (!(failure instanceof Unclear) || i >= waits.length) {
+      throw unknown(`NOT restored${failure ? ` (${failure.message})` : ''}; the new publication is still active, unchecked.`)
+    }
+    await sleep(waits[i])
   }
 }
 
@@ -134,7 +179,7 @@ async function main() {
     await publish({ rpc: createClient({ url, key, token }), target: values.target, content, manifest, retryRestored: values['retry-restored'], report })
   } catch (error) {
     report(`FAILED: ${error.message}`)
-    process.exitCode = 1
+    process.exitCode = error instanceof Unknown ? 3 : 1
   } finally {
     if (file) await appendFile(file, `## ${values.target}\n\n${lines.join('\n')}\n`)
   }

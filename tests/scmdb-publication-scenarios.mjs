@@ -6,16 +6,17 @@
 
 import assert from 'node:assert/strict'
 import { createHash, randomBytes } from 'node:crypto'
+import { fileURLToPath } from 'node:url'
 import { serializeSyncPayload } from '../scripts/scmdb-publish/payload-hash.mjs'
 import { prepareContent } from '../scripts/scmdb-publish/prepare.mjs'
-import { publish, Refused, Unclear } from '../scripts/scmdb-publish/publish.mjs'
+import { publish, Refused, Unclear, Unknown } from '../scripts/scmdb-publish/publish.mjs'
 import { guids as seedGuids, openRelease } from './blueprint-sync-fixture.mjs'
 
 export const token = randomBytes(32).toString('base64url')
 export const setToken = `SELECT private.scmdb_publisher_set('DEVELOP', '${createHash('sha256').update(token).digest('hex')}')`
 
 const mirror = JSON.parse((await prepareContent({
-  sourceDir: new URL('../data/scmdb', import.meta.url).pathname, revision: 'a'.repeat(40), committedAt: '2026-01-01T00:00:00Z',
+  sourceDir: fileURLToPath(new URL('../data/scmdb', import.meta.url)), revision: 'a'.repeat(40), committedAt: '2026-01-01T00:00:00Z',
 })).content)
 
 /** The first contracts of the real mirror with everything they refer to; small and complete. */
@@ -263,10 +264,10 @@ export const scenarios = {
     const source = state('5.2.0-live.700', { drop: [extra[2]] })
     const wrong = async (name, args) => {
       const answer = await x.rpc(name, args)
-      if (args.p_with_content) answer.content.catalog.p_blueprints[0].product_name = 'not what was sent'
+      if (args.p_with_content && answer.version === source.manifest.version) answer.content.catalog.p_blueprints[0].product_name = 'not what was sent'
       return answer
     }
-    await assert.rejects(run(x, source, { rpc: wrong }), /SCMDB_PUBLISH_CHECK_FAILED.*Restored: 5\.1\.1-live\.500/)
+    await assert.rejects(run(x, source, { rpc: wrong }), /SCMDB_PUBLISH_CHECK_FAILED.*Restored: 5\.1\.1-live\.500, read back and equal/)
     assert.equal(await content(), before)
     await assert.rejects(run(x, source), /SCMDB_PUBLISH_RESTORED_BEFORE/)
     assert.equal(await content(), before)
@@ -275,18 +276,70 @@ export const scenarios = {
     await assert.rejects(x.rpc('restore_scmdb_live_v1', { p_publication_id: id - 1, p_reason: 'x' }), /SCMDB_RESTORE_REFUSED/)
     // A failed check of data that a later run has replaced does not undo the later run.
     const later = state('5.2.1-live.800')
+    let reads = 0
     const overtaken = async (name, args) => {
-      if (args.p_with_content) await direct(x, later)
+      if (args.p_with_content && ++reads === 2) await direct(x, later)
       return x.rpc(name, args)
     }
     await assert.rejects(run(x, state('5.2.0-live.750'), { rpc: overtaken }), /SCMDB_PUBLISH_OVERTAKEN/)
     assert.equal((await status(x)).version, '5.2.1-live.800')
   },
 
+  async 'the content cannot be read back: own publication is taken back and proven, a newer one is left alone'(x) {
+    const full = async () => JSON.stringify((await x.rpc('get_scmdb_live_publication_v1', { p_with_content: true })).content)
+    const start = await full()
+    /** `when(name, args, n)`: 'before' loses the request, 'after' loses the answer; `n` counts calls of the same kind. */
+    const failing = when => {
+      const seen = {}
+      return async (name, args) => {
+        const kind = args.p_with_content ? 'full' : name
+        const n = seen[kind] = (seen[kind] ?? 0) + 1
+        const how = when(kind, n)
+        if (how === 'before') throw new Unclear('synthetic')
+        const answer = await x.rpc(name, args)
+        if (how === 'after') throw new Unclear('synthetic')
+        return answer
+      }
+    }
+    const once = { waits: [] }
+    const RESTORE = 'restore_scmdb_live_v1'
+
+    // The first full read is the predecessor, the second the check of the publication.
+    await assert.rejects(run(x, state('5.2.2-live.810', { drop: [extra[0]] }), { ...once, rpc: failing((kind, n) => kind === 'full' && n === 2 && 'before') }),
+      error => !(error instanceof Unknown) && /CHECK_FAILED: .*could not be read back.*Restored: 5\.2\.1-live\.800, read back and equal/.test(error.message))
+    assert.equal(await full(), start)
+
+    // The answer of the way back is lost after it was done, then before it was done.
+    for (const [build, how] of [[820, 'after'], [830, 'before']]) {
+      const rpc = failing((kind, n) => (kind === 'full' && n === 2 && 'before') || (kind === RESTORE && n === 1 && how))
+      const source = state(`5.2.2-live.${build}`, { drop: [extra[0]] })
+      await assert.rejects(run(x, source, { waits: [], rpc }), error => how === 'after'
+        ? /CHECK_FAILED.*Restored: 5\.2\.1-live\.800, read back and equal/.test(error.message)
+        : error instanceof Unknown && /NOT restored/.test(error.message))
+      if (how === 'before') {
+        // The named publication can still be taken back afterwards.
+        await x.rpc(RESTORE, { p_publication_id: (await status(x)).publication_id, p_reason: 'test' })
+      }
+      assert.equal(await full(), start)
+    }
+
+    // A newer run in between is left as it is.
+    const newer = state('5.2.3-live.850', { drop: [extra[1]] })
+    let reads = 0
+    await assert.rejects(run(x, state('5.2.2-live.840', { drop: [extra[0]] }), { ...once, rpc: async (name, args) => {
+      if (args.p_with_content && ++reads === 2) { await direct(x, newer); throw new Unclear('synthetic') }
+      assert.notEqual(name, RESTORE)
+      return x.rpc(name, args)
+    } }), /SCMDB_PUBLISH_OVERTAKEN/)
+    assert.equal((await status(x)).version, '5.2.3-live.850')
+
+    await direct(x, state('5.2.4-live.860'))
+  },
+
   async 'without a token nothing runs any more'(x) {
     await x.sql(`SELECT private.scmdb_publisher_set('DEVELOP', NULL)`)
     await assert.rejects(status(x), error => error instanceof Refused && /SCMDB_PUBLISH_NOT_ALLOWED/.test(error.message))
     await x.sql(setToken)
-    assert.equal((await status(x)).version, '5.2.1-live.800')
+    assert.equal((await status(x)).version, '5.2.4-live.860')
   },
 }

@@ -40,10 +40,22 @@ The job summary names the cause. The last consistent state stays active.
 | `Source refused` | the source is incomplete or contradictory | none; the next run tries again |
 | `SCMDB_PUBLISH_STALE` | the source is older than the active data | none |
 | `SCMDB_PUBLISH_INCOMPLETE` | more than half of the blueprints or rewards are missing | look at the source |
-| `SCMDB_PUBLISH_CHECK_FAILED` | the check found a difference; the last state was restored | find the cause |
+| `SCMDB_PUBLISH_CHECK_FAILED` | the check found a difference or could not read the content; the last state is restored and was read back | find the cause, then as in the next line |
 | `SCMDB_PUBLISH_RESTORED_BEFORE` | exactly this content was taken back earlier | after the cause is clear, start by hand with `retry_restored` |
-| `SCMDB_PUBLISH_NO_ANSWER` | no clear answer after several attempts; the message names the active version | the next run clears it |
+| `SCMDB_PUBLISH_OVERTAKEN` | another run is active; nothing was taken back | none |
+| `SCMDB_PUBLISH_UNKNOWN`, `_NO_ANSWER` | the end state is not confirmed (exit code 3) | "Unknown state" below |
 | `SCMDB_PUBLISH_NOT_ALLOWED`, `_NOT_CONFIGURED`, `_WRONG_TARGET` | token, secrets or targets do not fit | check steps 3 and 4 |
+
+### Unknown state
+
+The database is consistent, because every step is one transaction. What is not proven is which content is active and
+whether it is the right one. Production has not been touched by a failure on `DEVELOP`.
+
+1. Wait until the database answers again, then start the workflow by hand without `retry_restored`. It reads the actual
+   state first.
+2. `UNCHANGED` or `PUBLISHED`: the content is active and was read back completely. Nothing else to do.
+3. `SCMDB_PUBLISH_RESTORED_BEFORE`: the way back had worked, the previous content is active. Continue as in the table.
+4. Again unknown: set the variable `SCMDB_LIVE_PUBLISH_TARGETS` to nothing and look at the database first.
 
 **Stop:** delete the variable, or `SELECT private.scmdb_publisher_set('DEVELOP', NULL);` in the database.
 

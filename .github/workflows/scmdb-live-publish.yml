@@ -68,7 +68,8 @@ jobs:
     needs: prepare
     if: vars.SCMDB_LIVE_PUBLISH_TARGETS == 'develop' || vars.SCMDB_LIVE_PUBLISH_TARGETS == 'develop,production'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # Long enough for every repeated read and the way back; a killed job could not report its end state.
+    timeout-minutes: 120
     environment: scmdb-develop
     steps:
       - uses: actions/checkout@v4
@@ -101,7 +102,8 @@ jobs:
     # Without success() in the condition GitHub adds it: a failed or skipped DEVELOP ends here.
     if: vars.SCMDB_LIVE_PUBLISH_TARGETS == 'develop,production'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # Long enough for every repeated read and the way back; a killed job could not report its end state.
+    timeout-minutes: 120
     environment: scmdb-production
     steps:
       - uses: actions/checkout@v4
