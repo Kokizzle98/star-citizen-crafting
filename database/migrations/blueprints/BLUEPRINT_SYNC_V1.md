@@ -1,0 +1,163 @@
+# Blueprint sync v1
+
+Contract of `002_player_blueprint_sync_v1.sql`. Status: repository migration, **not applied to any hosted
+database**. The shared draft it implements (`AUTH_BLUEPRINT_SYNC` v0.6 with G1, G2 and G3) is PROPOSED;
+this file does not freeze it. The web pages and the migration belong together: deploy neither alone.
+
+## Rules
+
+- One state per account, player and blueprint: `OWNED` or `REMOVED_BY_USER`. No entry means *not known*.
+- The new state starts empty. `user_blueprint_ownership` is neither read, migrated, changed nor deleted.
+- Players are rows of `game_accounts`. A name typed by the user never confirms anything, and nothing here
+  asks for a confirmation (see `../identity/README.md`).
+- A crew sees every owned blueprint of each player that joined it. Joining is decided per player by its
+  owner and needs the user's membership of the crew. Leaving, or revoking a player, ends it at once.
+- *Missing* is only stated when the crew view says `complete: true` for the catalog shown.
+- A removed blueprint never comes back by itself; only the web user can add it again on purpose.
+- All tables are closed to application roles. The caller always comes from the session, never from a parameter.
+
+## Functions
+
+| Function | Desktop | Web | Purpose |
+| --- | --- | --- | --- |
+| `get_blueprint_state_v1` | yes | yes | read players and state; no pin, no write |
+| `prepare_blueprint_sync_v1` | yes | yes | the same answer plus a read pin |
+| `commit_blueprint_import_v1` | yes | yes | one automatic LIVE acquisition |
+| `get_crew_blueprint_view_v1` | yes | yes | holders in one crew, seen as one own player |
+| `end_desktop_session_v1` | yes | no | sign-out of the desktop client |
+| `set_blueprint_state_v1`, `set_player_crew_membership_v1`, `create_player_v1`, `revoke_player_v1` | no | yes | explicit changes by the user |
+
+`mark_blueprint_owned`, `unmark_blueprint_owned` and `get_active_crew_blueprint_status` keep their signature
+and use the new state.
+
+Call: `POST /rest/v1/rpc/<name>` with the publishable key as `apikey` and the user's access token as bearer.
+
+### Read
+
+Request `{"p_contract_version": 1}`. Response:
+
+```json
+{
+  "contract_version": 1,
+  "server_time": "2026-12-22T02:25:32.787Z",
+  "account_revision": 3,
+  "catalog": { "channel": "LIVE", "dataset": "9.9.9-live.1" },
+  "target_rules": { "unassigned_allowed_as_new_target": false },
+  "sync_areas": { "BLUEPRINTS": true },
+  "players": [{ "game_account_id": "a7053f50-956b-4b52-8f4e-300a90c1d63c", "handle": "Pilot_One",
+    "verification_status": "UNVERIFIED", "link_status": "ACTIVE" }],
+  "entries": [{ "blueprint_id": "989d4eac-81af-4992-9414-fd0e1415cc42",
+    "source_guid": "abcdef01-0000-4000-8000-000000000001",
+    "game_account_id": "a7053f50-956b-4b52-8f4e-300a90c1d63c", "state": "OWNED",
+    "crew_visibility": "PLAYER_CREW", "state_changed_at": "2026-12-22T02:25:32.776Z",
+    "recording_provenance": "WATCHER", "technical_source": "GAME_LOG_LIVE", "acquisition_provenance": "UNKNOWN" }]
+}
+```
+
+Revoked players and their entries stay in the list with `link_status: "REVOKED"`. `game_account_id: null`
+marks an entry without a player. `verification_status` is `VERIFIED` or `UNVERIFIED`, nothing else.
+
+### Prepare
+
+Request `{"p_contract_version": 1}`. The answer of *Read* plus:
+
+```json
+{ "read_pin": "bp1_136b9ef80db4a42c8ede309d9d62b584",
+  "pin_issued_at": "2026-12-22T02:25:32.761Z", "pin_expires_at": "2027-01-21T02:25:32.761Z" }
+```
+
+Call it for one new, clearly assigned LIVE acquisition (or an explicit import), never for display, rescan or
+archive. At most 120 per hour and account. A pin works once, for this account, this revision and this catalog.
+
+### Commit
+
+```json
+{
+  "p_contract_version": 1,
+  "p_operation_id": "01a29b91-7c62-7de2-98ea-978bc11ce309",
+  "p_read_pin": "bp1_136b9ef80db4a42c8ede309d9d62b584",
+  "p_target_game_account_id": "a7053f50-956b-4b52-8f4e-300a90c1d63c",
+  "p_entries": [{ "source_guid": "abcdef01-0000-4000-8000-000000000001", "recording_provenance": "WATCHER",
+    "technical_source": "GAME_LOG_LIVE", "acquisition_provenance": "UNKNOWN", "observed_at_client": null }],
+  "p_readd_refs": []
+}
+```
+
+```json
+{
+  "status": "COMMITTED",
+  "operation_id": "01a29b91-7c62-7de2-98ea-978bc11ce309",
+  "new_revision": 3,
+  "counts": { "accepted": 1, "no_change": 0, "rejected": 0 },
+  "results": [{ "ref": { "source_guid": "abcdef01-0000-4000-8000-000000000001" },
+    "blueprint_id": "989d4eac-81af-4992-9414-fd0e1415cc42", "result": "ACCEPTED", "effect": "ADDED" }]
+}
+```
+
+- Phase 1 takes exactly one entry for one own active player. Unknown keys are refused, so no log line, local
+  id or name can be sent.
+- `result` is `ACCEPTED`, `NO_CHANGE` (already owned) or `REJECTED` with `reason` `UNKNOWN_BLUEPRINT`,
+  `READD_CONFIRMATION_REQUIRED` or `PROVENANCE_NOT_ALLOWED`. All three are final for this operation.
+- State, history, revision, used pin and stored answer are written in one transaction or not at all.
+
+**Repetition.** After a lost response send the identical request again, also with a pin that has expired
+since. The stored answer comes back unchanged. The same `p_operation_id` with other content is
+`IDEMPOTENCY_CONFLICT`. Create the operation id (UUIDv7) once per acquisition and store it before sending.
+
+**`REVISION_CONFLICT` and the other `RELOAD` errors.** Nothing was written. Prepare again and send a new operation.
+
+### Crew view
+
+Request `{"p_contract_version": 1, "p_group_id": "…", "p_game_account_id": "…"}`. The player is named because
+one user can have several players in different crews. This is an addition to G2 §7.1. Per blueprint:
+
+```json
+{ "blueprint_id": "…", "source_guid": "…", "self_owned": false,
+  "holders": [{ "nickname": "Pilot", "handle": "Pilot_One", "confirmed": false }] }
+```
+
+`confirmed` is derived from the current check of the RSI profile. It is a label: it never adds or removes a
+holder. Unknown, archived and foreign crews and foreign players all answer `CREW_ACCESS_DENIED`.
+
+## Errors
+
+HTTP 400, or 403 for `AUTH_REQUIRED` (401 without any token), with `message` = code, `hint` = action and
+`details` = JSON text.
+
+| Action (`hint`) | Codes |
+| --- | --- |
+| `RELOGIN` | `AUTH_REQUIRED` |
+| `RELOAD` | `PIN_INVALID`, `PIN_EXPIRED`, `REVISION_CONFLICT`, `CATALOG_MISMATCH`, `OPERATION_ID_STALE`, `IDEMPOTENCY_CONFLICT`, `LINK_NOT_ALLOWED`, `LINK_REVOKED`, `TARGET_NOT_ALLOWED` |
+| `RETRY_LATER` | `RATE_LIMITED` (`details.retry_after_s`) |
+| `ENABLE_SYNC` | `SYNC_AREA_DISABLED` |
+| `UPGRADE` | `CLIENT_UPGRADE_REQUIRED`, `OPERATION_ID_INVALID` |
+| `NONE` | `INVALID_INPUT`, `TOO_MANY_ITEMS`, `CHANNEL_NOT_SUPPORTED`, `CREW_ACCESS_DENIED` |
+
+No answer at all: repeat the identical request.
+
+## Sessions
+
+Every function checks the session in `auth.sessions`: it exists, belongs to the user, is at most 90 days old
+and was used within 30 days, and the user is not banned. Sign-out and withdrawn consent therefore count at the
+next call, not when the access token expires. A session from an OAuth client counts only for the client named in
+`private.blueprint_desktop_client`. That table starts empty, so no desktop session works before it is filled.
+The device link for assets is no Supabase session and never reaches these functions.
+
+A desktop token remains an ordinary user token for everything outside this contract, under the existing row
+policies, until it expires. The desktop client must sign out with `end_desktop_session_v1` and then delete its
+tokens.
+
+## Alignment with draft v0.6
+
+| Rule | Here |
+| --- | --- |
+| BS-PIN-02 | extended: a new, clearly assigned LIVE acquisition may prepare too; reading still never does |
+| BS-CLI-02 (§16) | the client prepares per acquisition, not per display or rescan |
+| AS-38 | commit without a pin of an own prepare call stays refused |
+| Payload | no fields of the dropped transition for old data; one entry; `p_readd_refs` empty |
+| G2 §7.1 | request with player, holders with `confirmed`, `complete` and `catalog` added |
+
+## Not included
+
+Switching `sync_enabled` has no function yet. Used pins and stored operations have no cleanup job. Accounts
+without a player keep personal entries but show nothing to a crew.

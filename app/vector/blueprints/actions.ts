@@ -1,5 +1,9 @@
 'use server'
 
+import { revalidatePath } from 'next/cache'
+import { redirect } from 'next/navigation'
+import { requireUser } from '@/lib/auth/authorization'
+import { playerErrorCode } from '@/lib/players/player-state'
 import { setBlueprintOwnership } from '@/lib/blueprints/blueprint-ownership-write'
 import type { BlueprintOwnershipWriteResult } from '@/lib/blueprints/blueprint-catalog-result'
 
@@ -14,6 +18,26 @@ function text(formData: FormData, key: string): string {
 // the session cookies), so every new request renders fresh server data.
 export async function submitBlueprintOwnership(formData: FormData): Promise<BlueprintOwnershipWriteResult> {
   const intent = text(formData, 'intent')
-  if (intent !== 'MARK' && intent !== 'UNMARK') return { ok: false, code: 'OWNERSHIP_ACTION_INVALID' }
-  return setBlueprintOwnership(text(formData, 'blueprintId'), intent)
+  if (intent !== 'MARK' && intent !== 'UNMARK' && intent !== 'READD') return { ok: false, code: 'OWNERSHIP_ACTION_INVALID' }
+  return setBlueprintOwnership(
+    text(formData, 'blueprintId'), intent, text(formData, 'target'), Number(text(formData, 'revision') || NaN))
+}
+
+// Joins or leaves the active crew with one own player. This changes what other
+// people see, so it is a separate, explicit form and never part of a toggle.
+export async function submitPlayerCrewMembership(formData: FormData) {
+  const { supabase } = await requireUser()
+  const player = text(formData, 'player')
+  const { error } = await supabase.rpc('set_player_crew_membership_v1', {
+    p_contract_version: 1,
+    p_operation_id: text(formData, 'operation'),
+    p_expected_revision: Number(text(formData, 'revision')),
+    p_group_id: text(formData, 'group'),
+    p_game_account_id: player,
+    p_action: text(formData, 'action') === 'JOIN' ? 'JOIN' : 'LEAVE',
+  })
+  revalidatePath('/vector/blueprints')
+  const query = new URLSearchParams({ player })
+  if (error) query.set('fehler', playerErrorCode(error))
+  redirect(`/vector/blueprints?${query}`)
 }

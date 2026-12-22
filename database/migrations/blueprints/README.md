@@ -88,3 +88,14 @@ read-only Production prechecks, not as a baseline of the Production schema):
 - `tests/blueprint-catalog-sync.test.mjs` — sync and reward source occurrence with the real LIVE dataset
 - `tests/blueprint-reward-source-occurrence.test.mjs` — extractor indices for LIVE and PTU
 - shared fixture: `tests/blueprint-db-fixture.mjs`
+
+## 002 — state per player, desktop sync, crew view
+
+`002_player_blueprint_sync_v1.sql` is a repository migration, not applied to any hosted database. It
+replaces the ownership source of 001 by a state per player and keeps the three web functions of 001 with
+the same signature. Contract, examples and errors: `BLUEPRINT_SYNC_V1.md`. Tests:
+`tests/blueprint-sync.test.mjs` (PGlite) and `tests/integration/blueprint-sync/` (PostgreSQL, Supabase Auth
+and PostgREST with real sign-ins).
+
+Before applying it to a hosted database: compare the columns of the identity and crew tables with the
+precondition block, and check that no account has the same active name twice.

@@ -19,51 +19,55 @@ const code = source => source.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\/
 
 test('page requires a session, reads through the boundary and covers every catalog state', () => {
   assert.match(page, /await requireUser\(\)/)
-  assert.match(page, /getBlueprintPageData\(\)/)
-  assert.match(page, /ownedIds=\{own\.status === 'success' \? own\.ownedIds : null\}/)
+  assert.match(page, /getBlueprintPageData\(searchParams\?\.player\)/)
+  assert.match(page, /own=\{own\.status === 'success' && own\.target !== null/)
+  assert.match(page, /BLUEPRINT_OWN_READ_ERROR/)
   assert.match(page, /currentUserId=\{user\.id\}/)
   assert.match(page, /catalog\.status === 'no_active_dataset'/)
   assert.match(page, /catalog\.status === 'read_error' && <p role="alert">/)
   assert.doesNotMatch(code(page), /supabase\/admin|service_role|createSupabaseServerClient/)
 })
 
-test('status is shown as text Du / Crew / Nicht bekannt and never as "not owned"', () => {
-  assert.match(view, /<\/span> Du<\/span>/)
-  assert.match(view, /<\/span> Crew<\/span>/)
-  assert.match(view, /<\/span> Nicht bekannt<\/span>/)
+test('status is shown as text, and "Nicht vorhanden" only for a complete crew view', () => {
+  assert.match(view, /<\/span> Eigener<\/span>/)
+  assert.match(view, /<\/span> Verfügbar<\/span>/)
+  assert.match(view, /\{complete \? 'Nicht vorhanden' : 'Nicht bekannt'\}/)
+  assert.match(view, /const crewComplete = ownershipAvailable && crew\.status === 'success'/)
+  assert.match(view, /\{crewComplete \? counts\.UNKNOWN : BLUEPRINT_COUNT_UNAVAILABLE\}/)
   assert.match(view, /auch: \{nicknames\.join\(', '\)\}/)
-  assert.match(view, /deriveBlueprintStatus\(owned\.has\(blueprintId\), crewOwners\[blueprintId\]\)/)
+  assert.match(view, /deriveBlueprintStatus\(states\.get\(blueprintId\) === 'OWNED', crewOwners\[blueprintId\]\)/)
   for (const source of [view, messages, page]) {
-    assert.doesNotMatch(source, /nicht im Besitz|nicht besessen|not owned'|Nicht vorhanden/i)
+    assert.doesNotMatch(source, /nicht im Besitz|nicht besessen|not owned'/i)
   }
   assert.doesNotMatch(code(view), /scmdb_is_default|isDefault/)
 })
 
 test('an unreadable own ownership disables the toggles instead of showing "Nicht bekannt"', () => {
-  assert.match(view, /const ownershipAvailable = ownedIds !== null/)
+  assert.match(view, /const ownershipAvailable = own !== null/)
   assert.match(view, /if \(!available\) \{\s*return <span className="blueprint-status blueprint-status--unavailable">Status nicht verfügbar<\/span>/)
   assert.match(view, /disabled=\{!ownershipAvailable\}/)
-  assert.match(view, /BLUEPRINT_OWN_READ_ERROR/)
 })
 
 test('crew status is optional and its unavailability is explained without blocking personal ownership', () => {
-  assert.match(view, /crew\.status !== 'success' && <p className="blueprint-notice">\{BLUEPRINT_CREW_NOTICES\[crew\.status\]\}<\/p>/)
-  assert.match(view, /crew\.status === 'success' && <option value="CREW">Crew<\/option>/)
+  assert.match(view, /<p className="blueprint-notice">\{BLUEPRINT_CREW_NOTICES\[crew\.status\]\}<\/p>/)
+  assert.match(view, /crewComplete && <option value="CREW">Verfügbare<\/option>/)
   assert.match(messages, /no_active_crew: 'Keine aktive Crew ausgewählt\./)
   assert.match(messages, /dein eigener Besitz funktioniert weiter/)
 })
 
 test('ownership toggle: confirmed update only, per-row pending, double action guard, accessible name', () => {
-  assert.match(view, /if \(!ownershipAvailable \|\| pendingRef\.current\.has\(id\)\) return/)
+  assert.match(view, /if \(!own \|\| pendingRef\.current\.has\(id\)\) return/)
   assert.match(view, /const result = await submitBlueprintOwnership\(data\)\s*if \(result\.ok\) \{/)
   const confirmed = view.indexOf('if (result.ok) {')
-  assert.ok(view.indexOf('setOwned((current)') > confirmed, 'ownership state changes only after a confirmed result')
+  assert.ok(view.indexOf('setStates((current)') > confirmed, 'ownership state changes only after a confirmed result')
   assert.doesNotMatch(code(view), /router\.refresh|useRouter|revalidatePath/)
   assert.match(view, /data\.set\('blueprintId', id\)/)
-  assert.match(view, /data\.set\('intent', owned\.has\(id\) \? 'UNMARK' : 'MARK'\)/)
+  assert.match(view, /state === 'OWNED' \? 'UNMARK' : state === 'REMOVED_BY_USER' \? 'READD' : 'MARK'/)
+  assert.match(view, /data\.set\('target', target\)/)
+  assert.match(view, /queueRef\.current\.then\(/, 'changes are sent one after another')
   assert.doesNotMatch(code(view), /user_id|userId'/)
   assert.match(view, /aria-pressed=\{ownershipAvailable \? ownedBySelf : undefined\}/)
-  assert.match(view, /aria-label=\{`Besitze ich: \$\{row\.displayName\}`\}/)
+  assert.match(view, /aria-label=\{`\$\{removed \? 'Wieder aufnehmen' : 'Besitze ich'\}: \$\{row\.displayName\}`\}/)
   assert.match(view, /aria-busy=\{pending \|\| undefined\}/)
   assert.match(view, /aria-disabled=\{pending \|\| undefined\}/)
   assert.match(view, /'Speichert…'/)

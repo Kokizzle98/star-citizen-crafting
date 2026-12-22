@@ -1,18 +1,16 @@
 import 'server-only'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { UNASSIGNED, parseAccountState, parseCrewView, selectTarget } from '@/lib/players/player-state'
 import {
   BLUEPRINT_READ_PAGE_SIZE,
   BLUEPRINT_UI_CHANNEL,
   BLUEPRINT_UI_SOURCE,
   activeBlueprintDatasetResult,
   blueprintCatalogResult,
-  crewBlueprintErrorResult,
-  crewBlueprintStatusResult,
-  ownBlueprintOwnershipResult,
   readAllPages,
   type BlueprintCatalogResult,
-  type CrewBlueprintStatusResult,
-  type OwnBlueprintOwnershipResult,
+  type CrewBlueprintResult,
+  type OwnBlueprintResult,
 } from './blueprint-catalog-result'
 
 // Read boundary of /vector/blueprints. Uses only the signed-in user's session
@@ -22,13 +20,10 @@ import {
 export const BLUEPRINT_CATALOG_COLUMNS =
   'blueprint_id,source_tag,product_name,gear,type,subtype,manufacturer,review_state,issues,scmdb_suggested_name'
 
-/** Upper bound for the caller's own ownership rows (10 pages); more fails closed. */
-const MAX_OWNERSHIP_PAGES = 10
-
 export type BlueprintPageData = {
   catalog: BlueprintCatalogResult
-  own: OwnBlueprintOwnershipResult
-  crew: CrewBlueprintStatusResult
+  own: OwnBlueprintResult
+  crew: CrewBlueprintResult
 }
 
 const unavailable: BlueprintPageData = {
@@ -37,7 +32,49 @@ const unavailable: BlueprintPageData = {
   crew: { status: 'read_error' },
 }
 
-export async function getBlueprintPageData(): Promise<BlueprintPageData> {
+type Supabase = ReturnType<typeof createSupabaseServerClient>
+
+async function readOwn(supabase: Supabase, requestedPlayer: unknown): Promise<OwnBlueprintResult> {
+  const { data, error } = await supabase.rpc('get_blueprint_state_v1', { p_contract_version: 1 })
+  const account = error ? null : parseAccountState(data)
+  if (!account) return { status: 'read_error' }
+  const target = selectTarget(account.players, requestedPlayer)
+  return {
+    status: 'success',
+    revision: account.revision,
+    players: account.players.filter((player) => player.active).map(({ id, handle, verified }) => ({ id, handle, verified })),
+    target,
+    states: Object.fromEntries(
+      account.entries.filter((entry) => entry.target === target).map((entry) => [entry.blueprintId, entry.state])),
+  }
+}
+
+async function readCrew(
+  supabase: Supabase, own: OwnBlueprintResult, datasetVersion: string,
+): Promise<CrewBlueprintResult> {
+  if (own.status !== 'success') return { status: 'read_error' }
+  if (own.target === null || own.target === UNASSIGNED) return { status: 'no_player' }
+  // RLS returns only the caller's own settings row.
+  const settings = await supabase.from('user_settings').select('active_group_id').maybeSingle()
+  if (settings.error) return { status: 'read_error' }
+  const groupId = settings.data?.active_group_id
+  if (!groupId) return { status: 'no_active_crew' }
+
+  const [group, view] = await Promise.all([
+    supabase.from('groups').select('name').eq('id', groupId).is('archived_at', null).maybeSingle(),
+    supabase.rpc('get_crew_blueprint_view_v1', {
+      p_contract_version: 1, p_group_id: groupId, p_game_account_id: own.target,
+    }),
+  ])
+  if (group.error) return { status: 'read_error' }
+  if (!group.data) return { status: 'no_active_crew' }
+  const crewName = String(group.data.name)
+  if (view.error?.message === 'CREW_ACCESS_DENIED') return { status: 'not_joined', crewName, groupId }
+  const crewOwners = view.error ? null : parseCrewView(view.data, datasetVersion)
+  return crewOwners ? { status: 'success', crewName, groupId, crewOwners } : { status: 'read_error' }
+}
+
+export async function getBlueprintPageData(requestedPlayer?: unknown): Promise<BlueprintPageData> {
   try {
     const supabase = createSupabaseServerClient()
 
@@ -53,7 +90,7 @@ export async function getBlueprintPageData(): Promise<BlueprintPageData> {
     }
     const { dataset } = datasetResult
 
-    const [catalogPages, ownPages, crewPages] = await Promise.all([
+    const [catalogPages, { own, crew }] = await Promise.all([
       readAllPages(
         (from, to) => supabase
           .from('scmdb_blueprint_catalog')
@@ -64,33 +101,15 @@ export async function getBlueprintPageData(): Promise<BlueprintPageData> {
         BLUEPRINT_READ_PAGE_SIZE,
         Math.ceil(dataset.blueprintTotal / BLUEPRINT_READ_PAGE_SIZE) + 1,
       ),
-      // RLS returns only the caller's own rows (user_id = auth.uid()).
-      readAllPages(
-        (from, to) => supabase
-          .from('user_blueprint_ownership')
-          .select('blueprint_id')
-          .order('blueprint_id', { ascending: true })
-          .range(from, to),
-        BLUEPRINT_READ_PAGE_SIZE,
-        MAX_OWNERSHIP_PAGES,
-      ),
-      readAllPages(
-        (from, to) => supabase
-          .rpc('get_active_crew_blueprint_status')
-          .select('blueprint_id,status,crew_owner_nicknames')
-          .order('blueprint_id', { ascending: true })
-          .range(from, to),
-        BLUEPRINT_READ_PAGE_SIZE,
-        Math.ceil(dataset.blueprintTotal / BLUEPRINT_READ_PAGE_SIZE) + MAX_OWNERSHIP_PAGES,
-      ),
+      readOwn(supabase, requestedPlayer).then(async (own) => ({
+        own, crew: await readCrew(supabase, own, dataset.version),
+      })),
     ])
 
     return {
       catalog: catalogPages.ok ? blueprintCatalogResult(dataset, catalogPages.rows) : { status: 'read_error' },
-      own: ownPages.ok ? ownBlueprintOwnershipResult(ownPages.rows) : { status: 'read_error' },
-      crew: crewPages.ok
-        ? crewBlueprintStatusResult(crewPages.rows)
-        : crewPages.error ? crewBlueprintErrorResult(crewPages.error) : { status: 'read_error' },
+      own,
+      crew,
     }
   } catch {
     return unavailable

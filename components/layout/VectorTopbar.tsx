@@ -27,7 +27,7 @@ export async function VectorTopbar() {
 
   const [
     { data: profile },
-    { data: game },
+    { data: recheck },
     { data: appRole },
     crewContext,
   ] = await Promise.all([
@@ -42,7 +42,8 @@ export async function VectorTopbar() {
       .select('id')
       .eq('user_id', user.id)
       .eq('game_code', 'STAR_CITIZEN')
-      .eq('verification_status', 'VERIFIED')
+      .eq('verification_status', 'CONFLICT')
+      .limit(1)
       .maybeSingle(),
 
     supabase.rpc('get_my_app_role'),
@@ -81,12 +82,16 @@ export async function VectorTopbar() {
         <UnitControl />
       </div>
 
+      {recheck && (
+        <Link className="vector-topbar__login" href="/account/security#spielkonten">RSI-Bestätigung prüfen</Link>
+      )}
+
       <AccountDrawer
         nickname={nickname}
         groupName={activeGroup?.name}
         groupRole={activeGroup?.role}
         isAdmin={(appRole as AppRole) === 'SYSTEM_ADMIN'}
-        rsiLinked={Boolean(game)}
+        recheckNeeded={Boolean(recheck)}
       />
     </header>
   )
