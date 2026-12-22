@@ -4,11 +4,23 @@
 // All accounts, players and blueprints are synthetic.
 
 import assert from 'node:assert/strict'
-import { acquisition, guids, liveVersion, openWindow, uuid7 } from './blueprint-sync-fixture.mjs'
+import { acquisition, guids, liveVersion, openRelease, releaseIs, uuid7 } from './blueprint-sync-fixture.mjs'
 
 let counter = 0
 const v1 = { p_contract_version: 1 }
 const one = async promise => (await promise)[0]
+
+/** Moves one end of the current release to now instead of waiting for it. Nothing else changes. */
+const releaseTimes = d => {
+  const move = async (change, status) => {
+    await d.sql(`UPDATE private.blueprint_release_windows SET ${change} WHERE id = (private.blueprint_current_window()).id`)
+    await releaseIs(d.sql, status)
+  }
+  return {
+    begin: () => move('opened_at = created_at', 'OPEN'),
+    end: () => move(`valid_until = opened_at + interval '1 microsecond'`, 'EXPIRED'),
+  }
+}
 
 /** Shared helpers on top of a driver (see createSyncDriver). */
 export function helpers(d) {
@@ -387,8 +399,8 @@ export const scenarios = {
     await d.sql(`SELECT private.blueprint_window_extend(now() + interval '2 days')`); await rises('extended', 0)
     assert.equal((await one(d.sql('SELECT private.blueprint_window_close() AS s'))).s, 'REVOKED'); await rises('closed')
     await d.sql('SELECT private.blueprint_window_close()'); await rises('closed again', 0)
-    await d.sql(openWindow); await rises('opened')
-    await d.sql(openWindow); await rises('replaced')
+    await openRelease(d.sql); await rises('opened')
+    await openRelease(d.sql); await rises('replaced')
 
     // There and back again between two reads.
     const status = (value, version) => d.sql('UPDATE public.scmdb_blueprint_datasets SET status = $1 WHERE version = $2', [value, version])
@@ -409,7 +421,7 @@ export const scenarios = {
     assert.ok(await h.generation(a.session) > last, 'A, B, A')
     assert.equal((await h.state(a.session)).acquisition_window.status, 'REVOKED')
     await d.sql(`DELETE FROM public.scmdb_blueprint_datasets WHERE version = '9.9.9-live.2'`)
-    await d.sql(openWindow)
+    await openRelease(d.sql)
   },
 
   async 'the release: seven fields, its limits and nothing without it'(d, h) {
@@ -417,6 +429,7 @@ export const scenarios = {
     const shown = async () => (await h.state(a.session)).acquisition_window
     const open = (from, until, source = 'synthetic-test') =>
       d.sql(`SELECT private.blueprint_window_open('${liveVersion}', ${until}, $1, ${from}) AS status`, [source])
+    const { begin, end } = releaseTimes(d)
     const commit = async (pin, guid) => d.rpc(a.desktop, 'commit_blueprint_import_v1', acquisition(pin, a.players[0], guid))
     const prepared = await h.ok(a.desktop, 'prepare_blueprint_sync_v1', v1)
     const state = await h.state(a.session)
@@ -441,22 +454,23 @@ export const scenarios = {
       assert.equal((await commit(whileClosed)).error.hint, 'DISCARD')
 
       // Not yet begun: a pin from that time stays without effect afterwards.
-      await open("now() + interval '700 milliseconds'", "now() + interval '1 day'")
+      await open("now() + interval '1 hour'", "now() + interval '1 day'")
       assert.equal((await shown()).status, 'PENDING')
       const early = await h.pin(a.desktop)
       assert.equal((await commit(early)).error.code, 'ACQUISITION_WINDOW_CLOSED')
-      await new Promise(r => setTimeout(r, 900))
+      await begin()
       assert.equal((await shown()).status, 'OPEN')
       for (const pin of [prepared.read_pin, whileClosed, early]) assert.equal((await commit(pin)).error.code, 'SYNC_GENERATION_CHANGED')
 
       // Extending keeps a prepared find; the end closes, and then nothing can be extended.
-      await open('NULL', "now() + interval '900 milliseconds'")
+      await open('NULL', "now() + interval '1 day'")
+      await releaseIs(d.sql, 'OPEN')
       const kept = await h.pin(a.desktop)
-      await d.sql(`SELECT private.blueprint_window_extend(now() + interval '1500 milliseconds')`)
+      await d.sql(`SELECT private.blueprint_window_extend(now() + interval '2 days')`)
       await assert.rejects(d.sql('SELECT private.blueprint_window_extend(now())'), /WINDOW_NOT_EXTENDED/)
       assert.equal((await commit(kept)).data.results[0].effect, 'ADDED')
       const late = await h.pin(a.desktop)
-      await new Promise(r => setTimeout(r, 1700))
+      await end()
       assert.equal((await shown()).status, 'EXPIRED')
       assert.equal((await commit(late, guids.Y)).error.code, 'ACQUISITION_WINDOW_CLOSED')
       await assert.rejects(d.sql(`SELECT private.blueprint_window_extend(now() + interval '1 day')`), /WINDOW_NOT_OPEN/)
@@ -468,10 +482,56 @@ export const scenarios = {
       assert.equal((await h.ok(a.session, 'set_blueprint_state_v1',
         await h.set(a.session, a.players[0], await h.blueprint('Y'), 'OWNED'))).status, 'COMMITTED')
     } finally {
-      await d.sql(openWindow)
+      await openRelease(d.sql)
     }
     assert.equal((await h.counts(a.user)).states, 2)
     assert.equal((await h.commit(a.desktop, a.players[0], guids.Z)).results[0].effect, 'ADDED')
+  },
+
+  async 'the ends of a release: exact to the microsecond, and a pin from before the beginning never counts'(d, h) {
+    const a = await h.account('A-One')
+    const { begin, end } = releaseTimes(d)
+    // The rule itself, at given times: the beginning belongs to the release, the end does not.
+    const at = await d.sql(`SELECT private.blueprint_window_status(w, t) AS status
+      FROM (SELECT private.blueprint_current_window() AS w) c, LATERAL unnest(ARRAY[
+        (w).opened_at - interval '1 microsecond', (w).opened_at,
+        (w).valid_until - interval '1 microsecond', (w).valid_until]) WITH ORDINALITY u(t, n) ORDER BY n`)
+    assert.deepEqual(at.map(r => r.status), ['PENDING', 'OPEN', 'OPEN', 'EXPIRED'])
+
+    const prepare = () => h.ok(a.desktop, 'prepare_blueprint_sync_v1', v1)
+    const refused = (pin, code) => h.fails(a.desktop, 'commit_blueprint_import_v1', acquisition(pin, a.players[0]), code, 'DISCARD')
+    try {
+      await d.sql(`SELECT private.blueprint_window_open($1, now() + interval '1 day', 'synthetic-test', now() + interval '1 hour')`, [liveVersion])
+      const early = await prepare()
+      assert.equal(early.acquisition_window.status, 'PENDING', 'the answer with the pin says so itself')
+      await refused(early.read_pin, 'ACQUISITION_WINDOW_CLOSED')
+
+      // The beginning is no change of the counter. Only the status shows it.
+      await begin()
+      const open = await prepare()
+      assert.deepEqual([open.acquisition_window.status, open.sync_generation], ['OPEN', early.sync_generation])
+      await refused(early.read_pin, 'SYNC_GENERATION_CHANGED')
+      const none = await h.counts(a.user)
+      assert.deepEqual([none.states, none.events, none.used_pins], [0, 0, 0])
+      const request = acquisition(open.read_pin, a.players[0])
+      const answer = await h.ok(a.desktop, 'commit_blueprint_import_v1', request)
+      assert.equal(answer.results[0].effect, 'ADDED')
+      await refused(early.read_pin, 'SYNC_GENERATION_CHANGED')
+
+      // After the end: neither a pin from the release nor one from afterwards, also not in the next release.
+      const kept = await h.pin(a.desktop)
+      await end()
+      const late = await prepare()
+      assert.deepEqual([late.acquisition_window.status, late.sync_generation], ['EXPIRED', early.sync_generation])
+      for (const pin of [kept, late.read_pin]) await refused(pin, 'ACQUISITION_WINDOW_CLOSED')
+      assert.deepEqual(await h.ok(a.desktop, 'commit_blueprint_import_v1', request), answer, 'the stored answer stays')
+      await openRelease(d.sql)
+      for (const pin of [early.read_pin, kept, late.read_pin]) await refused(pin, 'SYNC_GENERATION_CHANGED')
+      const counts = await h.counts(a.user)
+      assert.deepEqual([counts.states, counts.events, counts.used_pins], [1, 1, 1])
+    } finally {
+      await openRelease(d.sql)
+    }
   },
 
   async 'a pause: a booked find keeps its answer, an old one is dropped, a new one is booked once'(d, h) {
@@ -489,7 +549,7 @@ export const scenarios = {
     await h.fails(a.desktop, 'commit_blueprint_import_v1', waiting, 'SYNC_GENERATION_CHANGED', 'DISCARD')
     await d.sql('SELECT private.blueprint_window_close()')
     assert.deepEqual(await h.ok(a.desktop, 'commit_blueprint_import_v1', booked), answer, 'the stored answer comes first')
-    await d.sql(openWindow)
+    await openRelease(d.sql)
     const fresh = acquisition(await h.pin(a.desktop), a.players[0], guids.Z)
     const first = await h.ok(a.desktop, 'commit_blueprint_import_v1', fresh)
     assert.deepEqual(await h.ok(a.desktop, 'commit_blueprint_import_v1', fresh), first)
@@ -512,7 +572,7 @@ export const scenarios = {
     // The dataset is back, its release is not.
     assert.equal((await h.state(a.session)).acquisition_window.status, 'REVOKED')
     await h.fails(a.desktop, 'commit_blueprint_import_v1', request, 'ACQUISITION_WINDOW_CLOSED', 'DISCARD')
-    await d.sql(openWindow)
+    await openRelease(d.sql)
     await h.fails(a.desktop, 'commit_blueprint_import_v1', request, 'SYNC_GENERATION_CHANGED', 'DISCARD')
     assert.equal((await h.counts(a.user)).states, 0)
   },
@@ -696,7 +756,7 @@ export const scenarios = {
       assert.deepEqual([view.complete, view.catalog], [false, null])
     } finally {
       await d.sql(`UPDATE public.scmdb_blueprint_datasets SET status = 'ACTIVE' WHERE status = 'SUPERSEDED'`)
-      await d.sql(openWindow)
+      await openRelease(d.sql)
     }
     await d.sql('DELETE FROM public.group_members WHERE group_id = $1 AND user_id = $2', [red, b.user.id])
     await h.fails(b.session, 'get_crew_blueprint_view_v1', h.view(red, b.players[0]), 'CREW_ACCESS_DENIED')
@@ -788,7 +848,7 @@ export const scenarios = {
     try {
       await commit(request, 'ACQUISITION_WINDOW_CLOSED', 'DISCARD')
     } finally {
-      await d.sql(openWindow)
+      await openRelease(d.sql)
     }
     await commit(request, 'SYNC_GENERATION_CHANGED', 'DISCARD')
     for (const { user } of [a, b]) {

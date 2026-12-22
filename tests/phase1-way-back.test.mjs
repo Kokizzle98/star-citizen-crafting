@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  acquisition, createSyncDriver, guids, openWindow, syncMigration, syncSwitchMigration, syncWindowMigration,
+  acquisition, createSyncDriver, guids, openRelease, syncMigration, syncSwitchMigration, syncWindowMigration,
   syncWindowRollback, uuid7, verificationMigration,
 } from './blueprint-sync-fixture.mjs'
 import { helpers } from './blueprint-sync-scenarios.mjs'
@@ -85,7 +85,7 @@ test('blueprints/004: the way back restores the previous functions and keeps the
   // Applied again: closed, the old pin is dead, and it works once it is opened.
   await d.db.exec(syncWindowMigration)
   await h.fails(a.desktop, 'commit_blueprint_import_v1', acquisition(pin, a.players[0], guids.Y), 'ACQUISITION_WINDOW_CLOSED', 'DISCARD')
-  await d.sql(openWindow)
+  await openRelease(d.sql)
   await h.fails(a.desktop, 'commit_blueprint_import_v1', acquisition(pin, a.players[0], guids.Y), 'SYNC_GENERATION_CHANGED', 'DISCARD')
   assert.equal((await h.commit(a.desktop, a.players[0], guids.Y)).results[0].effect, 'ADDED')
 
@@ -187,7 +187,7 @@ test('without a release and without the registered desktop client nothing is tak
   await register()
   assert.deepEqual([await attempt(desktop), await stored()], ['ACQUISITION_WINDOW_CLOSED', 0])
   await d.sql('DELETE FROM private.blueprint_desktop_client')
-  await d.sql(openWindow)
+  await openRelease(d.sql)
   assert.deepEqual([await attempt(desktop), await stored()], ['AUTH_REQUIRED', 0])
   // Only both together open the path, and only for the desktop.
   await register()

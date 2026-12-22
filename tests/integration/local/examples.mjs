@@ -2,7 +2,7 @@
 // real sign-in with OAuth 2.1 and PKCE, real tokens, real functions, synthetic
 // accounts. The membership comes from an invitation and its acceptance.
 
-import { acquisition, guids, liveVersion, openWindow, uuid7 } from '../../blueprint-sync-fixture.mjs'
+import { acquisition, guids, liveVersion, openRelease, releaseIs, uuid7 } from '../../blueprint-sync-fixture.mjs'
 import { helpers } from '../../blueprint-sync-scenarios.mjs'
 import { crewHelpers } from '../../crew-management-scenarios.mjs'
 import { desktopAuth } from '../blueprint-sync/desktop.mjs'
@@ -59,7 +59,7 @@ export async function recordExamples(stack) {
   await stack.sql('SELECT private.blueprint_window_close()')
   await call('Release withdrawn between prepare and commit', app, 'commit_blueprint_import_v1', beforeClose)
   await call('State with a withdrawn release: REVOKED', app, 'get_blueprint_state_v1', v1)
-  await stack.sql(openWindow)
+  await openRelease(stack.sql)
   await call('Released again: the find from before is not taken over', app, 'commit_blueprint_import_v1', beforeClose)
   const beforeExtend = await call('Prepare with the new release', app, 'prepare_blueprint_sync_v1', v1)
   await stack.sql(`SELECT private.blueprint_window_extend(now() + interval '2 days')`)
@@ -68,10 +68,10 @@ export async function recordExamples(stack) {
   await stack.sql(`SELECT private.blueprint_window_open('${liveVersion}', now() + interval '2 days', 'synthetic-test', now() + interval '1 day')`)
   await call('State before the release begins: PENDING', app, 'get_blueprint_state_v1', v1)
   await stack.sql(`SELECT private.blueprint_window_open('${liveVersion}', now() + interval '300 milliseconds', 'synthetic-test')`)
-  await new Promise(resolve => setTimeout(resolve, 500))
+  await releaseIs(stack.sql, 'EXPIRED')
   await call('State after the end of the release: EXPIRED', app, 'get_blueprint_state_v1', v1)
   await call('Commit after the end of the release', app, 'commit_blueprint_import_v1', acquisition(await h.pin(app), a2, guids.Z))
-  await stack.sql(openWindow)
+  await openRelease(stack.sql)
   const beforeCatalog = acquisition(await h.pin(app), a2, guids.Z)
   await stack.sql(`UPDATE public.scmdb_blueprint_datasets SET status = 'SUPERSEDED' WHERE version = '${liveVersion}'`)
   await stack.sql(`INSERT INTO public.scmdb_blueprint_datasets (source, channel, version, catalog_source_file, reward_source_file,
@@ -82,7 +82,7 @@ export async function recordExamples(stack) {
   await stack.sql(`UPDATE public.scmdb_blueprint_datasets SET status = 'ACTIVE' WHERE version = '${liveVersion}'`)
   await call('Back to the first dataset: the counter rose again, the old release stays closed', app, 'get_blueprint_state_v1', v1)
   await call('Commit prepared before the dataset changed there and back', app, 'commit_blueprint_import_v1', beforeCatalog)
-  await stack.sql(openWindow)
+  await openRelease(stack.sql)
 
   const red = await c.create(b.session)
   const invite = await c.invite(b, red, a)
