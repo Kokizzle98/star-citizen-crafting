@@ -2,11 +2,14 @@
 //
 // Checks a K1 package manifest against the PROPOSED draft DB_ENVIRONMENT_GOVERNANCE_V1_4
 // (docs/proposed/, sections 3, 4.2, 4.3 and 5) and the plan tests T-05 to T-08 and
-// T-33 to T-38. It only reads: the manifest bytes, Git objects of a local repository
-// and optionally the local mirror (payload rebuild through the WP-C runner).
-// It never writes, never talks to a database or the network, never reads secrets,
-// never merges and never decides anything: a PASS is evidence for the owner,
-// not a GO. Every uncertainty is a STOP.
+// T-33 to T-38. It reads the manifest bytes, Git objects of a local repository, the checked-out mirror
+// files and the installed typescript package.
+// Network: the ONLY network access is `git ls-remote` against the configured Git remote, a read-only freshness check of
+// the revisions it relies on (resolveFreshRef); nothing is fetched or written, and an unreachable remote is STOP, never
+// a silent fallback. It never talks to a database, Supabase, Vercel or any other service and never reads secrets.
+// Writes: only a private temporary snapshot directory for the payload rebuild, removed afterwards.
+// The WP-C runner is executed only in a permission-restricted child process on that snapshot (see rebuildPayload).
+// It never merges and never decides anything: a PASS is evidence for the owner, not a GO. Every uncertainty is a STOP.
 //
 // PROPOSED, NOT DECIDED: the manifest schema below (field names, hash objects, objects, runner and migration paths,
 // expected_deploy_trigger, UTF-8/LF rules) is this script's own proposal. The K1 plan does not fix a
@@ -41,12 +44,20 @@
 //   GO line: GO package=<id> workpackage=<id> target="<display name>" manifest-sha256=<64 hex>
 
 import { createHash } from 'node:crypto'
-import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { dirname, join, posix, resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 export const STEP_TYPES = ['SQL', 'OWNER_RPC', 'OWNER_MERGE', 'AUTO_DEPLOY']
+// PROPOSED mapping (V1_4 section 3.2, schema not decided): who acts for which step type, and where it acts.
+export const ACTOR_BY_TYPE = Object.freeze({ SQL: 'engineer', OWNER_RPC: 'owner', OWNER_MERGE: 'owner', AUTO_DEPLOY: 'automation' })
+export const MERGE_TARGET = 'main'
+// The only RPC an OWNER_RPC step may bind, with its exact signature (database/migrations/blueprints/001_*.sql).
+export const APPROVED_RPC = 'public.sync_scmdb_blueprint_catalog'
+export const APPROVED_RPC_SIGNATURE = 'text,text,text,text,text,integer,integer,integer,integer,integer,jsonb,jsonb'
+const COUNT_KEYS = ['blueprint_total', 'blueprint_valid', 'blueprint_review_required', 'reward_total', 'duplicate_source_rows']
 export const SEQUENCES = ['DB_FIRST', 'MERGE_FIRST']
 export const STEP_STATUSES = ['NOT_STARTED', 'STARTED', 'COMMITTED', 'FAILED', 'UNKNOWN', 'ROLLED_BACK']
 const GITOID_LENGTH = { sha1: 40, sha256: 64 }
@@ -93,7 +104,9 @@ export function checkAllHashes(manifest) {
   const walk = (node, path) => {
     if (Array.isArray(node)) return node.forEach((v, i) => walk(v, `${path}[${i}]`))
     if (node === null || typeof node !== 'object') {
-      if (typeof node === 'string' && /^[0-9a-fA-F]{8,}$/.test(node)) {
+      // A decimal game build number (field `build`, at most 12 digits) is not a hash; every other bare hex run is.
+      const isBuildNumber = /\.build$/.test(path) && /^\d{1,12}$/.test(String(node))
+      if (typeof node === 'string' && !isBuildNumber && /^[0-9a-fA-F]{8,}$/.test(node)) {
         findings.push(stop('HASH_UNTYPED', `${path}: bare hex string looks like a hash without type; use a typed hash statement`))
       }
       return
@@ -186,6 +199,27 @@ export function checkNoLocation(manifest) {
 }
 
 /** Structure, sequence rule, step lines and DEVELOP evidence (sections 3.1, 3.2, 4.2.2). */
+/**
+ * The chosen sequence must follow from the ordered step list (V1_4 4.2.1 to 4.2.3, PROPOSED):
+ * DB_FIRST = every DB step (SQL, OWNER_RPC) before every OWNER_MERGE and AUTO_DEPLOY;
+ * MERGE_FIRST = at least one OWNER_MERGE and one AUTO_DEPLOY, all of them before every DB step.
+ * An AUTO_DEPLOY never precedes the OWNER_MERGE it depends on.
+ */
+export function checkSequenceOrder(sequence, steps) {
+  const findings = []
+  const db = steps.filter(x => x?.type === 'SQL' || x?.type === 'OWNER_RPC')
+  const rel = steps.filter(x => x?.type === 'OWNER_MERGE' || x?.type === 'AUTO_DEPLOY')
+  const lastDb = Math.max(0, ...db.map(x => x.order))
+  const firstDb = db.length ? Math.min(...db.map(x => x.order)) : Infinity
+  if (sequence === 'DB_FIRST') {
+    for (const x of rel) if (x.order < lastDb) findings.push(stop('SEQUENCE_ORDER', `DB_FIRST: ${x.type} step ${x.id} stands before a database step`))
+  } else if (sequence === 'MERGE_FIRST') {
+    if (!steps.some(x => x?.type === 'OWNER_MERGE') || !steps.some(x => x?.type === 'AUTO_DEPLOY')) findings.push(stop('SEQUENCE_ORDER', 'MERGE_FIRST needs an OWNER_MERGE and an AUTO_DEPLOY step'))
+    for (const x of rel) if (x.order > firstDb) findings.push(stop('SEQUENCE_ORDER', `MERGE_FIRST: ${x.type} step ${x.id} stands after a database step`))
+  }
+  return findings
+}
+
 export function checkManifestStructure(manifest, { successorInForce = false, rehearsal = false } = {}) {
   const findings = []
   const need = (cond, code, message) => { if (!cond) findings.push(stop(code, message)) }
@@ -220,6 +254,8 @@ export function checkManifestStructure(manifest, { successorInForce = false, reh
     findings.push(stop('MANIFEST_STRUCTURE', 'steps must be a non-empty ordered list'))
     return findings
   }
+  if (!/^(PRODUCTION|DEVELOP) - \S/.test(String(manifest.target_display_name ?? ''))) findings.push(stop('TARGET_INVALID', 'target_display_name must name the environment: "PRODUCTION - <name>" or "DEVELOP - <name>"'))
+  if (SEQUENCES.includes(manifest.sequence)) findings.push(...checkSequenceOrder(manifest.sequence, steps))
   const ids = new Set()
   steps.forEach((step, i) => {
     const p = `$.steps[${i}]`
@@ -230,6 +266,11 @@ export function checkManifestStructure(manifest, { successorInForce = false, reh
     need(step.order === i + 1, 'STEP_ORDER', `${p}.order must be ${i + 1} (ordered list, no gaps)`)
     need(STEP_TYPES.includes(step.type), 'STEP_TYPE', `${p}.type must be one of ${STEP_TYPES.join(', ')}`)
     for (const key of ['actor', 'target']) need(isString(step[key]), 'STEP_BINDING', `${p}.${key} missing (partial binding)`)
+    if (STEP_TYPES.includes(step.type)) {
+      need(step.actor === ACTOR_BY_TYPE[step.type], 'STEP_ACTOR', `${p}: a ${step.type} step is carried out by ${ACTOR_BY_TYPE[step.type]}, not ${JSON.stringify(step.actor)}`)
+      const wanted = step.type === 'SQL' || step.type === 'OWNER_RPC' ? manifest.target_display_name : MERGE_TARGET
+      need(step.target === wanted, 'STEP_TARGET', `${p}: target ${JSON.stringify(step.target)} must be ${JSON.stringify(wanted)}${step.type === 'SQL' || step.type === 'OWNER_RPC' ? ' (the package target)' : ''}`)
+    }
     need(Array.isArray(step.depends_on), 'STEP_BINDING', `${p}.depends_on missing (dependency statement)`)
     need(typeof step.resumable_after_stop === 'boolean', 'STEP_BINDING', `${p}.resumable_after_stop must be true or false`)
     need(isString(step.expected_state) && isString(step.postcheck), 'STEP_BINDING', `${p}.expected_state and postcheck missing`)
@@ -264,7 +305,20 @@ export function checkManifestStructure(manifest, { successorInForce = false, reh
         const err = checkHashStatement(step[key], key.endsWith('sha256') ? 'SHA256' : 'GITOID', `${p}.${key}`)
         if (err) findings.push(stop('HASH_INVALID', err))
       }
-      need(isString(step.rpc) && step.rpc.startsWith('public.'), 'STEP_BINDING', `${p}.rpc must be schema-qualified`)
+      need(step.rpc === APPROVED_RPC, 'RPC_NOT_APPROVED', `${p}.rpc must be exactly ${APPROVED_RPC}`)
+      need(step.rpc_signature === APPROVED_RPC_SIGNATURE, 'RPC_NOT_APPROVED', `${p}.rpc_signature must be exactly ${APPROVED_RPC_SIGNATURE}`)
+      need(step.channel === 'LIVE', 'OWNER_RPC_BINDING', `${p}.channel must be LIVE (LIVE and PTU are never mixed)`)
+      need(isString(step.build) && String(step.expect_version).includes(step.build), 'OWNER_RPC_BINDING', `${p}.build must be the build number contained in expect_version`)
+      {
+        const e = checkHashStatement(step.upstream_sha_gitoid, 'GITOID', `${p}.upstream_sha_gitoid`)
+        if (e) findings.push(stop('HASH_INVALID', e))
+        const t = checkHashStatement(step.typescript_package_sha256, 'SHA256', `${p}.typescript_package_sha256`)
+        if (t) findings.push(stop('HASH_INVALID', t))
+      }
+      need(step.expected_counts && COUNT_KEYS.every(k => Number.isInteger(step.expected_counts[k])), 'OWNER_RPC_BINDING', `${p}.expected_counts needs integers: ${COUNT_KEYS.join(', ')}`)
+      need(Array.isArray(step.raw_files) && step.raw_files.length === 2 && step.raw_files.every(x => isString(x?.path)), 'OWNER_RPC_BINDING', `${p}.raw_files must list the two raw channel files (path and sha256)`)
+      if (Array.isArray(step.raw_files)) step.raw_files.forEach((x, k) => { const e = checkHashStatement(x?.sha256, 'SHA256', `${p}.raw_files[${k}].sha256`); if (e) findings.push(stop('HASH_INVALID', e)) })
+      need(isString(step.production_precheck), 'OWNER_RPC_BINDING', `${p}.production_precheck missing`)
       need(isString(step.expect_version), 'STEP_BINDING', `${p}.expect_version missing`)
       need(isString(step.runner_file_path) && isString(step.migration_file_path) && isString(step.mirror_manifest_path), 'STEP_BINDING', `${p}.runner_file_path, migration_file_path and mirror_manifest_path missing`)
       if (!Array.isArray(step.payload_inputs) || step.payload_inputs.length === 0) {
@@ -276,6 +330,16 @@ export function checkManifestStructure(manifest, { successorInForce = false, reh
           if (err) findings.push(stop('HASH_INVALID', err))
         })
       }
+    }
+    if (step.type === 'AUTO_DEPLOY') {
+      // Never executable and never observed by this script; only its binding to the merge it follows is checked.
+      need(rehearsal === true, 'AUTO_DEPLOY_NOT_EXECUTABLE', `${p}: AUTO_DEPLOY follows an OWNER_MERGE, which is not executable (WP-I); allowed only as an explicit rehearsal`)
+      need(isString(step.expected_deploy_event), 'STEP_BINDING', `${p}.expected_deploy_event missing`)
+      const merge = steps.find(x => x?.type === 'OWNER_MERGE' && (step.depends_on ?? []).includes(x.id))
+      if (!merge) findings.push(stop('AUTO_DEPLOY_BINDING', `${p}: must depend on an OWNER_MERGE step`))
+      const e = checkHashStatement(step.observed_commit_tree_gitoid, 'GITOID', `${p}.observed_commit_tree_gitoid`)
+      if (e) findings.push(stop('HASH_INVALID', e))
+      else if (merge && merge.expected_merge_tree_gitoid?.value !== step.observed_commit_tree_gitoid.value) findings.push(stop('AUTO_DEPLOY_BINDING', `${p}: the deployed tree must be the merge step's expected merge tree`))
     }
     if (step.type === 'OWNER_MERGE') {
       need(rehearsal === true, 'OWNER_MERGE_NOT_EXECUTABLE', `${p}: OWNER_MERGE is not executable (WP-I safeguard unproven; the first K1 package excludes it); allowed only as an explicit rehearsal`)
@@ -291,6 +355,8 @@ export function checkManifestStructure(manifest, { successorInForce = false, reh
   steps.forEach((step, i) => {
     for (const dep of step?.depends_on ?? []) {
       need(ids.has(dep) && dep !== step.id, 'STEP_BINDING', `$.steps[${i}].depends_on references unknown step ${JSON.stringify(dep)}`)
+      const target = steps.find(x => x?.id === dep)
+      if (target && !(target.order < step.order)) findings.push(stop('STEP_ORDER', `$.steps[${i}] depends on ${dep}, which does not come earlier in the order`))
     }
   })
   return findings
@@ -401,6 +467,23 @@ export function checkDevelopBinding(manifest, git, developRef) {
   for (const key of ['develop_head_gitoid', 'develop_tree_gitoid', 'base_main_gitoid']) {
     if (manifest[key]?.algorithm !== algorithm) findings.push(stop('GITOID_ALGORITHM', `${key} states ${manifest[key]?.algorithm}, repository uses ${algorithm}`))
   }
+  return findings
+}
+
+/** Every GITOID anywhere in the manifest must use the repository's object format before any value reaches Git. */
+export function checkGitoidFormats(manifest, git) {
+  const algorithm = git.objectFormat()
+  const findings = []
+  const walk = (node, path) => {
+    if (Array.isArray(node)) return node.forEach((v, i) => walk(v, `${path}[${i}]`))
+    if (!node || typeof node !== 'object') return
+    if (node.type === 'GITOID' && 'value' in node) {
+      if (node.algorithm !== algorithm) findings.push(stop('GITOID_ALGORITHM', `${path}: GITOID states ${node.algorithm}, the repository uses ${algorithm}`))
+      return
+    }
+    for (const [k, v] of Object.entries(node)) walk(v, `${path}.${k}`)
+  }
+  walk(manifest, '$')
   return findings
 }
 
@@ -717,36 +800,43 @@ export function verifyBoundInputs(git, root, commit, inputs) {
 
 // The only runner path this checker will ever execute; it is fixed here, not chosen by the manifest.
 export const TRUSTED_RUNNER_PATH = 'scripts/sync-scmdb-blueprint-catalog.mjs'
+const DRIVER_PATH = fileURLToPath(new URL('./k1-payload-driver.mjs', import.meta.url))
 // Static imports the runner may have. Anything else (extra modules, dynamic loading, process or code evaluation) is STOP.
 const RUNNER_IMPORT_ALLOWLIST = new Set(['node:crypto', 'node:fs/promises', 'node:path', 'node:url', 'typescript'])
 // The only dynamic imports the runner may contain: the transpiled repository modules, and the database client that
-// only run() creates (the payload rebuild never calls it).
+// only run() creates. The sandbox has no such module and no environment, so it cannot be reached during the rebuild.
 const RUNNER_DYNAMIC_IMPORTS = ['import(await loadTsModule(root, file, cache))', "import('@supabase/supabase-js')"]
 
 /**
- * The runner source must stay inside a narrow, readable shape: only allow-listed static imports, exactly one
- * dynamic import of the transpiled repository modules, no require/eval/Function/child_process/worker use.
- * The same applies to the bound TypeScript closure: relative imports only.
+ * Static shape check of the runner source and its bound TypeScript closure. This is a screening step, not the
+ * security boundary: the boundary is the sandbox that actually runs the code (see rebuildPayload).
+ * All static import forms are covered, including side-effect imports (import 'x') and re-exports (export ... from 'x').
  */
 export function checkRunnerSource(runnerText, tsTexts = {}) {
   const findings = []
-  const specs = [...runnerText.matchAll(/(?:^|\n)\s*import\s+(?:[^'"\n]*?\s+from\s+)?(['"])([^'"]+)\1/g)].map(m => m[2])
-  for (const spec of specs) if (!RUNNER_IMPORT_ALLOWLIST.has(spec)) findings.push(stop('RUNNER_IMPORT_NOT_ALLOWED', `runner imports ${JSON.stringify(spec)}, which is not on the allow list`))
-  const dynamic = runnerText.match(/\bimport\s*\(/g) ?? []
+  const bad = message => findings.push(stop('RUNNER_IMPORT_NOT_ALLOWED', message))
+  const specs = [
+    ...runnerText.matchAll(/(?:^|\n)\s*(?:import|export)\b[^'"\n;()]*?\bfrom\s*(['"])([^'"]+)\1/g),
+    ...runnerText.matchAll(/(?:^|\n)\s*import\s*(['"])([^'"]+)\1/g)
+  ]
+  for (const m of specs) {
+    if (!RUNNER_IMPORT_ALLOWLIST.has(m[2])) bad(`runner imports ${JSON.stringify(m[2])}, which is not on the allow list`)
+  }
   let rest = runnerText
   for (const known of RUNNER_DYNAMIC_IMPORTS) rest = rest.replace(known, '')
-  if (!runnerText.includes(RUNNER_DYNAMIC_IMPORTS[0]) || (rest.match(/\bimport\s*\(/g) ?? []).length !== 0 || dynamic.length > RUNNER_DYNAMIC_IMPORTS.length) {
-    findings.push(stop('RUNNER_IMPORT_NOT_ALLOWED', 'runner uses a dynamic import other than the two known ones (transpiled repository modules, database client)'))
+  if (!runnerText.includes(RUNNER_DYNAMIC_IMPORTS[0]) || (rest.match(/\bimport\s*\(/g) ?? []).length !== 0) {
+    bad('runner uses a dynamic import other than the two known ones (transpiled repository modules, database client)')
   }
   for (const word of ['require(', 'createRequire', 'eval(', 'new Function', 'child_process', 'worker_threads', 'node:vm', 'process.binding', 'import.meta.resolve']) {
-    if (runnerText.includes(word)) findings.push(stop('RUNNER_IMPORT_NOT_ALLOWED', `runner source contains ${word}`))
+    if (runnerText.includes(word)) bad(`runner source contains ${word}`)
   }
   for (const [file, raw] of Object.entries(tsTexts)) {
     const text = raw.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1')
-    for (const m of text.matchAll(/(?:^|\n)\s*(?:import|export)\b[^'"\n;]*?\bfrom\s+(['"])([^'"]+)\1/g)) {
-      if (!/^\.{1,2}\//.test(m[2]) && !/^\s*(?:import|export)\s+type\b/.test(m[0])) findings.push(stop('RUNNER_IMPORT_NOT_ALLOWED', `${file} imports ${JSON.stringify(m[2])}; only relative imports are bound`))
+    for (const m of text.matchAll(/(?:^|\n)\s*(?:import|export)\b[^'"\n;]*?\bfrom\s*(['"])([^'"]+)\1/g)) {
+      if (!/^\.{1,2}\//.test(m[2]) && !/^\s*(?:import|export)\s+type\b/.test(m[0])) bad(`${file} imports ${JSON.stringify(m[2])}; only relative imports are bound`)
     }
-    if (/\bimport\s*\(|\brequire\s*\(/.test(text)) findings.push(stop('RUNNER_IMPORT_NOT_ALLOWED', `${file} loads modules dynamically`))
+    for (const m of text.matchAll(/(?:^|\n)\s*import\s*(['"])([^'"]+)\1/g)) bad(`${file} has a side-effect import of ${JSON.stringify(m[2])}; side-effect imports are not bound`)
+    if (/\bimport\s*\(|\brequire\s*\(|\bimport\s+\w+\s*=\s*require\b/.test(text)) bad(`${file} loads modules dynamically`)
   }
   return findings
 }
@@ -754,7 +844,8 @@ export function checkRunnerSource(runnerText, tsTexts = {}) {
 /**
  * Which TypeScript Node would load for the runner: the first node_modules/typescript found walking up from the
  * runner's directory (not only the runner root). It must be the one at the runner root and have the version
- * pinned by the bound lock file; a nearer or different installation is STOP. Bytes are not hashed (open limit).
+ * pinned by the bound lock file; a nearer or different installation is STOP. The package bytes are bound
+ * separately (typescript_package_sha256, checked while the snapshot is taken).
  */
 export function checkTypescriptPin(git, root, commit, runnerPath) {
   try {
@@ -778,11 +869,35 @@ export function checkTypescriptPin(git, root, commit, runnerPath) {
 }
 
 /**
- * Everything that must hold BEFORE the runner may be imported. Pure checks, nothing is executed:
+ * Digest of an installed package directory: SHA-256 over "<posix path>\0<file sha256>\n" for every file in sorted
+ * path order. Symbolic links and special files are refused. With `copyTo` the same bytes that were hashed are written
+ * there (read once, hashed, written: no gap in which they can change).
+ */
+export function packageTreeDigest(dir, copyTo = null) {
+  const lines = []
+  const walk = rel => {
+    for (const entry of readdirSync(join(dir, rel), { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+      const r = rel ? `${rel}/${entry.name}` : entry.name
+      if (entry.isDirectory()) walk(r)
+      else if (entry.isFile()) {
+        const bytes = readFileSync(join(dir, r))
+        lines.push(`${r}\0${sha256Hex(bytes)}\n`)
+        if (copyTo) { mkdirSync(dirname(join(copyTo, r)), { recursive: true }); writeFileSync(join(copyTo, r), bytes, { mode: 0o444 }) }
+      } else throw new Error(`${r}: links and special files are not allowed in a bound package`)
+    }
+  }
+  walk('')
+  lines.sort()
+  return sha256Hex(Buffer.from(lines.join('')))
+}
+
+/**
+ * Everything that must hold BEFORE the runner may be run. Pure checks, nothing is executed:
  * the runner path is the fixed trusted path; the runner commit is the head of, or an ancestor of, the
  * live-verified develop ref (the reviewed and merged line; the manifest alone cannot nominate code);
- * payload_inputs equal the derived file set; every input is byte-identical to the bound blob and the
- * file on disk; the runner source stays inside the import allow list; typescript resolves to the pinned one.
+ * payload_inputs equal the derived file set; the raw channel files equal the derived mirror files;
+ * every input is byte-identical to the bound blob and the file on disk; the runner source stays inside the
+ * import allow list; typescript resolves to the pinned installation.
  */
 export function prepareRunner(step, { git, root, developRef }) {
   const commit = step.runner_commit_gitoid.value
@@ -808,35 +923,83 @@ export function prepareRunner(step, { git, root, developRef }) {
   if (!step.payload_inputs.some(x => x.path === step.runner_file_path && x.sha256.value === step.runner_file_sha256?.value)) {
     findings.push(stop('RUNNER_INPUT_MISMATCH', `step ${step.id}: the bound runner file hash is not the one listed in payload_inputs`))
   }
+  // The raw channel files: exactly the mirror data files the rebuild reads, with the hashes of payload_inputs.
+  const mirrorDir = `${posix.dirname(step.mirror_manifest_path)}/`
+  const rawExpected = derived.filter(x => x.startsWith(mirrorDir) && x !== step.mirror_manifest_path)
+  const rawBound = (step.raw_files ?? []).map(x => x.path).sort()
+  if (JSON.stringify(rawBound) !== JSON.stringify(rawExpected)) findings.push(stop('RAW_FILES_MISMATCH', `step ${step.id}: raw_files ${JSON.stringify(rawBound)} differ from the channel files the rebuild reads ${JSON.stringify(rawExpected)}`))
+  for (const raw of step.raw_files ?? []) {
+    const input = step.payload_inputs.find(x => x.path === raw.path)
+    if (!input || input.sha256.value !== raw.sha256?.value) findings.push(stop('RAW_FILES_MISMATCH', `step ${step.id}: raw file ${raw.path} hash differs from payload_inputs`))
+  }
   const text = path => git.blobBytes(git.blobOid(commit, path)).toString('utf8')
   const tsTexts = Object.fromEntries(derived.filter(x => x.endsWith('.ts')).map(x => [x, text(x)]))
   findings.push(...checkRunnerSource(text(step.runner_file_path), tsTexts))
+  // The migration that defines the RPC must contain the approved function with its exact signature.
+  const migration = text(step.migration_file_path).replace(/\s+/g, '').toLowerCase()
+  if (!migration.includes(`${APPROVED_RPC}(${APPROVED_RPC_SIGNATURE})`)) findings.push(stop('RPC_NOT_IN_MIGRATION', `step ${step.id}: the bound migration does not contain ${APPROVED_RPC}(${APPROVED_RPC_SIGNATURE})`))
   return findings
 }
 
 /**
- * Rebuilds the payload with exactly the bound runner. Callers must have run prepareRunner for every step and
- * must call this only when NO finding exists anywhere; the function re-runs prepareRunner itself and returns
- * before any import if it finds anything, and re-hashes all inputs right before the import and after the rebuild.
+ * Runs the payload rebuild: the only place where bound code executes.
+ *  - Callers run prepareRunner for every step and call this only when no finding exists anywhere; it re-runs
+ *    prepareRunner itself and returns before touching anything if it finds something.
+ *  - The bytes that run are the bytes that were verified: every input and the whole TypeScript package are read once,
+ *    hashed against the Git blob and the bound hash, and written into a private snapshot directory; the runner runs
+ *    from that snapshot, not from the working copy (no time-of-check/time-of-use gap on the working copy).
+ *  - The runner runs in a separate Node process under the permission model: read access to the snapshot only, no
+ *    file writes, no child processes, no workers, no native addons; an empty environment (no secrets), fetch disabled.
+ *    The database client module is not in the snapshot, so it cannot be loaded.
+ *  - Limits (stated, not hidden): Node's permission model has no network switch, so the absence of network access
+ *    rests on the import allow list plus disabled fetch, not on the operating system; the snapshot directory is
+ *    private but belongs to the same user, so a hostile process of that user is outside what this guards against;
+ *    the Node binary itself is trusted.
+ * `spawn` is injectable so tests can prove that nothing is started after a STOP.
  */
-export async function rebuildPayload(step, { git, root, developRef }) {
+export async function rebuildPayload(step, { git, root, developRef, spawn = spawnSync }) {
   const pre = prepareRunner(step, { git, root, developRef })
   if (pre.length) return pre
-  const runner = await import(pathToFileURL(join(root, step.runner_file_path)).href)
-  const built = await runner.buildPinnedLivePayload({ root: pathToFileURL(`${resolve(root)}/`) })
-  const sha = runner.serializeSyncPayload(built.payload).sha256
-  const findings = []
-  const locationKey = [...payloadKeyNames(built.payload)].find(k => /locat/i.test(k))
-  if (locationKey || /locat/i.test(step.rpc ?? '')) findings.push(stop('LOCATION_IN_PACKAGE', `payload or RPC carries a location field (${locationKey ?? step.rpc}); excluded`))
-  if (sha !== step.payload_sha256?.value) findings.push(stop('PAYLOAD_MISMATCH', `payload rebuilt with the bound runner (${sha}) differs from the bound SHA256`))
-  if (step.expect_version !== built.pin?.version) findings.push(stop('VERSION_MISMATCH', `pinned version ${built.pin?.version} differs from the bound expect_version`))
-  findings.push(...verifyBoundInputs(git, root, step.runner_commit_gitoid.value, step.payload_inputs).map(f => ({ ...f, message: `changed during the rebuild: ${f.message}` })))
-  return findings
+  const commit = step.runner_commit_gitoid.value
+  const snapshot = join(mkdtempSync(join(tmpdir(), 'k1-rebuild-')), 'root')
+  try {
+    mkdirSync(snapshot, { recursive: true })
+    const findings = []
+    for (const input of step.payload_inputs) {
+      const bytes = readFileSync(join(root, input.path))
+      const sha = sha256Hex(bytes)
+      const blob = sha256Hex(git.blobBytes(git.blobOid(commit, input.path)))
+      if (sha !== blob || sha !== input.sha256.value) { findings.push(stop('INPUT_DISK_MISMATCH', `${input.path}: the bytes read for the snapshot differ from the Git blob or the bound SHA256`)); continue }
+      mkdirSync(dirname(join(snapshot, input.path)), { recursive: true })
+      writeFileSync(join(snapshot, input.path), bytes, { mode: 0o444 })
+    }
+    const digest = packageTreeDigest(join(root, 'node_modules/typescript'), join(snapshot, 'node_modules/typescript'))
+    if (digest !== step.typescript_package_sha256.value) findings.push(stop('TYPESCRIPT_BYTES_MISMATCH', `step ${step.id}: the installed typescript package digest ${digest} differs from the bound typescript_package_sha256`))
+    if (findings.length) return findings
+    writeFileSync(join(snapshot, 'package.json'), '{"type":"module"}\n')
+    const run = spawn(process.execPath, ['--permission', `--allow-fs-read=${snapshot}`, `--allow-fs-read=${DRIVER_PATH}`, '--no-experimental-fetch', DRIVER_PATH, snapshot, step.runner_file_path],
+      { env: {}, cwd: snapshot, encoding: 'utf8', timeout: 180_000, maxBuffer: 16 * 1024 * 1024 })
+    if (run.error || run.status !== 0) return [stop('SANDBOX_RUN_FAILED', `step ${step.id}: the sandboxed payload rebuild failed (${run.error?.message ?? `exit ${run.status}`}: ${String(run.stderr ?? '').split('\n').find(Boolean) ?? 'no message'}); STOP`)]
+    let facts
+    try { facts = JSON.parse(run.stdout) } catch { return [stop('SANDBOX_RUN_FAILED', `step ${step.id}: the sandboxed rebuild returned unreadable output; STOP`)] }
+    const out = []
+    const locationKey = (facts.keyNames ?? []).find(k => /locat/i.test(k))
+    if (locationKey || /locat/i.test(step.rpc ?? '')) out.push(stop('LOCATION_IN_PACKAGE', `payload or RPC carries a location field (${locationKey ?? step.rpc}); excluded`))
+    if (facts.sha256 !== step.payload_sha256?.value) out.push(stop('PAYLOAD_MISMATCH', `payload rebuilt with the bound runner (${facts.sha256}) differs from the bound SHA256`))
+    if (step.expect_version !== facts.version) out.push(stop('VERSION_MISMATCH', `pinned version ${facts.version} differs from the bound expect_version`))
+    if (facts.channel !== step.channel) out.push(stop('CHANNEL_MISMATCH', `payload channel ${facts.channel} differs from the bound channel ${step.channel}`))
+    for (const key of COUNT_KEYS) if (facts.counts?.[key] !== step.expected_counts[key]) out.push(stop('COUNT_MISMATCH', `payload ${key} is ${facts.counts?.[key]}, bound ${step.expected_counts[key]}`))
+    const rawNames = (step.raw_files ?? []).map(x => posix.basename(x.path)).sort()
+    if (JSON.stringify([facts.catalogFile, facts.rewardFile].sort()) !== JSON.stringify(rawNames)) out.push(stop('RAW_FILES_MISMATCH', 'the source files named in the payload differ from the bound raw_files'))
+    return out
+  } finally {
+    rmSync(dirname(snapshot), { recursive: true, force: true })
+  }
 }
 
 // --- CLI -----------------------------------------------------------------------------
 
-const MODES = ['bind', 'continue', 'pre-merge', 'post-merge']
+const MODES = ['bind', 'continue', 'pre-merge', 'post-merge', 'typescript-digest']
 
 function parseCli(argv) {
   const o = { sql: [], rehearsal: false }
@@ -859,6 +1022,7 @@ function parseCli(argv) {
     }
   }
   if (!MODES.includes(o.mode)) throw new Error(`--mode ${MODES.join('|')} is required`)
+  if (o.mode === 'typescript-digest') { if (!o.repo) throw new Error('--mode typescript-digest needs --repo'); return o }
   if (!o.manifest) throw new Error('--manifest <file> is required')
   const need = names => { for (const n of names) if (!o[n] || (Array.isArray(o[n]) && !o[n].length)) throw new Error(`--mode ${o.mode} needs --${n.replace(/[A-Z]/g, c => `-${c.toLowerCase()}`)}`) }
   if (o.mode === 'bind') need(['goLine', 'repo', 'developRef'])
@@ -871,11 +1035,19 @@ function parseCli(argv) {
   return o
 }
 
-export async function main(argv, { out = s => process.stdout.write(s), err = s => process.stderr.write(s) } = {}) {
+export async function main(argv, { out = s => process.stdout.write(s), err = s => process.stderr.write(s), spawn } = {}) {
   let o
   try { o = parseCli(argv) } catch (e) { err(`USAGE: ${e.message}\n`); return 1 }
-  const bytes = readFileSync(o.manifest)
+  if (o.mode === 'typescript-digest') {
+    try { out(`typescript_package_sha256 of ${join(o.repo, 'node_modules/typescript')}: ${packageTreeDigest(join(o.repo, 'node_modules/typescript'))}\n`); return 0 } catch (e) { err(`STOP TYPESCRIPT_UNKNOWN: ${String(e.message).split('\n')[0]}\n`); return 2 }
+  }
+  let bytes
+  try { bytes = readFileSync(o.manifest) } catch (e) {
+    err(`STOP MANIFEST_UNREADABLE: cannot read the manifest file ${JSON.stringify(o.manifest)} (${e.code ?? e.message}); nothing was checked\n`)
+    return 2
+  }
   const checked = checkManifest(bytes, { rehearsal: o.rehearsal })
+  const m0 = checked.manifest
   const findings = [...checked.findings]
   const ran = ['manifest bytes, structure, hashes, self reference, location']
   out(`manifest sha256 (external value for the GO line): ${checked.sha256}\n`)
@@ -885,6 +1057,8 @@ export async function main(argv, { out = s => process.stdout.write(s), err = s =
     try {
       if (o.mode === 'bind') {
         const git = gitReader(o.repo)
+        const formatFindings = checkGitoidFormats(m, git)
+        if (formatFindings.length) { findings.push(...formatFindings); throw Object.assign(new Error('GITOID format'), { handled: true }) }
         findings.push(...checkGoLine(o.goLine, bytes, m)); ran.push('GO line binding')
         findings.push(...checkDevelopBinding(m, git, o.developRef)); ran.push('develop head/tree/algorithm against the live remote')
         const files = {}
@@ -895,12 +1069,12 @@ export async function main(argv, { out = s => process.stdout.write(s), err = s =
           findings.push(...checkGitArtifact(git, step.runner_commit_gitoid.value, step.runner_file_path, { gitoid: step.runner_file_gitoid, sha256: step.runner_file_sha256 }, `step ${step.id} runner`))
           findings.push(...checkGitArtifact(git, m.develop_head_gitoid.value, step.migration_file_path, { sha256: step.migration_sha256 }, `step ${step.id} migration`))
           findings.push(...prepareRunner(step, { git, root: o.repo, developRef: o.developRef }))
-          ran.push(`step ${step.id}: runner trust (fixed path, ancestor of develop), Git blobs, all payload inputs byte-identical, import allow list, typescript resolution`)
+          ran.push(`step ${step.id}: runner trust (fixed path, ancestor of develop), approved RPC in the bound migration, Git blobs, all payload inputs byte-identical, import allow list, typescript resolution`)
         }
         // Nothing is imported or executed while any STOP exists anywhere above.
         if (findings.length === 0) {
-          for (const step of rpcSteps) findings.push(...await rebuildPayload(step, { git, root: o.repo, developRef: o.developRef }))
-          if (rpcSteps.length) ran.push('payload rebuilt with exactly the verified runner')
+          for (const step of rpcSteps) findings.push(...await rebuildPayload(step, { git, root: o.repo, developRef: o.developRef, ...(spawn ? { spawn } : {}) }))
+          if (rpcSteps.length) ran.push('payload rebuilt from a verified byte snapshot of exactly that runner, in a permission-restricted process')
         }
       } else if (o.mode === 'continue') {
         const state = JSON.parse(readFileSync(o.state, 'utf8'))
@@ -918,12 +1092,13 @@ export async function main(argv, { out = s => process.stdout.write(s), err = s =
         }
       }
     } catch (e) {
-      findings.push(stop('CHECK_FAILED', `a read-only check failed and is treated as STOP: ${String(e.message).split('\n')[0]}`))
+      if (!e.handled) findings.push(stop('CHECK_FAILED', e.code ? `a read-only check failed and is treated as STOP: ${e.code} for ${JSON.stringify(e.path ?? 'a file')} (missing or unreadable input)` : `a read-only check failed and is treated as STOP: ${String(e.message).split('\n')[0]}`))
     }
   }
   for (const f of findings) out(`STOP ${f.code}: ${f.message}\n`)
+  const autoDeploy = m0?.steps?.some(x => x.type === 'AUTO_DEPLOY') ? ' AUTO_DEPLOY steps are validated for their binding only; this script never observes a deployment.' : ''
   const limits = {
-    bind: ' Limits: location exclusion is a textual and declared-object check plus an ATTESTED dependency review; effects of referenced database objects (functions, views, triggers) are not verified by this script. The installed TypeScript is checked by version against the lock file, not by bytes. Revisions are a point-in-time observation, not an atomic safeguard.',
+    bind: autoDeploy + ' Limits: location exclusion is a textual and declared-object check plus an ATTESTED dependency review; effects of referenced database objects (functions, views, triggers) are not verified by this script. The sandbox for the runner has no operating-system network switch (Node permission model): no network access rests on the import allow list and disabled fetch. The TypeScript package is bound by a digest of its installed bytes, the Node binary is trusted. Revisions are a point-in-time observation, not an atomic safeguard.',
     continue: ' Limits: this checks the consistency of the supplied state file only; the origin and actual validity of status, session and preconditions are NOT verified, so this PASS is no confirmed status and no release.',
   }[o.mode] ?? ''
   if (findings.length === 0) out(`PASS (mode ${o.mode}${o.rehearsal ? ', rehearsal only, nothing is executable' : ''}): ${ran.join('; ')}. Evidence for exactly these checks, no other claim, no GO, no merge or production release.${limits}\n`)

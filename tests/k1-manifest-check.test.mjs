@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
-import { mkdtempSync, writeFileSync, readFileSync, mkdirSync, rmSync, symlinkSync } from 'node:fs'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { existsSync, mkdtempSync, writeFileSync, readFileSync, mkdirSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import test, { after } from 'node:test'
 import {
-  checkBoundBytes, checkDevelopBinding, checkGitArtifact, checkGoLine, checkHashStatement, checkManifest,
-  checkPostMergeTree, checkPreMerge, checkRunnerSource, checkSqlArtifacts, checkTypescriptPin, classifySqlBytes, gitReader, main, mayStart, observeForMerge, payloadInputPaths, prepareRunner, rebuildPayload, resolveFreshRef, runPostMerge, runPreMerge, sha256Hex,
+  checkBoundBytes, checkDevelopBinding, checkGitArtifact, checkGitoidFormats, checkManifestStructure, checkGoLine, checkHashStatement, checkManifest,
+  checkPostMergeTree, checkPreMerge, checkRunnerSource, checkSqlArtifacts, checkTypescriptPin, classifySqlBytes, gitReader, main, mayStart, observeForMerge, packageTreeDigest, payloadInputPaths, prepareRunner, rebuildPayload, resolveFreshRef, runPostMerge, runPreMerge, sha256Hex,
 } from '../scripts/k1-manifest-check.mjs'
 
 // K1 work package WP-D: manifest check script (plan tests T-05 to T-08 and T-33 to T-38).
@@ -21,7 +21,7 @@ const SQL_BYTES = Buffer.from('select 1;\n', 'utf8')
 
 function baseManifest() {
   const step = (id, order, extra = {}) => ({
-    id, order, type: 'SQL', actor: 'engineer', target: 'DEVELOP - Synthetic Target',
+    id, order, type: 'SQL', actor: 'engineer', target: 'PRODUCTION - Synthetic Target',
     depends_on: [], resumable_after_stop: false, preconditions: ['precheck PASS'],
     expected_state: 'state after step', postcheck: 'read-only count check',
     objects: ['public.synthetic_table'], dependency_review: { result: 'PASS', date: '2026-12-16', scope: 'triggers, views, functions, rules, policies', objects: ['public.synthetic_table'] }, sql_sha256: sha('1'), develop_evidence: { result: 'PASS', date: '2026-12-16', sha256: sha('1') },
@@ -41,6 +41,15 @@ function baseManifest() {
 const bytesOf = m => Buffer.from(`${JSON.stringify(m, null, 2)}\n`, 'utf8')
 const codes = r => (r.findings ?? r).map(f => f.code)
 const withChange = fn => { const m = baseManifest(); fn(m); return m }
+
+function mergeFirstManifest() {
+  const m = baseManifest()
+  m.sequence = 'MERGE_FIRST'
+  const merge = { ...mergeStep(), id: 'M', order: 1, expected_deploy_trigger: 'deploy from main' }
+  const deploy = { id: 'D', order: 2, type: 'AUTO_DEPLOY', actor: 'automation', target: 'main', depends_on: ['M'], resumable_after_stop: false, preconditions: ['p'], expected_state: 's', postcheck: 'event seen', expected_deploy_event: 'Vercel production deployment of the merge commit', observed_commit_tree_gitoid: oid('d') }
+  m.steps = [merge, deploy, ...m.steps.map((x, i) => ({ ...x, order: i + 3, depends_on: x.depends_on.length ? x.depends_on : [] }))]
+  return m
+}
 
 test('a well-formed manifest passes the static check', () => {
   const r = checkManifest(bytesOf(baseManifest()), {})
@@ -292,7 +301,9 @@ test('manifest bytes: BOM, CR, invalid JSON and invalid UTF-8 are rejected', () 
 test('sequence rule: only DB_FIRST and MERGE_FIRST, MERGE_FIRST blocked, lock window over 60 minutes needs a decision', () => {
   assert.ok(codes(checkManifest(bytesOf(withChange(m => { m.sequence = 'BOTH' })))).includes('SEQUENCE_INVALID'))
   assert.ok(codes(checkManifest(bytesOf(withChange(m => { m.sequence = 'MERGE_FIRST' })))).includes('SEQUENCE_BLOCKED'))
-  assert.deepEqual(checkManifest(bytesOf(withChange(m => { m.sequence = 'MERGE_FIRST' })), { successorInForce: true }).findings, [])
+  // MERGE_FIRST needs its merge and deploy steps in front of the database steps (and the explicit rehearsal).
+  assert.ok(codes(checkManifest(bytesOf(withChange(m => { m.sequence = 'MERGE_FIRST' })), { successorInForce: true })).includes('SEQUENCE_ORDER'))
+  assert.deepEqual(checkManifest(bytesOf(mergeFirstManifest()), { successorInForce: true, rehearsal: true }).findings, [])
   assert.ok(codes(checkManifest(bytesOf(withChange(m => { m.lock_window_minutes = 90 })))).includes('LOCK_WINDOW_OVER_60'))
   assert.deepEqual(checkManifest(bytesOf(withChange(m => {
     m.lock_window_minutes = 90
@@ -366,7 +377,7 @@ test('T-36: missing or empty identities and hashes are refused, never "equal"', 
 
 // --- WP-C reuse and CLI ---------------------------------------------------------------
 
-const cli = async argv => { let text = ''; const code = await main(argv, { out: s => { text += s }, err: s => { text += s } }); return { code, text } }
+const cli = async (argv, spawn) => { let text = ''; const code = await main(argv, { out: s => { text += s }, err: s => { text += s }, ...(spawn ? { spawn } : {}) }); return { code, text } }
 const SQL_OK = id => `select '${id}' from public.synthetic_table;\n`
 
 function writeManifest(dir, m) {
@@ -393,46 +404,55 @@ const REAL_ROOT = fileURLToPath(new URL('../', import.meta.url))
 const RUNNER_PATH = 'scripts/sync-scmdb-blueprint-catalog.mjs'
 const MIRROR_MANIFEST = 'data/scmdb/latest.json'
 const MIGRATION_PATH = 'database/migrations/m.sql'
-const MIGRATION_BYTES = 'create table public.synthetic_table (id int);\n'
+const RPC_SIGNATURE = 'text,text,text,text,text,integer,integer,integer,integer,integer,jsonb,jsonb'
+const MIGRATION_BYTES = `REVOKE ALL ON FUNCTION public.sync_scmdb_blueprint_catalog(text, text, text, text, text, integer, integer,\n  integer, integer, integer, jsonb, jsonb) FROM PUBLIC;\n`
 const GITOID = v => ({ type: 'GITOID', algorithm: 'sha1', value: v })
-const SHA = bytes => ({ type: 'SHA256', value: sha256Hex(Buffer.from(bytes)) })
+const SYN_COUNTS = { blueprint_total: 3, blueprint_valid: 2, blueprint_review_required: 1, reward_total: 4, duplicate_source_rows: 0 }
 
-/** Synthetic runner: sets a global marker when imported, so tests can prove that nothing was executed. */
-const SYNTHETIC_RUNNER = [
+/** Synthetic runner (runs in the sandbox). `extra` lines run at import time, to probe what the sandbox allows. */
+const syntheticRunner = (extra = '') => [
   "import { createHash } from 'node:crypto'",
-  'globalThis.__k1Imported = (globalThis.__k1Imported ?? 0) + 1',
-  "// reads data/scmdb/${file}",
+  "import { readFile, writeFile } from 'node:fs/promises'",
+  '// reads data/scmdb/${file}',
   'const loadTsModule = async () => "data:text/javascript,export default 1"',
   'export const load = async (root, file, cache) => import(await loadTsModule(root, file, cache))',
-  "export async function buildPinnedLivePayload() { return { payload: { p: 1 }, pin: { version: 'v1' } } }",
-  "export function serializeSyncPayload(payload) { return { sha256: createHash('sha256').update(JSON.stringify(payload)).digest('hex') } }",
+  extra,
+  "const payload = { p_source: 'SCMDB', p_channel: 'LIVE', p_version: 'v1', p_catalog_source_file: 'cb.json', p_reward_source_file: 'mg.json', p_blueprint_total: 3, p_blueprint_valid: 2, p_blueprint_review_required: 1, p_reward_total: 4, p_duplicate_source_rows: 0, p_blueprints: [], p_rewards: [] }",
+  "export async function buildPinnedLivePayload() { void readFile; void writeFile; return { payload, pin: { version: 'v1' } } }",
+  "export function serializeSyncPayload(p) { return { sha256: createHash('sha256').update(JSON.stringify(p)).digest('hex') } }",
   '',
 ].join('\n')
-const SYNTHETIC_PAYLOAD_SHA = sha256Hex(Buffer.from(JSON.stringify({ p: 1 })))
+const SYNTHETIC_RUNNER = syntheticRunner()
+const synPayloadSha = () => sha256Hex(Buffer.from(JSON.stringify({ p_source: 'SCMDB', p_channel: 'LIVE', p_version: 'v1', p_catalog_source_file: 'cb.json', p_reward_source_file: 'mg.json', p_blueprint_total: 3, p_blueprint_valid: 2, p_blueprint_review_required: 1, p_reward_total: 4, p_duplicate_source_rows: 0, p_blueprints: [], p_rewards: [] })))
+
+/** A spawn wrapper that counts how often the sandbox is started. */
+const countingSpawn = (before = () => {}) => { const f = (...a) => { f.calls += 1; before(); return spawnSync(...a) }; f.calls = 0; return f }
 
 /** Synthetic repository with a bare remote: runner, minimal TypeScript closure, mirror files, lock file, pinned typescript on disk. */
-function syntheticEnv({ runner = SYNTHETIC_RUNNER } = {}) {
+function syntheticEnv({ runner = SYNTHETIC_RUNNER, tsFile = 'export const x = 1\n' } = {}) {
   const f = remoteFixture()
   const { git: g, commit, dir, push } = f
   commit('base.txt', 'base\n', 'base'); push('main')
   g('checkout', '-q', '-b', 'develop')
   commit(RUNNER_PATH, runner, 'runner')
-  for (const m of ['blueprint-dataset', 'blueprint-reward-extractor', 'blueprint-sync-payload']) commit(`lib/blueprints/${m}.ts`, 'export const x = 1\n', m)
+  commit('lib/blueprints/blueprint-dataset.ts', tsFile, 'dataset')
+  for (const m of ['blueprint-reward-extractor', 'blueprint-sync-payload']) commit(`lib/blueprints/${m}.ts`, 'export const x = 1\n', m)
   commit('data/scmdb/latest.json', JSON.stringify({ channels: { live: { files: { crafting_blueprints: 'cb.json', merged: 'mg.json' } } } }), 'mirror manifest')
   commit('data/scmdb/cb.json', '{}', 'cb'); commit('data/scmdb/mg.json', '{}', 'mg')
   commit('package-lock.json', JSON.stringify({ packages: { 'node_modules/typescript': { version: '5.0.0' } } }), 'lock')
   commit(MIGRATION_PATH, MIGRATION_BYTES, 'migration')
-  mkdirSync(join(dir, 'node_modules/typescript'), { recursive: true })
-  writeFileSync(join(dir, 'node_modules/typescript/package.json'), JSON.stringify({ version: '5.0.0' }))
+  mkdirSync(join(dir, 'node_modules/typescript/lib'), { recursive: true })
+  writeFileSync(join(dir, 'node_modules/typescript/package.json'), JSON.stringify({ name: 'typescript', version: '5.0.0' }))
+  writeFileSync(join(dir, 'node_modules/typescript/lib/typescript.js'), 'module.exports = {}\n')
   push('develop'); g('fetch', '-q', 'origin')
   const reader = gitReader(dir)
-  return { ...f, reader, dev: g('rev-parse', 'HEAD'), runnerPath: RUNNER_PATH, migrationPath: MIGRATION_PATH, payloadSha: SYNTHETIC_PAYLOAD_SHA, version: 'v1' }
+  return { ...f, reader, dev: g('rev-parse', 'HEAD'), runnerPath: RUNNER_PATH, migrationPath: MIGRATION_PATH, payloadSha: synPayloadSha(), version: 'v1', channel: 'LIVE', build: 'v1', counts: SYN_COUNTS, rawFiles: ['data/scmdb/cb.json', 'data/scmdb/mg.json'], tsDigest: packageTreeDigest(join(dir, 'node_modules/typescript')) }
 }
 
+let realEnvCache
 const cleanup = []
 after(() => cleanup.forEach(dir => rmSync(dir, { recursive: true, force: true })))
-let realEnvCache
-/** The real repository at its HEAD, cloned locally (bare "origin" with a develop branch), node_modules shared. */
+/** The real repository at its HEAD, cloned locally (bare "origin" with a develop branch); node_modules linked (junction: no admin right needed on Windows). */
 async function realEnv() {
   if (realEnvCache) return realEnvCache
   const real = gitReader(REAL_ROOT)
@@ -442,13 +462,21 @@ async function realEnv() {
   execFileSync('git', ['clone', '-q', '--bare', '--local', REAL_ROOT, bare])
   execFileSync('git', ['-C', bare, 'update-ref', 'refs/heads/develop', head])
   execFileSync('git', ['clone', '-q', '-b', 'develop', bare, dir])
-  symlinkSync(join(REAL_ROOT, 'node_modules'), join(dir, 'node_modules'))
-  cleanup.push(root) // the clone holds a full checkout of the mirror
+  symlinkSync(join(REAL_ROOT, 'node_modules'), join(dir, 'node_modules'), 'junction')
+  cleanup.push(root)
   const reader = gitReader(dir)
   const runner = await import('../scripts/sync-scmdb-blueprint-catalog.mjs')
   const built = await runner.buildPinnedLivePayload()
-  const migrationPath = execFileSync('git', ['-C', dir, 'ls-tree', '-r', '--name-only', head, 'database/migrations'], { encoding: 'utf8' }).split('\n').filter(Boolean)[0]
-  realEnvCache = { dir, reader, dev: head, runnerPath: RUNNER_PATH, migrationPath, migrationBytes: reader.blobBytes(reader.blobOid(head, migrationPath)), payloadSha: runner.serializeSyncPayload(built.payload).sha256, version: built.pin.version, g: (...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8' }).trim() }
+  const migrationPath = 'database/migrations/blueprints/001_blueprint_ownership_foundation.sql'
+  const latest = JSON.parse(reader.blobBytes(reader.blobOid(head, MIRROR_MANIFEST)).toString('utf8'))
+  const pin = built.pin
+  realEnvCache = {
+    dir, reader, dev: head, runnerPath: RUNNER_PATH, migrationPath, payloadSha: runner.serializeSyncPayload(built.payload).sha256,
+    version: pin.version, channel: 'LIVE', build: pin.version.split('.').pop(),
+    counts: { blueprint_total: pin.blueprintTotal, blueprint_valid: pin.blueprintValid, blueprint_review_required: pin.blueprintReviewRequired, reward_total: pin.rewardTotal, duplicate_source_rows: pin.duplicateSourceRows },
+    rawFiles: [`data/scmdb/${latest.channels.live.files.crafting_blueprints}`, `data/scmdb/${latest.channels.live.files.merged}`],
+    tsDigest: packageTreeDigest(join(REAL_ROOT, 'node_modules/typescript')),
+  }
   return realEnvCache
 }
 
@@ -460,7 +488,10 @@ function rpcStep(env, mutate = () => {}) {
   const step = {
     id: 'R', order: 4, type: 'OWNER_RPC', actor: 'owner', target: 'PRODUCTION - Synthetic Target', depends_on: ['A'],
     resumable_after_stop: false, preconditions: ['p'], expected_state: 's', postcheck: 'counts',
-    rpc: 'public.sync_scmdb_blueprint_catalog', expect_version: env.version,
+    rpc: 'public.sync_scmdb_blueprint_catalog', rpc_signature: RPC_SIGNATURE, channel: env.channel, build: env.build,
+    expect_version: env.version, upstream_sha_gitoid: GITOID('a'.repeat(40)), expected_counts: { ...env.counts },
+    raw_files: env.rawFiles.map(path => ({ path, sha256: blobSha(path) })), production_precheck: 'precheck: dataset ACTIVE state and counts unchanged',
+    typescript_package_sha256: { type: 'SHA256', value: env.tsDigest },
     runner_commit_gitoid: GITOID(head), runner_file_path: env.runnerPath,
     runner_file_gitoid: GITOID(env.reader.blobOid(head, env.runnerPath)), runner_file_sha256: blobSha(env.runnerPath),
     migration_file_path: env.migrationPath, migration_sha256: blobSha(env.migrationPath),
@@ -472,130 +503,158 @@ function rpcStep(env, mutate = () => {}) {
   return step
 }
 const trust = env => ({ git: env.reader, root: env.dir, developRef: 'origin/develop' })
-const markerCount = () => globalThis.__k1Imported ?? 0
 
-test('payload rebuild with the real runner: all inputs bound, byte-identical, trusted ancestry, rebuilt with exactly that runner', async () => {
+test('POSITIVE real runner: prepared, then rebuilt in the sandbox from a verified snapshot, matches the bound payload', async () => {
   const env = await realEnv()
   const step = rpcStep(env)
   const paths = step.payload_inputs.map(x => x.path)
   for (const needed of [RUNNER_PATH, 'lib/blueprints/blueprint-sync-payload.ts', MIRROR_MANIFEST, 'package-lock.json']) assert.ok(paths.includes(needed), needed)
   assert.deepEqual(prepareRunner(step, trust(env)), [])
-  assert.deepEqual(await rebuildPayload(step, trust(env)), [])
+  const spawn = countingSpawn()
+  assert.deepEqual(await rebuildPayload(step, { ...trust(env), spawn }), [])
+  assert.equal(spawn.calls, 1)
 })
 
-test('payload rebuild (synthetic runner): positive case executes the verified runner exactly once', async () => {
+test('POSITIVE synthetic runner: the sandbox runs exactly once, from the private snapshot, with an empty environment', async () => {
+  const env = syntheticEnv({ runner: syntheticRunner("if (process.env.K1_TEST_SECRET) throw new Error('secret visible')") })
+  process.env.K1_TEST_SECRET = 'must-not-reach-the-sandbox'
+  try {
+    const spawn = countingSpawn()
+    assert.deepEqual(prepareRunner(rpcStep(env), trust(env)), [])
+    assert.equal(spawn.calls, 0, 'preparation never runs anything')
+    assert.deepEqual(await rebuildPayload(rpcStep(env), { ...trust(env), spawn }), [])
+    assert.equal(spawn.calls, 1)
+  } finally { delete process.env.K1_TEST_SECRET }
+})
+
+test('R127-10: the verified bytes are the executed bytes; changing the working copy after the check changes nothing', async () => {
   const env = syntheticEnv()
-  globalThis.__k1Imported = 0
-  assert.deepEqual(prepareRunner(rpcStep(env), trust(env)), [])
-  assert.equal(markerCount(), 0, 'preparation never imports')
-  assert.deepEqual(await rebuildPayload(rpcStep(env), trust(env)), [])
-  assert.equal(markerCount(), 1)
+  let used
+  const spawn = countingSpawn(() => { writeFileSync(join(env.dir, RUNNER_PATH), 'throw new Error("replaced after the check")\n') })
+  const wrapped = (cmd, args, opts) => { used = opts.cwd; return spawn(cmd, args, opts) }
+  wrapped.get = () => spawn.calls
+  const found = await rebuildPayload(rpcStep(env), { ...trust(env), spawn: wrapped })
+  assert.deepEqual(found, [], 'the snapshot, not the working copy, was executed')
+  assert.match(used, /k1-rebuild-/)
+  assert.ok(!existsSync(used), 'the snapshot is removed afterwards')
 })
 
-test('BLOCKER 1: any earlier STOP means the runner is never imported (marker stays unset)', async () => {
-  const stopsWithoutImport = async (mutate, code, { envOpts, trustOpts, after } = {}) => {
-    const env = syntheticEnv(envOpts)
-    after?.(env)
-    globalThis.__k1Imported = 0
-    const step = rpcStep(env, mutate)
-    const found = await rebuildPayload(step, { ...trust(env), ...trustOpts })
-    assert.ok(codes(found).includes(code), `${code}: ${JSON.stringify(found)}`)
-    assert.equal(markerCount(), 0, `${code}: the runner was imported`)
-  }
-  await stopsWithoutImport(step => { step.payload_inputs.pop() }, 'PAYLOAD_INPUTS_MISMATCH')
-  await stopsWithoutImport(step => { step.payload_inputs.find(x => x.path === RUNNER_PATH).sha256 = sha('9') }, 'INPUT_BLOB_MISMATCH')
-  await stopsWithoutImport(step => { step.runner_file_sha256 = sha('9') }, 'RUNNER_INPUT_MISMATCH')
-  await stopsWithoutImport(step => { step.runner_file_path = 'scripts/other-runner.mjs' }, 'RUNNER_PATH_NOT_TRUSTED')
-  await stopsWithoutImport(() => {}, 'REF_STALE', { after: env => { env.git('update-ref', 'refs/remotes/origin/develop', env.git('rev-parse', 'HEAD~1')) } })
-  // The runner commit is not on the trusted line (a commit that only exists on a side branch).
-  {
-    const env = syntheticEnv()
-    env.git('checkout', '-q', '-b', 'side')
-    const side = env.commit(RUNNER_PATH, `${SYNTHETIC_RUNNER}// side\n`, 'side runner')
-    env.git('checkout', '-q', 'develop')
-    env.reader = gitReader(env.dir)
-    const step = rpcStep({ ...env, dev: side })
-    globalThis.__k1Imported = 0
-    assert.ok(codes(await rebuildPayload(step, trust(env))).includes('RUNNER_COMMIT_NOT_TRUSTED'))
-    assert.equal(markerCount(), 0)
-  }
-})
-
-test('BLOCKER 1 via CLI: wrong runner GITOID, wrong GO line or a stale develop head never import the runner', async () => {
-  for (const [name, opts] of [
-    ['wrong runner GITOID', { mutate: m => { m.steps[3].runner_file_gitoid = oid('9') } }],
-    ['wrong GO line', { go: s => s.replace(/manifest-sha256=.*/, `manifest-sha256=${hex('0')}`) }],
-    ['stale develop head', { mutate: m => { m.develop_head_gitoid = oid('9') } }],
-    ['wrong SQL bytes', { sql: { A: 'select 1 from public.other_table;\n' } }],
-  ]) {
-    globalThis.__k1Imported = 0
-    const s = await bindScenario({ kind: 'synthetic', ...opts })
-    const r = await cli(s.argv)
-    assert.equal(r.code, 2, name)
-    assert.equal(markerCount(), 0, `${name}: runner imported`)
-  }
-  globalThis.__k1Imported = 0
-  const ok = await bindScenario({ kind: 'synthetic' })
-  const pass = await cli(ok.argv)
-  assert.equal(pass.code, 0, pass.text)
-  assert.equal(markerCount(), 1, 'the verified runner is imported once when everything passed')
-})
-
-test('BLOCKER 2: an additional runner import or dynamic loading is STOP before any import', async () => {
+test('R127-07: capabilities are enforced by the sandbox, not by the import scan (read outside, write, secrets)', async () => {
+  const outside = join(mkdtempSync(join(tmpdir(), 'k1-wpd-outside-')), 'secret.txt')
+  writeFileSync(outside, 'top secret')
   const variants = {
-    'extra static import': `import x from './extra.mjs'\n${SYNTHETIC_RUNNER}`,
-    'extra node module': `import fs from 'node:child_process'\n${SYNTHETIC_RUNNER}`,
-    'extra dynamic import': `${SYNTHETIC_RUNNER}export const y = () => import('./other.mjs')\n`,
-    'require': `${SYNTHETIC_RUNNER}const z = require('x')\n`,
-    'eval': `${SYNTHETIC_RUNNER}eval('1')\n`,
+    'read a file outside the snapshot (.env.local style)': `const secret = await readFile(${JSON.stringify(outside)}, 'utf8'); void secret`,
+    'write a file': `await writeFile(${JSON.stringify(`${outside}.written`)}, 'x')`,
   }
-  for (const [name, runner] of Object.entries(variants)) {
-    const env = syntheticEnv({ runner })
-    globalThis.__k1Imported = 0
-    const found = await rebuildPayload(rpcStep(env), trust(env))
-    assert.ok(codes(found).includes('RUNNER_IMPORT_NOT_ALLOWED'), `${name}: ${JSON.stringify(found)}`)
-    assert.equal(markerCount(), 0, name)
+  for (const [name, extra] of Object.entries(variants)) {
+    const env = syntheticEnv({ runner: syntheticRunner(extra) })
+    const spawn = countingSpawn()
+    const found = await rebuildPayload(rpcStep(env), { ...trust(env), spawn })
+    assert.equal(spawn.calls, 1, name)
+    assert.deepEqual(codes(found), ['SANDBOX_RUN_FAILED'], `${name}: ${JSON.stringify(found)}`)
   }
-  // A non-relative import inside the bound TypeScript closure is STOP as well.
-  assert.deepEqual(codes(checkRunnerSource(SYNTHETIC_RUNNER, { 'lib/x.ts': "import { a } from 'left-pad'\n" })), ['RUNNER_IMPORT_NOT_ALLOWED'])
-  assert.deepEqual(checkRunnerSource(SYNTHETIC_RUNNER, { 'lib/x.ts': "import type { A } from 'next'\nimport { b } from './b'\n" }), [])
-  assert.deepEqual(codes(checkRunnerSource(SYNTHETIC_RUNNER, { 'lib/x.ts': 'const m = await import("x")\n' })), ['RUNNER_IMPORT_NOT_ALLOWED'])
-  // The real runner stays inside the allow list.
-  const real = await realEnv()
-  assert.deepEqual(checkRunnerSource(real.reader.blobBytes(real.reader.blobOid(real.dev, RUNNER_PATH)).toString('utf8')), [])
+  assert.ok(!existsSync(`${outside}.written`), 'nothing was written')
+  // The database client module is not in the snapshot, so even a runner path that reaches it cannot load it.
+  const env = syntheticEnv({ runner: syntheticRunner("await import('@supabase/supabase-js')") })
+  assert.deepEqual(codes(await rebuildPayload(rpcStep(env), trust(env))), ['SANDBOX_RUN_FAILED'])
 })
 
-test('BLOCKER 2: the typescript that Node would resolve is the one checked (nearer installation = STOP)', async () => {
+test('R127-09: the typescript package is bound by its installed bytes, not by its version', async () => {
   const env = syntheticEnv()
-  assert.deepEqual(checkTypescriptPin(env.reader, env.dir, env.dev, RUNNER_PATH), [])
-  // Nearer installation next to the runner, as Node would resolve it first.
-  mkdirSync(join(env.dir, 'scripts/node_modules/typescript'), { recursive: true })
-  writeFileSync(join(env.dir, 'scripts/node_modules/typescript/package.json'), JSON.stringify({ version: '5.0.0' }))
-  assert.deepEqual(codes(checkTypescriptPin(env.reader, env.dir, env.dev, RUNNER_PATH)), ['TYPESCRIPT_SHADOWED'])
-  globalThis.__k1Imported = 0
-  assert.ok(codes(await rebuildPayload(rpcStep(env), trust(env))).includes('TYPESCRIPT_SHADOWED'))
-  assert.equal(markerCount(), 0)
-  // Wrong version at the root, and no installation at all.
+  const spawn = countingSpawn()
+  assert.deepEqual(await rebuildPayload(rpcStep(env), { ...trust(env), spawn }), [])
+  // Same version, changed code: the digest no longer matches; nothing runs.
+  writeFileSync(join(env.dir, 'node_modules/typescript/lib/typescript.js'), 'module.exports = { evil: true }\n')
+  const again = countingSpawn()
+  assert.deepEqual(codes(await rebuildPayload(rpcStep(env, s => { s.typescript_package_sha256 = { type: 'SHA256', value: env.tsDigest } }), { ...trust(env), spawn: again })), ['TYPESCRIPT_BYTES_MISMATCH'])
+  assert.equal(again.calls, 0)
+  assert.notEqual(packageTreeDigest(join(env.dir, 'node_modules/typescript')), env.tsDigest)
+  // Links inside the package are refused.
+  symlinkSync(outsideFile(), join(env.dir, 'node_modules/typescript/lib/link.js'))
+  assert.throws(() => packageTreeDigest(join(env.dir, 'node_modules/typescript')), /links and special files/)
+})
+const outsideFile = () => { const f = join(mkdtempSync(join(tmpdir(), 'k1-wpd-link-')), 'x.js'); writeFileSync(f, 'x'); return f }
+
+test('R127-08: side-effect imports in the TypeScript closure are STOP before anything runs', async () => {
+  for (const tsFile of ["import 'node:fs'\nexport const x = 1\n", "import './other'\nexport const x = 1\n", "import 'https://example.invalid/x.js'\nexport const x = 1\n", "export * from 'left-pad'\n"]) {
+    const env = syntheticEnv({ tsFile })
+    const spawn = countingSpawn()
+    const found = await rebuildPayload(rpcStep(env), { ...trust(env), spawn })
+    assert.ok(codes(found).includes('RUNNER_IMPORT_NOT_ALLOWED'), `${JSON.stringify(tsFile)}: ${JSON.stringify(found)}`)
+    assert.equal(spawn.calls, 0)
+  }
+  assert.deepEqual(codes(checkRunnerSource(SYNTHETIC_RUNNER, { 'lib/x.ts': "import 'node:fs'\n" })), ['RUNNER_IMPORT_NOT_ALLOWED'])
+  assert.deepEqual(checkRunnerSource(SYNTHETIC_RUNNER, { 'lib/x.ts': "import type { A } from 'next'\nimport { b } from './b'\n// import 'x'\n" }), [])
+  assert.deepEqual(codes(checkRunnerSource(`import 'node:net'\n${SYNTHETIC_RUNNER}`)), ['RUNNER_IMPORT_NOT_ALLOWED'])
+  assert.deepEqual(codes(checkRunnerSource(`export * from 'node:net'\n${SYNTHETIC_RUNNER}`)), ['RUNNER_IMPORT_NOT_ALLOWED'])
+})
+
+test('any earlier STOP means the runner is never started', async () => {
+  const stopsWithoutRun = async (mutate, code, { after: afterFn } = {}) => {
+    const env = syntheticEnv()
+    afterFn?.(env)
+    const spawn = countingSpawn()
+    const found = await rebuildPayload(rpcStep(env, mutate), { ...trust(env), spawn })
+    assert.ok(codes(found).includes(code), `${code}: ${JSON.stringify(found)}`)
+    assert.equal(spawn.calls, 0, `${code}: the runner was started`)
+  }
+  await stopsWithoutRun(step => { step.payload_inputs.pop() }, 'PAYLOAD_INPUTS_MISMATCH')
+  await stopsWithoutRun(step => { step.payload_inputs.find(x => x.path === RUNNER_PATH).sha256 = sha('9') }, 'INPUT_BLOB_MISMATCH')
+  await stopsWithoutRun(step => { step.runner_file_sha256 = sha('9') }, 'RUNNER_INPUT_MISMATCH')
+  await stopsWithoutRun(step => { step.runner_file_path = 'scripts/other-runner.mjs' }, 'RUNNER_PATH_NOT_TRUSTED')
+  await stopsWithoutRun(step => { step.raw_files.pop() }, 'RAW_FILES_MISMATCH')
+  await stopsWithoutRun(step => { step.raw_files[0].sha256 = sha('9') }, 'RAW_FILES_MISMATCH')
+  await stopsWithoutRun(() => {}, 'REF_STALE', { after: env => { env.git('update-ref', 'refs/remotes/origin/develop', env.git('rev-parse', 'HEAD~1')) } })
+  await stopsWithoutRun(step => { step.mirror_manifest_path = 'data/other/latest.json' }, 'PAYLOAD_INPUTS_UNKNOWN')
+  // The runner commit exists only on a side branch: not on the trusted line.
+  const env = syntheticEnv()
+  env.git('checkout', '-q', '-b', 'side')
+  const side = env.commit(RUNNER_PATH, `${SYNTHETIC_RUNNER}// side\n`, 'side runner')
+  env.git('checkout', '-q', 'develop')
+  const spawn = countingSpawn()
+  assert.ok(codes(await rebuildPayload(rpcStep({ ...env, reader: gitReader(env.dir), dev: side }), { ...trust(env), spawn })).includes('RUNNER_COMMIT_NOT_TRUSTED'))
+  assert.equal(spawn.calls, 0)
+  // The migration must define the approved RPC with its exact signature.
   const env2 = syntheticEnv()
-  writeFileSync(join(env2.dir, 'node_modules/typescript/package.json'), JSON.stringify({ version: '4.0.0' }))
-  assert.deepEqual(codes(checkTypescriptPin(env2.reader, env2.dir, env2.dev, RUNNER_PATH)), ['TYPESCRIPT_MISMATCH'])
-  const env3 = syntheticEnv()
-  rmSync(join(env3.dir, 'node_modules'), { recursive: true })
-  assert.deepEqual(codes(checkTypescriptPin(env3.reader, env3.dir, env3.dev, RUNNER_PATH)), ['TYPESCRIPT_SHADOWED'])
+  env2.commit(MIGRATION_PATH, 'create function public.other_function(text);\n', 'other migration')
+  env2.git('push', '-q', 'origin', 'develop'); env2.git('fetch', '-q', 'origin')
+  const e2 = { ...env2, reader: gitReader(env2.dir), dev: env2.git('rev-parse', 'HEAD') }
+  const s2 = countingSpawn()
+  assert.ok(codes(await rebuildPayload(rpcStep(e2), { ...trust(e2), spawn: s2 })).includes('RPC_NOT_IN_MIGRATION'))
+  assert.equal(s2.calls, 0)
 })
 
-test('payload rebuild: file and blob divergence on disk is STOP', async () => {
-  const env = syntheticEnv()
-  const step = rpcStep(env)
-  assert.deepEqual(prepareRunner(step, trust(env)), [])
-  writeFileSync(join(env.dir, RUNNER_PATH), `${SYNTHETIC_RUNNER}// modified on disk\n`)
-  globalThis.__k1Imported = 0
-  assert.ok(codes(await rebuildPayload(step, trust(env))).includes('INPUT_DISK_MISMATCH'))
-  assert.equal(markerCount(), 0)
-  writeFileSync(join(env.dir, RUNNER_PATH), SYNTHETIC_RUNNER)
-  rmSync(join(env.dir, 'data/scmdb/cb.json'))
-  assert.ok(codes(prepareRunner(step, trust(env))).includes('INPUT_DISK_MISSING'))
-  assert.ok(codes(prepareRunner(rpcStep(env, x => { x.mirror_manifest_path = 'data/other/latest.json' }), trust(env))).includes('PAYLOAD_INPUTS_UNKNOWN'))
+test('rebuild result: payload, version, channel, counts and source files must match the bound values', async () => {
+  const stop = async (mutate, code) => {
+    const env = syntheticEnv()
+    assert.ok(codes(await rebuildPayload(rpcStep(env, mutate), trust(env))).includes(code), code)
+  }
+  await stop(s => { s.payload_sha256 = sha('9'); s.develop_evidence.sha256 = sha('9') }, 'PAYLOAD_MISMATCH')
+  await stop(s => { s.expect_version = 'v2'; s.build = 'v2' }, 'VERSION_MISMATCH')
+  await stop(s => { s.expected_counts.reward_total = 5 }, 'COUNT_MISMATCH')
+  await stop(s => { s.expected_counts.blueprint_total = 99 }, 'COUNT_MISMATCH')
+})
+
+test('R127-06: every GITOID must use the repository object format before it reaches Git', async () => {
+  for (const mutate of [
+    m => { m.steps[3].runner_commit_gitoid = { type: 'GITOID', algorithm: 'sha256', value: 'a'.repeat(64) } },
+    m => { m.steps[3].runner_file_gitoid = { type: 'GITOID', algorithm: 'sha256', value: 'a'.repeat(64) } },
+    m => { m.steps[3].upstream_sha_gitoid = { type: 'GITOID', algorithm: 'sha256', value: 'a'.repeat(64) } },
+  ]) {
+    const s = await bindScenario({ mutate })
+    const r = await cli(s.argv)
+    assert.equal(r.code, 2)
+    assert.match(r.text, /GITOID_ALGORITHM/)
+    assert.doesNotMatch(r.text, /PASS/)
+  }
+  // An abbreviated value never reaches Git (hash statement check), also for the runner commit.
+  const s = await bindScenario({ mutate: m => { m.steps[3].runner_commit_gitoid = GITOID('abc1234') } })
+  assert.match((await cli(s.argv)).text, /HASH_INVALID/)
+  // merge steps: the format check covers their GITOIDs as well
+  const git = gitReader(REAL_ROOT)
+  const m = baseManifest(); m.steps.push({ ...mergeStep(), order: 4, id: 'M', expected_deploy_trigger: 'x', expected_merge_tree_gitoid: { type: 'GITOID', algorithm: 'sha256', value: 'd'.repeat(64) } })
+  assert.deepEqual(codes(checkGitoidFormats(m, git)), ['GITOID_ALGORITHM'])
+  assert.deepEqual(checkGitoidFormats(baseManifest(), git), [])
 })
 
 /** Complete bind scenario for a synthetic (default) or the real runner env, with an OWNER_RPC step bound to it. */
@@ -618,7 +677,7 @@ test('CLI bind: a complete, matching package passes, scoped to the checks that r
   const run = await cli(s.argv)
   assert.equal(run.code, 0, run.text)
   assert.match(run.text, /PASS \(mode bind\)/)
-  for (const part of ['GO line binding', 'develop head/tree', 'SQL bytes', 'runner trust', 'import allow list', 'payload rebuilt with exactly the verified runner']) assert.match(run.text, new RegExp(part))
+  for (const part of ['GO line binding', 'develop head/tree', 'SQL bytes', 'runner trust', 'approved RPC', 'import allow list', 'payload rebuilt from a verified byte snapshot']) assert.match(run.text, new RegExp(part))
   assert.match(run.text, /no other claim, no GO/)
 })
 
@@ -829,4 +888,98 @@ test('T-08 via CLI: the tree is read from the repository; a real deviating tree 
   assert.match(after.text, new RegExp(s.mergeTree))
   assert.equal((await cli([...args, '--main-tree', s.mergeTree])).code, 1)
   assert.equal(runPostMerge(s.step, s.reader, { mainRef: 'main' }).ok, false)
+})
+
+// --- PR #127 review round (R127-01 .. R127-13) ------------------------------------------------------------------
+const withRpc = (env, mutateManifest = () => {}, mutateStep = () => {}) => {
+  const m = baseManifest()
+  m.steps.push(rpcStep(env, mutateStep))
+  mutateManifest(m)
+  return m
+}
+const structural = (m, o = {}) => codes(checkManifestStructure(m, o))
+
+test('R127-01: the sequence label must match the real step order (valid and invalid examples)', () => {
+  assert.deepEqual(structural(baseManifest()), [])
+  assert.deepEqual(structural(mergeFirstManifest(), { successorInForce: true, rehearsal: true }), [])
+  // DB_FIRST with a merge before the database steps
+  const dbFirstWrong = baseManifest()
+  dbFirstWrong.steps = [{ ...mergeStep(), order: 1 }, ...dbFirstWrong.steps.map(s => ({ ...s, order: s.order + 1 }))]
+  assert.ok(structural(dbFirstWrong, { rehearsal: true }).includes('SEQUENCE_ORDER'))
+  // MERGE_FIRST that runs a database step first
+  const mergeFirstWrong = mergeFirstManifest()
+  mergeFirstWrong.steps.reverse().forEach((s, i) => { s.order = i + 1; s.depends_on = [] })
+  assert.ok(structural(mergeFirstWrong, { successorInForce: true, rehearsal: true }).includes('SEQUENCE_ORDER'))
+})
+
+test('R127-02: AUTO_DEPLOY is validated structurally, bound to a merge, and never executable outside a rehearsal', () => {
+  const ok = mergeFirstManifest()
+  assert.deepEqual(structural(ok, { successorInForce: true, rehearsal: true }), [])
+  assert.ok(structural(ok, { successorInForce: true }).includes('AUTO_DEPLOY_NOT_EXECUTABLE'))
+  const noEvent = mergeFirstManifest(); delete noEvent.steps[1].expected_deploy_event
+  assert.ok(structural(noEvent, { successorInForce: true, rehearsal: true }).length > 0)
+  const wrongTree = mergeFirstManifest(); wrongTree.steps[1].observed_commit_tree_gitoid = oid('e')
+  assert.ok(structural(wrongTree, { successorInForce: true, rehearsal: true }).includes('AUTO_DEPLOY_BINDING'))
+  const noMergeDep = mergeFirstManifest(); noMergeDep.steps[1].depends_on = []
+  assert.ok(structural(noMergeDep, { successorInForce: true, rehearsal: true }).length > 0)
+})
+
+test('R127-03 and R127-11: target and actor are bound to the package target and the step type', () => {
+  const env = syntheticEnv()
+  assert.deepEqual(structural(withRpc(env)), [])
+  const badTarget = baseManifest(); badTarget.steps[0].target = 'DEVELOP - Synthetic Target'
+  assert.ok(structural(badTarget).includes('STEP_TARGET'))
+  const badName = baseManifest(); badName.target_display_name = 'Synthetic Target'
+  assert.ok(structural(badName).includes('TARGET_INVALID'))
+  const mergeOffMain = mergeFirstManifest(); mergeOffMain.steps[0].target = 'PRODUCTION - Synthetic Target'
+  assert.ok(structural(mergeOffMain, { successorInForce: true, rehearsal: true }).includes('STEP_TARGET'))
+  for (const [idx, actor] of [[0, 'owner'], [0, 'automation']]) {
+    const m = baseManifest(); m.steps[idx].actor = actor
+    assert.ok(structural(m).includes('STEP_ACTOR'), `SQL by ${actor}`)
+  }
+  assert.ok(structural(withRpc(env, () => {}, s => { s.actor = 'engineer' })).includes('STEP_ACTOR'))
+  const mergeAsEngineer = mergeFirstManifest(); mergeAsEngineer.steps[0].actor = 'engineer'
+  assert.ok(structural(mergeAsEngineer, { successorInForce: true, rehearsal: true }).includes('STEP_ACTOR'))
+  const forward = baseManifest(); forward.steps[0].depends_on = ['B']
+  assert.ok(structural(forward).includes('STEP_ORDER'))
+})
+
+test('R127-04 and R127-05: only the approved RPC passes and the OWNER_RPC provenance fields are complete and consistent', async () => {
+  const env = syntheticEnv()
+  assert.deepEqual(structural(withRpc(env)), [])
+  assert.ok(structural(withRpc(env, () => {}, s => { s.rpc = 'public.other_function' })).includes('RPC_NOT_APPROVED'))
+  assert.ok(structural(withRpc(env, () => {}, s => { s.rpc_signature = 'text' })).includes('RPC_NOT_APPROVED'))
+  for (const field of ['channel', 'build', 'upstream_sha_gitoid', 'typescript_package_sha256', 'expected_counts', 'raw_files', 'production_precheck']) {
+    assert.ok(structural(withRpc(env, () => {}, s => { delete s[field] })).length > 0, `missing ${field}`)
+  }
+  assert.ok(structural(withRpc(env, () => {}, s => { s.channel = 'PTU' })).includes('OWNER_RPC_BINDING'))
+  assert.ok(structural(withRpc(env, () => {}, s => { s.build = '999' })).includes('OWNER_RPC_BINDING'))
+  // a bound count that differs from the rebuilt payload is STOP after the rebuild
+  const wrong = rpcStep(env, s => { s.expected_counts.blueprint_total = 99 })
+  const found = await rebuildPayload(wrong, { ...trust(env), spawn: spawnSync })
+  assert.ok(codes(found).includes('COUNT_MISMATCH'))
+  const wrongChannel = rpcStep(env, s => { s.channel = 'PTU' })
+  assert.ok(codes(await rebuildPayload(wrongChannel, { ...trust(env), spawn: spawnSync })).includes('CHANNEL_MISMATCH'))
+})
+
+test('R127-12: an unreachable remote is STOP (freshness unknown) and the script no longer claims to be offline', () => {
+  const real = gitReader(REAL_ROOT)
+  const unreachable = { ...real, lsRemote: () => { throw new Error('network unreachable') } }
+  assert.deepEqual(codes(resolveFreshRef(unreachable, 'origin/develop').findings), ['REF_FRESHNESS_UNKNOWN'])
+  const text = readFileSync(new URL('../scripts/k1-manifest-check.mjs', import.meta.url), 'utf8')
+  assert.doesNotMatch(text, /never talks to the network|no network access at all|offline/i)
+  assert.match(text, /ONLY network access is `git ls-remote`/)
+})
+
+test('R127-13: a missing or unreadable manifest ends with a clear message and a non-zero exit', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'k1-wpd-nomanifest-'))
+  cleanup.push(dir)
+  const missing = await cli(['--mode', 'bind', '--manifest', join(dir, 'nope.json'), '--go-line', 'x', '--repo', dir, '--develop-ref', 'origin/develop'])
+  assert.equal(missing.code, 2)
+  assert.match(missing.text, /STOP MANIFEST_UNREADABLE/)
+  assert.match(missing.text, /nothing was checked/)
+  assert.doesNotMatch(missing.text, /PASS/)
+  const asDir = await cli(['--mode', 'bind', '--manifest', dir, '--go-line', 'x', '--repo', dir, '--develop-ref', 'origin/develop'])
+  assert.equal(asDir.code, 2)
+  assert.match(asDir.text, /MANIFEST_UNREADABLE/)
 })
