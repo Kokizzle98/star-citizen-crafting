@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { requireUser } from '@/lib/auth/authorization'
 import { crewErrorCode, isUuid } from '@/lib/crews/crew-state'
-import { playerErrorCode } from '@/lib/players/player-state'
+import { UNASSIGNED, playerErrorCode } from '@/lib/players/player-state'
 import { setBlueprintOwnership } from '@/lib/blueprints/blueprint-ownership-write'
 import type { BlueprintOwnershipWriteResult } from '@/lib/blueprints/blueprint-catalog-result'
 
@@ -22,6 +22,26 @@ export async function submitBlueprintOwnership(formData: FormData): Promise<Blue
   if (intent !== 'MARK' && intent !== 'UNMARK' && intent !== 'READD') return { ok: false, code: 'OWNERSHIP_ACTION_INVALID' }
   return setBlueprintOwnership(
     text(formData, 'blueprintId'), intent, text(formData, 'target'), Number(text(formData, 'revision') || NaN))
+}
+
+// Gives chosen entries without a player to one own player, after the preview.
+export async function assignBlueprints(formData: FormData) {
+  const { supabase } = await requireUser()
+  const player = text(formData, 'player')
+  const { data, error } = await supabase.rpc('move_blueprint_state_v1', {
+    p_contract_version: 1,
+    p_operation_id: text(formData, 'operation'),
+    p_expected_revision: Number(text(formData, 'revision') || NaN),
+    p_from_game_account_id: UNASSIGNED,
+    p_to_game_account_id: player,
+    p_blueprint_ids: formData.getAll('blueprint'),
+  })
+  const counts = data?.counts
+  const confirmed = !error && Number.isSafeInteger(counts?.accepted) && Number.isSafeInteger(counts?.rejected)
+  revalidatePath('/vector/blueprints')
+  redirect(`/vector/blueprints?${new URLSearchParams(confirmed
+    ? { player, zugeordnet: String(counts.accepted), offen: String(counts.rejected) }
+    : { player: UNASSIGNED, fehler: playerErrorCode(error) })}`)
 }
 
 // Joins or leaves the active crew with one own player. This changes what other

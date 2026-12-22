@@ -41,8 +41,13 @@ export const BLUEPRINT_CREW_NOTICES = {
   read_error: 'Der Crew-Status konnte nicht geladen werden. Dein eigener Besitz funktioniert weiter.',
 } as const
 
-/** Shown instead of a number whenever the crew view is not complete. */
+/** Shown instead of a number that is not known. */
 export const BLUEPRINT_COUNT_UNAVAILABLE = '—'
+
+export function blueprintUnknownNotice(count: number): string {
+  return `Unbekannt: ${count}. Kein bekannter Treffer, aber der Bestand ist nicht nachweislich vollständig erfasst. ` +
+    'Deshalb steht hier nicht „Nicht vorhanden“.'
+}
 
 export const BLUEPRINT_OWN_READ_ERROR =
   'Dein Blueprint-Besitz konnte nicht geladen werden. Der Katalog ist sichtbar, Besitz kann gerade nicht angezeigt oder geändert werden.'

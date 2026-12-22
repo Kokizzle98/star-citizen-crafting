@@ -4,21 +4,33 @@
 
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
+import { readFile, rm, writeFile } from 'node:fs/promises'
 import { after, before, test } from 'node:test'
-import { acquisition, guids, liveVersion, openWindow, uuid7 } from '../../blueprint-sync-fixture.mjs'
+import { createClient } from '@supabase/supabase-js'
+import ts from 'typescript'
+import {
+  acquisition, guids, liveVersion, openWindow, syncMigration, syncRollback, uuid7,
+} from '../../blueprint-sync-fixture.mjs'
 import { helpers, scenarios } from '../../blueprint-sync-scenarios.mjs'
-import { verificationHelpers, verificationScenarios } from '../../rsi-verification-scenarios.mjs'
+import { LONG_ON, verificationHelpers, verificationScenarios } from '../../rsi-verification-scenarios.mjs'
 import { callback, desktopAuth, desktopCallbacks } from './desktop.mjs'
 import { httpDriver } from './driver.mjs'
 import { loadLiveCatalog } from './live-catalog.mjs'
 import { startStack } from './stack.mjs'
 
+// The sign-out exactly as the web route uses it.
+const compiled = new URL('./.sign-out.compiled.mjs', import.meta.url)
+await writeFile(compiled, ts.transpileModule(await readFile(new URL('../../../lib/auth/sign-out.ts', import.meta.url), 'utf8'),
+  { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText)
+const { signOut } = await import(compiled)
+await rm(compiled)
+
 const v1 = { p_contract_version: 1 }
-let stack, d, h, admin, post, claims
+let stack, d, h, admin, post, claims, password
 
 before(async () => {
   stack = await startStack()
-  ;({ d, admin, post, claims } = httpDriver(stack))
+  ;({ d, admin, post, claims, password } = httpDriver(stack))
   h = helpers(d)
 })
 after(() => stack?.stop())
@@ -62,6 +74,21 @@ test('parallel requests, lost answers and hard aborts', async t => {
     await Promise.all([add(a.session, guids.X), add(second, guids.Y), add(a.session, guids.Z)])
     const counts = await h.counts(a.user)
     assert.deepEqual([counts.states, counts.events], [3, 3])
+  })
+
+  await t.test('the same entry assigned to two players at the same time reaches exactly one', async () => {
+    const a = await h.account()
+    const x = await h.blueprint('X')
+    await h.ok(a.session, 'set_blueprint_state_v1', await h.set(a.session, 'UNASSIGNED', x, 'OWNED'))
+    const players = [await h.addPlayer(a.session, 'A-One'), await h.addPlayer(a.session, 'A-Two')]
+    const revision = await h.revision(a.session)
+    const results = await Promise.all(players.map(player => d.rpc(a.session, 'move_blueprint_state_v1', {
+      ...v1, p_operation_id: uuid7(), p_expected_revision: revision, p_from_game_account_id: 'UNASSIGNED',
+      p_to_game_account_id: player, p_blueprint_ids: [x] })))
+    const winner = results.findIndex(r => r.data)
+    assert.equal(results[winner].data.counts.accepted, 1)
+    assert.equal(results[1 - winner].error.code, 'REVISION_CONFLICT')
+    assert.deepEqual((await h.state(a.session)).entries.map(e => [e.blueprint_id, e.game_account_id]), [[x, players[winner]]])
   })
 
   await t.test('a lost answer is repeated from the store', async () => {
@@ -192,6 +219,7 @@ test('parallel requests, lost answers and hard aborts', async t => {
 
 test('RSI profile check with real sign-ins', async t => {
   const v = verificationHelpers(d, h)
+  await v.since(LONG_ON)
   for (const [name, run] of Object.entries(verificationScenarios)) await t.test(name, () => run(d, h, v))
 
   await t.test('two checks at the same time confirm once', async () => {
@@ -243,6 +271,35 @@ test('sessions', async t => {
     for (const session of [a.session, third]) {
       await h.fails(session, 'prepare_blueprint_sync_v1', v1, 'AUTH_REQUIRED', 'RELOGIN')
       assert.notEqual((await post('/auth/v1/token?grant_type=refresh_token', { refresh_token: session.refresh })).status, 200)
+    }
+  })
+
+  await t.test('a web sign-out without a confirmed answer keeps the session and works at the next try', async () => {
+    for (const scope of ['local', 'global']) {
+      const a = await h.account('A-One')
+      const other = await d.login(a.user)
+      const { supabase } = a.session
+      stack.control.refuse = '/logout'
+      try { assert.equal(await signOut(supabase, scope), 'FAILED') } finally { stack.control.refuse = null }
+      assert.ok((await supabase.auth.getSession()).data.session, 'still signed in, so it can be repeated')
+      for (const session of [a.session, other]) await h.state(session)
+
+      assert.equal(await signOut(supabase, scope), 'DONE')
+      assert.equal((await supabase.auth.getSession()).data.session, null)
+      await h.fails(a.session, 'get_blueprint_state_v1', v1, 'AUTH_REQUIRED', 'RELOGIN')
+      if (scope === 'local') await h.state(other)
+      else await h.fails(other, 'get_blueprint_state_v1', v1, 'AUTH_REQUIRED', 'RELOGIN')
+    }
+  })
+
+  await t.test('a session that ended elsewhere cannot claim to have signed out the other devices', async () => {
+    for (const [scope, expected] of [['local', 'DONE'], ['global', 'ENDED']]) {
+      const a = await h.account('A-One')
+      const other = await d.login(a.user)
+      await stack.sql('DELETE FROM auth.sessions WHERE id = $1', [a.session.sessionId])
+      assert.equal(await signOut(a.session.supabase, scope), expected)
+      assert.equal((await a.session.supabase.auth.getSession()).data.session, null)
+      await h.state(other)
     }
   })
 
@@ -442,4 +499,66 @@ test('desktop sign-in with OAuth 2.1 and PKCE', async t => {
     assert.equal((await d.select(desktop, 'game_accounts')).data.length, 1)
     assert.equal((await d.select(desktop, 'player_blueprint_states')).error.sqlstate, '42501')
   })
+})
+
+test('the switch from the previous version, live behind PostgREST', async t => {
+  const old = await startStack({ previous: true })
+  t.after(() => old.stop())
+  const server = createClient(old.url, old.serviceKey, { auth: { persistSession: false, autoRefreshToken: false } })
+  const { data: { user } } = await server.auth.admin.createUser({ email: 'old@example.invalid', password, email_confirm: true })
+  await old.sql('INSERT INTO public.profiles (id, nickname) VALUES ($1, $2)', [user.id, 'Synth-Old'])
+  const web = createClient(old.url, old.anonKey, { auth: { persistSession: false, autoRefreshToken: false } })
+  assert.equal((await web.auth.signInWithPassword({ email: 'old@example.invalid', password })).error, null)
+  const blueprints = await old.sql('SELECT id FROM public.blueprints')
+  const [x, y] = blueprints.map(b => b.id)
+  const mark = id => web.rpc('mark_blueprint_owned', { p_blueprint_id: id })
+  const read = () => web.from('user_blueprint_ownership').select('blueprint_id')
+  assert.equal((await mark(x)).error, null)
+  assert.equal((await read()).data.length, 1)
+
+  // A previous write is still open: the switch gives up and leaves everything as it was.
+  const writing = await old.transaction(
+    `INSERT INTO public.user_blueprint_ownership (user_id, blueprint_id, provenance) VALUES ($1, $2, 'MANUAL')`, [user.id, y])
+  await assert.rejects(old.migrate(syncMigration), /lock timeout/)
+  await writing.end('COMMIT')
+  assert.equal((await read()).data.length, 2)
+  assert.ok((await web.rpc('get_blueprint_state_v1', v1)).error)
+
+  // The previous web writes all the time while the switch runs. Whatever it was
+  // told is true: confirmed writes are in the previous rows, later ones refused.
+  let running = true, confirmed = 2
+  const answers = []
+  const busy = (async () => {
+    while (running) {
+      const { error } = await web.rpc(confirmed === 2 ? 'unmark_blueprint_owned' : 'mark_blueprint_owned', { p_blueprint_id: y })
+      if (!error) confirmed = confirmed === 2 ? 1 : 2
+      answers.push(error?.message ?? 'ok')
+    }
+  })()
+  await new Promise(r => setTimeout(r, 200))
+  await old.migrate(syncMigration)
+  await new Promise(r => setTimeout(r, 200))
+  running = false
+  await busy
+  const rows = async () => (await old.sql('SELECT blueprint_id FROM public.user_blueprint_ownership')).length
+  assert.equal(await rows(), confirmed)
+  const firstRefusal = answers.findIndex(a => a !== 'ok')
+  assert.ok(firstRefusal > 0)
+  assert.deepEqual([...new Set(answers.slice(firstRefusal))], ['CLIENT_UPGRADE_REQUIRED'])
+  assert.equal((await read()).error.code, '42501')
+
+  // PostgREST learns the new functions without a restart; the new state is empty.
+  await new Promise(r => setTimeout(r, 1000))
+  const state = await web.rpc('get_blueprint_state_v1', v1)
+  assert.deepEqual([state.error, state.data?.entries], [null, []])
+
+  await old.migrate(syncRollback)
+  assert.equal((await read()).data.length, confirmed)
+  await old.migrate(syncMigration)
+  await new Promise(r => setTimeout(r, 1000))
+  const set = await web.rpc('set_blueprint_state_v1', { ...v1, p_operation_id: uuid7(), p_expected_revision: 0,
+    p_target_game_account_id: 'UNASSIGNED', p_blueprint_id: x, p_state: 'OWNED', p_readd: false })
+  assert.equal(set.error, null)
+  await assert.rejects(old.migrate(syncRollback), /ROLLBACK_REFUSED: the new state is in use/)
+  assert.equal((await web.rpc('get_blueprint_state_v1', v1)).data.entries.length, 1)
 })

@@ -12,6 +12,7 @@ type Request = { request_id: string; handle: string; expires_at: string }
 
 // The database decides who is a reviewer; for everyone else there is no page.
 export default async function VerificationReviewPage({ searchParams }: Props) {
+  if (process.env.RSI_VERIFICATION_ENABLED !== 'true') notFound()
   const { supabase } = await requireUser()
   const { data, error } = await supabase.rpc('list_manual_verifications_v1', { p_contract_version: 1 })
   if (error) notFound()

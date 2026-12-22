@@ -72,11 +72,11 @@ export const crewScenarios = {
     assert.deepEqual(overview.crews.map(x => [x.name, x.active]), [['Blau', true], ['Rot', false]], 'the active crew stays')
 
     // P3 to P5: available in red only, nothing mixed.
-    assert.deepEqual(await h.groups(b.session, red, b1), { own: [], available: ['X'], missing: ['Y', 'Z'] })
+    assert.deepEqual(await h.groups(b.session, red, b1), { own: [], available: ['X'], unknown: ['Y', 'Z'] })
     const view = await h.ok(b.session, 'get_crew_blueprint_view_v1', h.view(red, b1))
     assert.deepEqual(view.blueprints[0].holders,
       [{ nickname: await c.nickname(a.session), handle: 'A-One', confirmed: false }])
-    assert.deepEqual(await h.groups(b.session, blue, b1), { own: [], available: [], missing: ['X', 'Y', 'Z'] })
+    assert.deepEqual(await h.groups(b.session, blue, b1), { own: [], available: [], unknown: ['X', 'Y', 'Z'] })
 
     // P6: the second player has neither the ownership nor the crew.
     await h.fails(a.session, 'get_crew_blueprint_view_v1', h.view(red, a2), 'CREW_ACCESS_DENIED')
@@ -92,8 +92,8 @@ export const crewScenarios = {
       await h.fails(session, 'get_crew_v1', { ...v1, p_group_id: red }, 'NOT_A_CREW_MEMBER')
     }
     assert.deepEqual(await c.stored(red, b), { role: null, players: 0, invites: 'ACCEPTED' })
-    assert.deepEqual(await h.groups(b.session, blue, b1), { own: [], available: [], missing: ['X', 'Y', 'Z'] })
-    assert.deepEqual(await h.groups(again, red, a1), { own: ['X'], available: [], missing: ['Y', 'Z'] })
+    assert.deepEqual(await h.groups(b.session, blue, b1), { own: [], available: [], unknown: ['X', 'Y', 'Z'] })
+    assert.deepEqual(await h.groups(again, red, a1), { own: ['X'], available: [], unknown: ['Y', 'Z'] })
     assert.deepEqual(await c.audit(red), ['CREW_CREATED', 'MEMBER_INVITED', 'INVITE_ACCEPTED', 'MEMBER_LEFT'])
   },
 

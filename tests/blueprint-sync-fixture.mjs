@@ -24,6 +24,11 @@ export const syncWindowMigration = await readFile(
   'utf8',
 )
 
+export const syncRollback = await readFile(
+  new URL('../database/migrations/blueprints/002_player_blueprint_sync_v1.rollback.sql', import.meta.url),
+  'utf8',
+)
+
 export const verificationMigration = await readFile(
   new URL('../database/migrations/identity/001_rsi_profile_verification.sql', import.meta.url),
   'utf8',
@@ -72,7 +77,7 @@ export const identityContractFixture = `
 `
 
 // Only for PGlite: the columns of Supabase Auth the migration reads.
-const authSessionFixture = `
+export const authSessionFixture = `
   ALTER TABLE auth.users ADD COLUMN banned_until timestamptz;
   CREATE TABLE auth.sessions (
     id uuid PRIMARY KEY,
@@ -109,7 +114,6 @@ export const catalogSeed = `
   SELECT d.id, b.id, 'synthetic', 'synthetic', 'Synthetic ' || right(b.source_guid, 1), 'Weapon', '{}', false, false,
     'VALID', '{}'
   FROM d, public.blueprints b;
-  ${openWindow};
 `
 
 /** UUIDv7 whose time is `offsetMs` away from now. */
@@ -140,14 +144,12 @@ export const acquisition = (pin, target, guid = guids.X, op = uuid7()) => ({
 const argsOf = params => Object.keys(params).map((name, i) => `${name} => $${i + 1}::jsonb`).join(', ')
 
 /** Database-only driver: the same shape as the HTTP driver of the integration test. */
-export async function createSyncDriver() {
+export async function createSyncDriver(migrations = [syncMigration, syncSwitchMigration, syncWindowMigration, verificationMigration]) {
   const db = await createDb()
   await db.exec(authSessionFixture + identityContractFixture)
-  await db.exec(syncMigration)
-  await db.exec(syncSwitchMigration)
-  await db.exec(syncWindowMigration)
-  await db.exec(verificationMigration)
+  for (const migration of migrations) await db.exec(migration)
   await db.exec(catalogSeed)
+  if (migrations.includes(syncWindowMigration)) await db.exec(openWindow)
   return {
     db,
     sql: async (text, params) => (await db.query(text, params)).rows,
@@ -174,10 +176,11 @@ export async function createSyncDriver() {
           const claims = session ? { sub: session.userId, session_id: session.sessionId, role: 'authenticated' } : {}
           await tx.query(`SELECT set_config('request.jwt.claims', $1, true)`, [JSON.stringify(claims)])
           await tx.exec(`SET LOCAL ROLE ${session ? 'authenticated' : 'anon'}`)
-          // The three previous functions take a plain uuid, all others jsonb.
-          const { rows } = name.endsWith('_v1')
-            ? await tx.query(`SELECT public.${name}(${argsOf(params)}) AS r`, Object.values(params).map(v => JSON.stringify(v)))
-            : await tx.query(`SELECT public.${name}($1::uuid) AS r`, [params.p_blueprint_id])
+          // The three previous functions take a plain uuid or nothing, all others jsonb.
+          const previous = !name.endsWith('_v1')
+          const { rows } = await tx.query(
+            `SELECT public.${name}(${previous ? Object.keys(params).map((_, i) => `$${i + 1}::uuid`) : argsOf(params)}) AS r`,
+            Object.values(params).map(v => previous ? v : JSON.stringify(v)))
           return rows[0].r
         })
         return { data }

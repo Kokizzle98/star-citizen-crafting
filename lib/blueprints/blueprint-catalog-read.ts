@@ -38,12 +38,18 @@ async function readOwn(supabase: Supabase, requestedPlayer: unknown): Promise<Ow
   const { data, error } = await supabase.rpc('get_blueprint_state_v1', { p_contract_version: 1 })
   const account = error ? null : parseAccountState(data)
   if (!account) return { status: 'read_error' }
-  const target = selectTarget(account.players, requestedPlayer)
+  const unassigned = account.entries.filter((entry) => entry.target === UNASSIGNED && entry.state === 'OWNED')
+  const target = selectTarget(account.players, requestedPlayer, unassigned.length > 0)
   return {
     status: 'success',
     revision: account.revision,
     players: account.players.filter((player) => player.active).map(({ id, handle, verified }) => ({ id, handle, verified })),
     target,
+    unassigned: unassigned.length,
+    // Only the assignment preview needs the other targets.
+    recordedByPlayer: target === UNASSIGNED ? Object.fromEntries(
+      account.players.filter((player) => player.active).map((player) => [player.id,
+        account.entries.filter((entry) => entry.target === player.id).map((entry) => entry.blueprintId)])) : {},
     states: Object.fromEntries(
       account.entries.filter((entry) => entry.target === target).map((entry) => [entry.blueprintId, entry.state])),
   }
@@ -70,8 +76,10 @@ async function readCrew(
   if (!group.data) return { status: 'no_active_crew' }
   const crewName = String(group.data.name)
   if (view.error?.message === 'CREW_ACCESS_DENIED') return { status: 'not_joined', crewName, groupId }
-  const crewOwners = view.error ? null : parseCrewView(view.data, datasetVersion)
-  return crewOwners ? { status: 'success', crewName, groupId, crewOwners } : { status: 'read_error' }
+  const known = view.error ? null : parseCrewView(view.data, datasetVersion)
+  return known
+    ? { status: 'success', crewName, groupId, crewOwners: known.holders, complete: known.complete }
+    : { status: 'read_error' }
 }
 
 export async function getBlueprintPageData(requestedPlayer?: unknown): Promise<BlueprintPageData> {

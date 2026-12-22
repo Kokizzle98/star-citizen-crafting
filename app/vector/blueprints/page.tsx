@@ -2,15 +2,21 @@ import { requireUser } from '@/lib/auth/authorization'
 import { CrewScope } from '@/components/crews/CrewScope'
 import { getBlueprintPageData } from '@/lib/blueprints/blueprint-catalog-read'
 import { BLUEPRINT_OWN_READ_ERROR } from '@/lib/blueprints/blueprint-messages'
-import { playerErrorText } from '@/lib/players/player-state'
+import { UNASSIGNED, playerErrorText } from '@/lib/players/player-state'
+import { blueprintDisplayName } from '@/lib/blueprints/blueprint-search-filter-sort'
+import { uuid7 } from '@/lib/uuid7'
 import { BlueprintPlayerBar } from '@/components/blueprints/BlueprintPlayerBar'
+import { UnassignedBlueprints } from '@/components/blueprints/UnassignedBlueprints'
 import { BlueprintCatalogView } from '@/components/blueprints/BlueprintCatalogView'
 
 export const metadata = {
   title: 'Blueprints',
 }
 
-type Props = { searchParams?: { player?: string | string[]; fehler?: string | string[] } }
+type Param = string | string[]
+type Props = { searchParams?: { player?: Param; fehler?: Param; zugeordnet?: Param; offen?: Param } }
+
+const count = (value: Param | undefined) => typeof value === 'string' && /^\d{1,4}$/.test(value) ? Number(value) : null
 
 export default async function BlueprintsPage({ searchParams }: Props) {
   const { user } = await requireUser()
@@ -19,6 +25,10 @@ export default async function BlueprintsPage({ searchParams }: Props) {
   const loadedAt = Date.now()
   const { catalog, own, crew } = await getBlueprintPageData(searchParams?.player)
   const failure = playerErrorText(searchParams?.fehler)
+
+  const assigned = count(searchParams?.zugeordnet)
+  const left = count(searchParams?.offen)
+  const names = new Map(catalog.status === 'success' ? catalog.rows.map((row) => [row.blueprint_id, blueprintDisplayName(row)]) : [])
 
   return (
     <div className="vector-dashboard">
@@ -37,17 +47,37 @@ export default async function BlueprintsPage({ searchParams }: Props) {
       </header>
 
       {failure && <p role="alert" className="blueprint-notice blueprint-notice--error">{failure}</p>}
+      {!failure && assigned !== null && (
+        <p role="status" className="blueprint-notice">
+          {assigned === 1 ? '1 Blueprint wurde zugeordnet.' : `${assigned} Blueprints wurden zugeordnet.`}
+          {left ? ` ${left} nicht: Der Player hat dafür schon einen Eintrag, oder der Blueprint war nicht mehr offen.` : ''}
+        </p>
+      )}
       {catalog.status === 'success' && own.status === 'read_error' && (
         <p role="alert" className="blueprint-notice blueprint-notice--error">{BLUEPRINT_OWN_READ_ERROR}</p>
       )}
       {own.status === 'success' && <BlueprintPlayerBar own={own} crew={crew} currentUserId={user.id} loadedAt={loadedAt} />}
+
+      {catalog.status === 'success' && own.status === 'success' && own.target === UNASSIGNED &&
+        own.players.length > 0 && own.unassigned > 0 && (
+        <UnassignedBlueprints
+          key={own.revision}
+          entries={Object.entries(own.states).filter(([, state]) => state === 'OWNED')
+            .map(([id]) => ({ id, name: names.get(id) ?? `Nicht im aktuellen Katalog (${id})` }))}
+          players={own.players.map(({ id, handle }) => ({ id, handle, recorded: own.recordedByPlayer[id] ?? [] }))}
+          operation={uuid7()}
+          revision={own.revision}
+        />
+      )}
 
       {catalog.status === 'success' && (
         <div data-crew-data><BlueprintCatalogView
           key={own.status === 'success' ? `${own.target}:${own.revision}` : null}
           rows={catalog.rows}
           own={own.status === 'success' && own.target !== null
-            ? { target: own.target, states: own.states, revision: own.revision } : null}
+            ? { target: own.target, states: own.states, revision: own.revision,
+              // Next to players, "Nicht zugeordnet" only holds what is already there.
+              addable: own.target !== UNASSIGNED || own.players.length === 0 } : null}
           crew={crew}
           currentUserId={user.id}
           loadedAt={loadedAt}

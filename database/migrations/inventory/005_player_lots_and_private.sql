@@ -605,4 +605,7 @@ BEGIN
 END;
 $$;
 
+-- The API reads the changed functions right after the commit.
+NOTIFY pgrst, 'reload schema';
+
 COMMIT;

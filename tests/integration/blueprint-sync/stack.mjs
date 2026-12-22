@@ -16,7 +16,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import { crewContractFixture, migration } from '../../blueprint-db-fixture.mjs'
-import { catalogSeed, identityContractFixture, syncMigration, syncSwitchMigration, syncWindowMigration, verificationMigration } from '../../blueprint-sync-fixture.mjs'
+import { catalogSeed, identityContractFixture, openWindow, syncMigration, syncSwitchMigration, syncWindowMigration, verificationMigration } from '../../blueprint-sync-fixture.mjs'
 import { archivedCrewMigration, crewHostedFixture, crewMigration } from '../../crew-management-fixture.mjs'
 import { inventoryHostedFixture, inventoryMigrations } from '../../inventory-local-fixture.mjs'
 
@@ -39,7 +39,10 @@ async function waitFor(url, what) {
 const literal = v => v === null || v === undefined ? 'NULL' : `'${String(v).replaceAll("'", "''")}'`
 const bind = (text, params = []) => text.replace(/\$(\d+)/g, (_, n) => literal(params[n - 1]))
 
-export async function startStack({ gatewayPort, siteUrl = 'http://127.0.0.1:3000', seedCatalog = true } = {}) {
+/** `previous: true` starts before migration 002, to test the switch with `migrate`. */
+export async function startStack({
+  gatewayPort, siteUrl = 'http://127.0.0.1:3000', seedCatalog = true, previous = false,
+} = {}) {
   const pgBin = required('VECTOR_PG_BIN')
   const postgrest = required('VECTOR_POSTGREST_BIN')
   const authDir = required('VECTOR_AUTH_DIR')
@@ -117,16 +120,18 @@ export async function startStack({ gatewayPort, siteUrl = 'http://127.0.0.1:3000
     await script('postgres', crewContractFixture)
     await script('postgres', migration)
     await script('postgres', identityContractFixture)
-    await script('postgres', syncMigration)
-    await script('postgres', syncSwitchMigration)
-    await script('postgres', syncWindowMigration)
-    await script('postgres', verificationMigration)
-    await script('postgres', crewHostedFixture)
-    await script('postgres', crewMigration)
-    await script('postgres', archivedCrewMigration)
-    await script('postgres', inventoryHostedFixture)
-    for (const migration of inventoryMigrations) await script('postgres', migration)
-    if (seedCatalog) await script('postgres', catalogSeed)
+    if (!previous) {
+      await script('postgres', syncMigration)
+      await script('postgres', syncSwitchMigration)
+      await script('postgres', syncWindowMigration)
+      await script('postgres', verificationMigration)
+      await script('postgres', crewHostedFixture)
+      await script('postgres', crewMigration)
+      await script('postgres', archivedCrewMigration)
+      await script('postgres', inventoryHostedFixture)
+      for (const migration of inventoryMigrations) await script('postgres', migration)
+    }
+    if (seedCatalog) await script('postgres', previous ? catalogSeed : `${catalogSeed}${openWindow};`)
 
     const start = (program, args, env, cwd) => {
       const child = spawn(program, args, { env, cwd, stdio: ['ignore', 'ignore', process.env.VECTOR_STACK_LOG ? 'inherit' : 'ignore'] })
@@ -141,8 +146,9 @@ export async function startStack({ gatewayPort, siteUrl = 'http://127.0.0.1:3000
     await Promise.all([waitFor(`http://127.0.0.1:${authPort}/health`, 'Supabase Auth'), waitFor(`http://127.0.0.1:${restPort}/`, 'PostgREST')])
 
     // One address for both services. `dropNext` lets the server finish the next
-    // matching request and then cuts the connection: a lost response.
-    const control = { dropNext: null }
+    // matching request and then cuts the connection: a lost response. `refuse`
+    // answers every matching request with status 500 instead of the service.
+    const control = { dropNext: null, refuse: null }
     gateway = http.createServer((req, res) => {
       const [, service, rest] = /^\/(auth|rest)\/v1(\/.*)$/.exec(req.url) ?? []
       if (!service) { res.writeHead(404).end(); return }
@@ -151,6 +157,10 @@ export async function startStack({ gatewayPort, siteUrl = 'http://127.0.0.1:3000
         'access-control-allow-methods': '*',
       }
       if (req.method === 'OPTIONS') { res.writeHead(204, cors).end(); return }
+      if (control.refuse && rest.includes(control.refuse)) {
+        res.writeHead(500, { ...cors, 'content-type': 'application/json' }).end('{"code":"unexpected_failure","message":"synthetic"}')
+        return
+      }
       const drop = control.dropNext && rest.includes(control.dropNext)
       if (drop) control.dropNext = null
       const upstream = http.request({
@@ -178,6 +188,8 @@ export async function startStack({ gatewayPort, siteUrl = 'http://127.0.0.1:3000
       control,
       stop,
       authMigrations: (await readdir(path.join(authDir, 'migrations'))).length,
+      /** Runs a migration file as the role that runs migrations in a hosted project. */
+      migrate: text => script('postgres', text),
       /** Administrative SQL, as the superuser, for preparing and inspecting. */
       async sql(text, params) {
         const statement = bind(text, params)

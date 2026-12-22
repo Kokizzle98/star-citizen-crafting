@@ -6,7 +6,7 @@ export type VerificationResult =
   | 'RECHECK' | 'PROOF_RECORDED' | 'CLARIFICATION'
   | 'VERIFICATION_CLOSED' | 'VERIFICATION_EXPIRED' | 'RATE_LIMITED' | 'ALREADY_VERIFIED' | 'VERIFICATION_CONFLICT'
   | 'HANDLE_NOT_CHECKABLE' | 'LINK_REVOKED' | 'LINK_NOT_ALLOWED' | 'MANUAL_CHECK_NOT_AVAILABLE' | 'REVIEWER_REQUIRED'
-  | 'AUTH_REQUIRED' | 'DISABLED' | 'FAILED'
+  | 'AUTH_REQUIRED' | 'VERIFICATION_DISABLED' | 'FAILED'
 
 const unclear = 'Die Zuordnung ist unklar oder bereits belegt. Eine bestehende Zuordnung wird nicht automatisch übertragen. Wende dich an den Betreiber.'
 const TEXT: Record<VerificationResult, string> = {
@@ -31,7 +31,7 @@ const TEXT: Record<VerificationResult, string> = {
   MANUAL_CHECK_NOT_AVAILABLE: 'Eine manuelle Prüfung gibt es nur bei technischen Problemen der automatischen Prüfung.',
   REVIEWER_REQUIRED: 'Dafür fehlt dir die Prüferberechtigung.',
   AUTH_REQUIRED: 'Deine Anmeldung ist nicht mehr gültig. Bitte melde dich erneut an.',
-  DISABLED: 'Die RSI-Bestätigung ist zurzeit abgeschaltet.',
+  VERIFICATION_DISABLED: 'Die RSI-Bestätigung ist zurzeit abgeschaltet.',
   FAILED: 'Die Prüfung konnte nicht abgeschlossen werden. Bitte versuche es erneut.',
 }
 

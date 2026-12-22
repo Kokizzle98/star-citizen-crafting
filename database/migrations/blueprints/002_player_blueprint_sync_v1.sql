@@ -8,7 +8,7 @@
 -- Scope
 --   - new player-bound blueprint state, starting empty. Rows of
 --     public.user_blueprint_ownership are neither migrated, changed nor deleted;
---     after this migration no function reads or writes that table any more;
+--     from this migration on no client can read or write that table;
 --   - crew visibility per player (public.player_group_memberships);
 --   - adding and revoking own players (public.game_accounts), never verified;
 --   - a session check for every function of this contract: signing out,
@@ -17,7 +17,11 @@
 --     membership / crew view for the web client;
 --   - the three existing functions mark_blueprint_owned,
 --     unmark_blueprint_owned and get_active_crew_blueprint_status keep their
---     signature and grants but use the new state, so no second truth exists.
+--     signature and grants but always refuse. A web version from before this
+--     migration reads the old table directly, so letting it write the new state
+--     would confirm changes it can never show. It gets errors on both ways.
+--
+-- Cutover, repeated and failed runs, and the way back: README.md in this folder.
 --
 -- Data is changed only through the RPCs below: application roles get no
 -- privilege on any new table.
@@ -35,6 +39,9 @@ DO $$
 DECLARE
   v_missing text[];
 BEGIN
+  IF to_regclass('public.player_blueprint_states') IS NOT NULL THEN
+    RAISE EXCEPTION 'BLUEPRINT_SYNC_ALREADY_APPLIED';
+  END IF;
   IF current_setting('server_version_num')::integer < 150000 THEN
     RAISE EXCEPTION 'BLUEPRINT_SYNC_PRECONDITION_FAILED: PostgreSQL 15 or newer is required';
   END IF;
@@ -66,7 +73,8 @@ BEGIN
     ('public', 'profiles', 'nickname', 'text'),
     ('public', 'user_settings', 'active_group_id', 'uuid'),
     ('public', 'blueprints', 'source_guid', 'text'),
-    ('public', 'scmdb_blueprint_datasets', 'status', 'text')
+    ('public', 'scmdb_blueprint_datasets', 'status', 'text'),
+    ('public', 'user_blueprint_ownership', 'user_id', 'uuid')
   ) AS r(s, t, c, d)
   WHERE NOT EXISTS (
     SELECT 1 FROM information_schema.columns i
@@ -140,7 +148,8 @@ CREATE INDEX player_blueprint_states_blueprint_idx ON public.player_blueprint_st
 CREATE TABLE public.blueprint_events (
   user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   seq bigint NOT NULL,
-  event_type text NOT NULL CHECK (event_type IN ('ADDED', 'READDED', 'REMOVED')),
+  event_type text NOT NULL CHECK (event_type IN ('ADDED', 'READDED', 'REMOVED', 'MOVED')),
+  -- MOVED: the player that received an entry without a player.
   game_account_id uuid,
   blueprint_id uuid NOT NULL,
   from_state text CHECK (from_state IN ('OWNED', 'REMOVED_BY_USER')),
@@ -379,7 +388,7 @@ LANGUAGE sql STABLE SET search_path = '' AS $$
   WHERE ga.user_id = p_user AND ga.game_code = 'STAR_CITIZEN' AND ga.revoked_at IS NULL
 $$;
 
--- The only writer of state, history and blueprint revision. The caller holds
+-- Writes one change of state with its history and revision. The caller holds
 -- the account lock and has checked the player. Returns the effect, or
 -- NO_CHANGE / READD_CONFIRMATION_REQUIRED when nothing was written.
 CREATE FUNCTION private.blueprint_write_state(
@@ -746,6 +755,99 @@ BEGIN
 END;
 $$;
 
+-- Gives entries without a player to one own active player. Nothing does this by
+-- itself: neither the first player nor a crew takes such entries over. A row is
+-- moved with its state, so it exists exactly once before and after. When the
+-- player already has an entry for a blueprint, both rows stay as they are.
+CREATE FUNCTION public.move_blueprint_state_v1(
+  p_contract_version jsonb DEFAULT NULL, p_operation_id jsonb DEFAULT NULL, p_expected_revision jsonb DEFAULT NULL,
+  p_from_game_account_id jsonb DEFAULT NULL, p_to_game_account_id jsonb DEFAULT NULL, p_blueprint_ids jsonb DEFAULT NULL
+) RETURNS jsonb
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  v_actor uuid := private.blueprint_actor(true);
+  v_version bigint := private.blueprint_integer(p_contract_version);
+  v_operation uuid := private.blueprint_uuid(p_operation_id);
+  v_payload_hash bytea;
+  v_account public.blueprint_accounts;
+  v_result jsonb;
+  v_expected bigint;
+  v_target uuid;
+  v_ids uuid[];
+  v_moved uuid[];
+  v_now timestamptz := pg_catalog.clock_timestamp();
+BEGIN
+  v_payload_hash := private.blueprint_sha256(pg_catalog.jsonb_build_object(
+    'rpc', 'move_blueprint_state_v1', 'operation_id', p_operation_id, 'expected_revision', p_expected_revision,
+    'from', p_from_game_account_id, 'to', p_to_game_account_id, 'blueprint_ids', p_blueprint_ids)::text);
+  v_account := private.blueprint_lock_account(v_actor);
+  v_result := private.blueprint_replay(v_actor, v_operation, v_payload_hash, NULL);
+  IF v_result IS NOT NULL THEN RETURN v_result; END IF;
+
+  PERFORM private.blueprint_require_v1(v_version);
+  v_expected := private.blueprint_integer(p_expected_revision);
+  -- Phase 1 moves in one direction only.
+  IF p_from_game_account_id IS DISTINCT FROM '"UNASSIGNED"'::jsonb THEN
+    PERFORM private.blueprint_uuid(p_from_game_account_id);
+    PERFORM private.blueprint_fail('TARGET_NOT_ALLOWED', 'RELOAD');
+  END IF;
+  v_target := private.blueprint_uuid(p_to_game_account_id);
+  IF pg_catalog.jsonb_typeof(p_blueprint_ids) IS DISTINCT FROM 'array' THEN
+    PERFORM private.blueprint_fail('INVALID_INPUT', 'NONE');
+  END IF;
+  IF pg_catalog.jsonb_array_length(p_blueprint_ids) > 2000 THEN
+    PERFORM private.blueprint_fail('TOO_MANY_ITEMS', 'NONE', '{"max_items": 2000}');
+  END IF;
+  SELECT array_agg(DISTINCT private.blueprint_uuid(e)) INTO v_ids FROM pg_catalog.jsonb_array_elements(p_blueprint_ids) e;
+  IF pg_catalog.cardinality(v_ids) IS DISTINCT FROM pg_catalog.jsonb_array_length(p_blueprint_ids) THEN
+    PERFORM private.blueprint_fail('INVALID_INPUT', 'NONE');
+  END IF;
+
+  PERFORM private.blueprint_require_fresh(v_operation);
+  IF v_expected <> v_account.revision THEN PERFORM private.blueprint_fail('REVISION_CONFLICT', 'RELOAD'); END IF;
+  PERFORM private.blueprint_own_player(v_actor, v_target);
+
+  WITH moved AS (
+    UPDATE public.player_blueprint_states s SET game_account_id = v_target
+    WHERE s.user_id = v_actor AND s.game_account_id IS NULL AND s.blueprint_id = ANY (v_ids)
+      AND NOT EXISTS (SELECT 1 FROM public.player_blueprint_states t
+        WHERE t.user_id = v_actor AND t.game_account_id = v_target AND t.blueprint_id = s.blueprint_id)
+    RETURNING s.blueprint_id, s.state
+  ), logged AS (
+    INSERT INTO public.blueprint_events
+      (user_id, seq, event_type, game_account_id, blueprint_id, from_state, to_state, revision_after, created_at)
+    SELECT v_actor, (SELECT coalesce(max(e.seq), 0) FROM public.blueprint_events e WHERE e.user_id = v_actor)
+        + row_number() OVER (ORDER BY m.blueprint_id),
+      'MOVED', v_target, m.blueprint_id, m.state, m.state, v_account.revision + 1, v_now
+    FROM moved m
+    RETURNING blueprint_id
+  )
+  SELECT coalesce(array_agg(l.blueprint_id), ARRAY[]::uuid[]) INTO v_moved FROM logged l;
+  IF pg_catalog.cardinality(v_moved) > 0 THEN
+    UPDATE public.blueprint_accounts a SET revision = a.revision + 1
+    WHERE a.user_id = v_actor RETURNING a.revision INTO STRICT v_account.revision;
+  END IF;
+
+  SELECT pg_catalog.jsonb_build_object(
+    'status', 'COMMITTED', 'operation_id', v_operation, 'new_revision', v_account.revision,
+    'results', pg_catalog.jsonb_agg(
+      pg_catalog.jsonb_build_object('ref', pg_catalog.jsonb_build_object('blueprint_id', i.id), 'blueprint_id', i.id)
+      || CASE
+        WHEN i.id = ANY (v_moved) THEN '{"result": "ACCEPTED", "effect": "MOVED"}'::jsonb
+        WHEN EXISTS (SELECT 1 FROM public.player_blueprint_states s
+          WHERE s.user_id = v_actor AND s.game_account_id IS NULL AND s.blueprint_id = i.id)
+          THEN '{"result": "REJECTED", "reason": "TARGET_STATE_EXISTS"}'::jsonb
+        ELSE '{"result": "REJECTED", "reason": "NOT_FOUND"}'::jsonb END
+      ORDER BY i.id),
+    'counts', pg_catalog.jsonb_build_object('accepted', pg_catalog.cardinality(v_moved), 'no_change', 0,
+      'rejected', pg_catalog.cardinality(v_ids) - pg_catalog.cardinality(v_moved)))
+  INTO STRICT v_result FROM unnest(v_ids) AS i(id);
+  INSERT INTO public.blueprint_operations (user_id, operation_id, payload_hash, result, created_at)
+  VALUES (v_actor, v_operation, v_payload_hash, v_result, v_now);
+  RETURN v_result;
+END;
+$$;
+
 -- Only the owner of a player lets it join or leave a crew. The user must
 -- already be a member of the crew; roles and invitations are unchanged.
 CREATE FUNCTION public.set_player_crew_membership_v1(
@@ -910,9 +1012,11 @@ END;
 $$;
 
 -- Crew view of one own player in one crew. The answer is one JSON value from
--- one snapshot: either complete or an error, never a page. Only with
--- complete = true, a client may treat an unlisted catalog entry as "not
--- recorded in this crew".
+-- one snapshot, never a page. `blueprints` lists known owners only.
+-- `complete` says whether the holdings behind it are known to be complete. No
+-- source proves that yet: players record what they want, and an active catalog
+-- says nothing about it. It is therefore always false, and a client must show
+-- an unlisted blueprint as unknown, never as missing.
 CREATE FUNCTION public.get_crew_blueprint_view_v1(
   p_contract_version jsonb DEFAULT NULL, p_group_id jsonb DEFAULT NULL, p_game_account_id jsonb DEFAULT NULL
 ) RETURNS jsonb
@@ -969,7 +1073,7 @@ BEGIN
     'server_time', private.blueprint_utc(pg_catalog.clock_timestamp()),
     'group_id', v_group,
     'game_account_id', v_player,
-    'complete', v_dataset.id IS NOT NULL,
+    'complete', false,
     'catalog', CASE WHEN v_dataset.id IS NOT NULL THEN pg_catalog.jsonb_build_object(
       'channel', v_dataset.channel, 'dataset', v_dataset.version, 'blueprint_total', v_dataset.blueprint_total) END,
     'blueprints', v_blueprints);
@@ -977,99 +1081,47 @@ END;
 $$;
 
 -- ---------------------------------------------------------------------------
--- Existing functions: same signature and grants, new state. They stay only
--- for a client that has not been updated yet.
+-- Cutover: the previous web version is locked out of reading and writing at
+-- the same moment, so no write can succeed that a later read does not show.
 -- ---------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.mark_blueprint_owned(p_blueprint_id uuid) RETURNS void
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = '' AS $$
-DECLARE
-  v_actor uuid := private.blueprint_actor(true);
-  v_players uuid[];
 BEGIN
-  IF p_blueprint_id IS NULL OR NOT EXISTS (SELECT 1 FROM public.blueprints b WHERE b.id = p_blueprint_id) THEN
-    RAISE EXCEPTION USING ERRCODE = 'P0002', MESSAGE = 'BLUEPRINT_NOT_FOUND';
-  END IF;
-  PERFORM private.blueprint_lock_account(v_actor);
-  v_players := private.blueprint_active_players(v_actor);
-  -- Several players: this signature cannot name one, so nothing is guessed.
-  IF pg_catalog.cardinality(v_players) > 1 THEN
-    PERFORM private.blueprint_fail('CLIENT_UPGRADE_REQUIRED', 'UPGRADE');
-  END IF;
-  IF private.blueprint_write_state(v_actor, v_players[1], p_blueprint_id, 'OWNED', false, 'MANUAL', 'WEB_UI')
-    = 'READD_CONFIRMATION_REQUIRED' THEN
-    PERFORM private.blueprint_fail('READD_CONFIRMATION_REQUIRED', 'NONE');
-  END IF;
+  PERFORM private.blueprint_fail('CLIENT_UPGRADE_REQUIRED', 'UPGRADE');
 END;
 $$;
 
 CREATE OR REPLACE FUNCTION public.unmark_blueprint_owned(p_blueprint_id uuid) RETURNS void
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = '' AS $$
-DECLARE
-  v_actor uuid := private.blueprint_actor(true);
-  v_players uuid[];
 BEGIN
-  IF p_blueprint_id IS NULL OR NOT EXISTS (SELECT 1 FROM public.blueprints b WHERE b.id = p_blueprint_id) THEN
-    RAISE EXCEPTION USING ERRCODE = 'P0002', MESSAGE = 'BLUEPRINT_NOT_FOUND';
-  END IF;
-  PERFORM private.blueprint_lock_account(v_actor);
-  v_players := private.blueprint_active_players(v_actor);
-  IF pg_catalog.cardinality(v_players) > 1 THEN
-    PERFORM private.blueprint_fail('CLIENT_UPGRADE_REQUIRED', 'UPGRADE');
-  END IF;
-  -- An entry recorded before the first player existed is unassigned; the old
-  -- screen shows both as one, so both are removed.
-  IF v_players[1] IS NOT NULL THEN
-    PERFORM private.blueprint_write_state(v_actor, v_players[1], p_blueprint_id, 'REMOVED_BY_USER', false, 'MANUAL', 'WEB_UI');
-  END IF;
-  PERFORM private.blueprint_write_state(v_actor, NULL, p_blueprint_id, 'REMOVED_BY_USER', false, 'MANUAL', 'WEB_UI');
+  PERFORM private.blueprint_fail('CLIENT_UPGRADE_REQUIRED', 'UPGRADE');
 END;
 $$;
 
 CREATE OR REPLACE FUNCTION public.get_active_crew_blueprint_status()
 RETURNS TABLE (blueprint_id uuid, status text, crew_owner_nicknames text[])
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
-#variable_conflict use_column
-DECLARE
-  v_actor uuid := private.blueprint_actor(false);
-  v_group uuid;
 BEGIN
-  SELECT us.active_group_id INTO v_group FROM public.user_settings us WHERE us.user_id = v_actor;
-  IF v_group IS NULL THEN
-    RAISE EXCEPTION USING ERRCODE = '42501', MESSAGE = 'ACTIVE_GROUP_REQUIRED';
-  END IF;
-  -- Membership of the account alone no longer opens the crew view.
-  IF NOT EXISTS (
-    SELECT 1 FROM public.player_group_memberships m
-    JOIN public.groups g ON g.id = m.group_id AND g.archived_at IS NULL
-    JOIN public.game_accounts ga ON ga.id = m.game_account_id AND ga.revoked_at IS NULL
-    WHERE m.group_id = v_group AND m.user_id = v_actor
-  ) THEN
-    RAISE EXCEPTION USING ERRCODE = '42501', MESSAGE = 'ACTIVE_GROUP_NOT_ALLOWED';
-  END IF;
-
-  RETURN QUERY
-  WITH own AS (
-    SELECT DISTINCT s.blueprint_id FROM public.player_blueprint_states s
-    WHERE s.user_id = v_actor AND s.state = 'OWNED'
-  ), crew AS (
-    SELECT h.blueprint_id, array_agg(p.nickname ORDER BY lower(p.nickname) COLLATE "C") AS nicknames
-    FROM (
-      SELECT DISTINCT s.blueprint_id, m.user_id
-      FROM public.player_group_memberships m
-      JOIN public.game_accounts ga ON ga.id = m.game_account_id AND ga.revoked_at IS NULL
-      JOIN public.player_blueprint_states s ON s.game_account_id = m.game_account_id AND s.state = 'OWNED'
-      WHERE m.group_id = v_group AND m.user_id <> v_actor
-    ) h
-    JOIN public.profiles p ON p.id = h.user_id
-    GROUP BY h.blueprint_id
-  )
-  SELECT coalesce(own.blueprint_id, crew.blueprint_id),
-    CASE WHEN own.blueprint_id IS NOT NULL THEN 'SELF' ELSE 'CREW' END,
-    coalesce(crew.nicknames, ARRAY[]::text[])
-  FROM own FULL JOIN crew ON crew.blueprint_id = own.blueprint_id
-  ORDER BY 1;
+  PERFORM private.blueprint_fail('CLIENT_UPGRADE_REQUIRED', 'UPGRADE');
 END;
 $$;
+
+REVOKE SELECT ON public.user_blueprint_ownership FROM authenticated;
+
+-- A call that entered the previous function body before this commit still runs
+-- that body afterwards. The trigger refuses it. Deleting an account still
+-- removes its rows: that delete comes from the foreign key, one level deeper.
+CREATE FUNCTION private.blueprint_legacy_closed() RETURNS trigger
+LANGUAGE plpgsql SET search_path = '' AS $$
+BEGIN
+  IF TG_OP = 'DELETE' AND pg_catalog.pg_trigger_depth() > 1 THEN RETURN OLD; END IF;
+  PERFORM private.blueprint_fail('CLIENT_UPGRADE_REQUIRED', 'UPGRADE');
+  RETURN NULL;
+END;
+$$;
+CREATE TRIGGER user_blueprint_ownership_closed
+  BEFORE INSERT OR UPDATE OR DELETE ON public.user_blueprint_ownership
+  FOR EACH ROW EXECUTE FUNCTION private.blueprint_legacy_closed();
 
 -- ---------------------------------------------------------------------------
 -- Function privileges: explicit, independent of default privileges
@@ -1083,7 +1135,7 @@ BEGIN
     WHERE (p.pronamespace = 'private'::regnamespace AND p.proname LIKE 'blueprint\_%')
       OR (p.pronamespace = 'public'::regnamespace AND p.proname IN (
         'get_blueprint_state_v1', 'prepare_blueprint_sync_v1', 'commit_blueprint_import_v1',
-        'set_blueprint_state_v1', 'set_player_crew_membership_v1', 'get_crew_blueprint_view_v1',
+        'set_blueprint_state_v1', 'move_blueprint_state_v1', 'set_player_crew_membership_v1', 'get_crew_blueprint_view_v1',
         'create_player_v1', 'revoke_player_v1', 'end_desktop_session_v1'))
   LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC, anon, authenticated, service_role', v_function);
@@ -1096,11 +1148,15 @@ GRANT EXECUTE ON FUNCTION
   public.prepare_blueprint_sync_v1(jsonb),
   public.commit_blueprint_import_v1(jsonb, jsonb, jsonb, jsonb, jsonb, jsonb),
   public.set_blueprint_state_v1(jsonb, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb),
+  public.move_blueprint_state_v1(jsonb, jsonb, jsonb, jsonb, jsonb, jsonb),
   public.set_player_crew_membership_v1(jsonb, jsonb, jsonb, jsonb, jsonb, jsonb),
   public.get_crew_blueprint_view_v1(jsonb, jsonb, jsonb),
   public.create_player_v1(jsonb, jsonb, jsonb),
   public.revoke_player_v1(jsonb, jsonb, jsonb, jsonb),
   public.end_desktop_session_v1(jsonb)
 TO authenticated;
+
+-- The API reads the changed functions and grants right after the commit.
+NOTIFY pgrst, 'reload schema';
 
 COMMIT;

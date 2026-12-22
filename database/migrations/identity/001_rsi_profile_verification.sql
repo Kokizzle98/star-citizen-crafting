@@ -11,6 +11,9 @@
 --   - this database compares, checks everything again and writes the result;
 --   - the exception is a manual check by a person who is explicitly listed in
 --     private.player_verification_reviewers. That list starts empty.
+--   - the whole check is off until an operator sets `enabled_since` in
+--     private.player_verification_settings. While it is off no function here
+--     issues a code, takes a proof or confirms a player, whoever calls it.
 -- The clear code, the biography and the profile page are never stored.
 
 BEGIN;
@@ -100,10 +103,13 @@ CREATE TABLE public.player_verification_dispute_parties (
 CREATE INDEX player_verification_dispute_parties_player_idx
   ON public.player_verification_dispute_parties (game_account_id);
 
--- How long an informed party has for its new proof. NULL: no deadline is
--- agreed, so a missing proof never decides anything.
+-- enabled_since: NULL or a later time means off, and so does a missing row.
+--   Codes from before this time are void and periods start again with it.
+-- response_period: how long an informed party has for its new proof. NULL: no
+--   deadline is agreed, so a missing proof never decides anything.
 CREATE TABLE private.player_verification_settings (
   singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
+  enabled_since timestamptz,
   response_period interval CHECK (response_period >= interval '1 day')
 );
 INSERT INTO private.player_verification_settings DEFAULT VALUES;
@@ -149,6 +155,28 @@ CREATE TRIGGER game_accounts_verification_player_changed
   WHEN (OLD.handle IS DISTINCT FROM NEW.handle OR OLD.revoked_at IS DISTINCT FROM NEW.revoked_at)
   EXECUTE FUNCTION private.verification_player_changed();
 
+-- Since when the check is on, NULL when it is off. The share lock makes a
+-- switch-off wait for confirmations in progress; none follows its commit.
+CREATE FUNCTION private.verification_enabled_since() RETURNS timestamptz
+LANGUAGE plpgsql VOLATILE SET search_path = '' AS $$
+DECLARE
+  v_since timestamptz;
+BEGIN
+  SELECT t.enabled_since INTO v_since FROM private.player_verification_settings t FOR SHARE;
+  RETURN CASE WHEN v_since <= pg_catalog.clock_timestamp() THEN v_since END;
+END;
+$$;
+
+-- First step of every function that leads to a confirmation.
+CREATE FUNCTION private.verification_require_enabled() RETURNS void
+LANGUAGE plpgsql VOLATILE SET search_path = '' AS $$
+BEGIN
+  IF private.verification_enabled_since() IS NULL THEN
+    PERFORM private.blueprint_fail('VERIFICATION_DISABLED', 'NONE');
+  END IF;
+END;
+$$;
+
 -- The open, unexpired request with this id, locked. The caller holds the lock
 -- of the owner's account.
 CREATE FUNCTION private.verification_open_request(p_request uuid, p_user uuid)
@@ -159,7 +187,8 @@ DECLARE
 BEGIN
   SELECT * INTO v_request FROM public.player_verification_requests r
   WHERE r.id = p_request AND r.user_id = p_user FOR UPDATE;
-  IF NOT FOUND OR v_request.closed_at IS NOT NULL THEN
+  IF NOT FOUND OR v_request.closed_at IS NOT NULL
+    OR (v_request.created_at >= private.verification_enabled_since()) IS NOT TRUE THEN
     PERFORM private.blueprint_fail('VERIFICATION_CLOSED', 'RELOAD');
   END IF;
   IF v_request.expires_at <= pg_catalog.clock_timestamp() THEN
@@ -183,6 +212,7 @@ LANGUAGE plpgsql SET search_path = '' AS $$
 DECLARE
   v_now timestamptz := pg_catalog.clock_timestamp();
 BEGIN
+  PERFORM private.verification_require_enabled();
   UPDATE public.game_accounts ga
   SET verification_status = 'VERIFIED', verification_method = 'RSI_PROFILE_VERIFICATION',
     verified_at = v_now, last_verified_at = v_now, updated_at = v_now
@@ -195,12 +225,14 @@ $$;
 -- Decides an open dispute when it can be decided. A party is finished when it
 -- proved again, left, or was informed and let the agreed period pass. Exactly
 -- one proof wins, unless the other side was hindered by a technical problem.
--- Everything else needs a person. The caller holds the lock of the name.
+-- Everything else needs a person. Nothing is decided while the check is off.
+-- The caller holds the lock of the name.
 CREATE FUNCTION private.verification_settle(p_handle text) RETURNS void
 LANGUAGE plpgsql SET search_path = '' AS $$
 DECLARE
   v_dispute public.player_verification_disputes;
   v_period interval;
+  v_since timestamptz := private.verification_enabled_since();
   v_now timestamptz := pg_catalog.clock_timestamp();
   v_active integer;
   v_finished integer;
@@ -208,6 +240,7 @@ DECLARE
   v_hindered integer;
   v_winner public.player_verification_dispute_parties;
 BEGIN
+  IF v_since IS NULL THEN RETURN; END IF;
   SELECT * INTO v_dispute FROM public.player_verification_disputes d
   WHERE d.normalized_handle = p_handle AND d.resolved_at IS NULL;
   IF NOT FOUND THEN RETURN; END IF;
@@ -220,7 +253,8 @@ BEGIN
     count(*) FILTER (WHERE NOT q.proved AND q.technical_problem)
   INTO v_active, v_finished, v_proved, v_hindered
   FROM (
-    SELECT p.proved_at IS NOT NULL AS proved, coalesce(p.informed_at + v_period <= v_now, false) AS late, p.technical_problem
+    SELECT p.proved_at IS NOT NULL AS proved, coalesce(p.informed_at IS NOT NULL AND greatest(p.informed_at, v_since) + v_period <= v_now, false) AS late,
+      p.technical_problem
     FROM public.player_verification_dispute_parties p JOIN public.game_accounts ga ON ga.id = p.game_account_id
     WHERE p.dispute_id = v_dispute.id AND ga.verification_status = 'CONFLICT'
       AND pg_catalog.lower(pg_catalog.btrim(ga.handle)) = p_handle
@@ -240,7 +274,7 @@ BEGIN
       SELECT p.game_account_id FROM public.player_verification_dispute_parties p WHERE p.dispute_id = v_dispute.id);
     PERFORM private.verification_set_verified(v_winner.game_account_id, v_winner.proof_channel, v_winner.proof_reviewer_id);
     UPDATE public.player_verification_disputes d SET resolved_at = v_now WHERE d.id = v_dispute.id;
-  ELSIF v_finished = v_active OR v_dispute.opened_at + 2 * v_period <= v_now THEN
+  ELSIF v_finished = v_active OR greatest(v_dispute.opened_at, v_since) + 2 * v_period <= v_now THEN
     UPDATE public.player_verification_disputes d SET clarification_at = v_now WHERE d.id = v_dispute.id;
   END IF;
 END;
@@ -387,7 +421,8 @@ BEGIN
     SELECT pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('game_account_id', p.game_account_id,
       'status', CASE WHEN d.clarification_at IS NOT NULL THEN 'CLARIFICATION'
         WHEN p.proved_at IS NOT NULL THEN 'PROOF_RECORDED' ELSE 'RECHECK' END,
-      'respond_until', private.blueprint_utc(p.informed_at + t.response_period)))
+      'respond_until', private.blueprint_utc(CASE WHEN p.informed_at IS NOT NULL AND t.enabled_since <= now()
+        THEN greatest(p.informed_at, t.enabled_since) + t.response_period END)))
     FROM public.player_verification_dispute_parties p
     JOIN public.player_verification_disputes d ON d.id = p.dispute_id AND d.resolved_at IS NULL
     JOIN public.game_accounts ga ON ga.id = p.game_account_id AND ga.user_id = v_actor
@@ -412,6 +447,7 @@ DECLARE
   v_id uuid;
 BEGIN
   PERFORM private.blueprint_require_v1(private.blueprint_integer(p_contract_version));
+  PERFORM private.verification_require_enabled();
   v_player := private.blueprint_uuid(p_game_account_id);
   PERFORM private.blueprint_lock_account(v_actor);
   v_now := pg_catalog.clock_timestamp();
@@ -486,6 +522,7 @@ DECLARE
   v_request public.player_verification_requests;
 BEGIN
   PERFORM private.blueprint_require_v1(private.blueprint_integer(p_contract_version));
+  PERFORM private.verification_require_enabled();
   PERFORM private.blueprint_lock_account(v_actor);
   v_request := private.verification_open_request(private.blueprint_uuid(p_request_id), v_actor);
   IF NOT v_request.technical_problem THEN
@@ -515,6 +552,7 @@ BEGIN
   IF private.blueprint_session_valid(p_user_id, p_session_id, true) IS NOT TRUE THEN
     PERFORM private.blueprint_fail('AUTH_REQUIRED', 'RELOGIN');
   END IF;
+  PERFORM private.verification_require_enabled();
   PERFORM private.blueprint_lock_account(p_user_id);
   v_request := private.verification_open_request(p_request_id, p_user_id);
   PERFORM private.blueprint_own_player(p_user_id, v_request.game_account_id);
@@ -548,6 +586,7 @@ BEGIN
   IF private.blueprint_session_valid(p_user_id, p_session_id, true) IS NOT TRUE THEN
     PERFORM private.blueprint_fail('AUTH_REQUIRED', 'RELOGIN');
   END IF;
+  PERFORM private.verification_require_enabled();
   PERFORM private.blueprint_lock_account(p_user_id);
   IF p_outcome = 'BLOCKED' THEN
     INSERT INTO private.player_verification_pause AS p (paused_until)
@@ -579,13 +618,14 @@ $$;
 -- Reviewer: exception for technical problems
 -- ---------------------------------------------------------------------------
 CREATE FUNCTION private.verification_reviewer() RETURNS uuid
-LANGUAGE plpgsql STABLE SET search_path = '' AS $$
+LANGUAGE plpgsql VOLATILE SET search_path = '' AS $$
 DECLARE
   v_actor uuid := private.blueprint_actor(true);
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM private.player_verification_reviewers v WHERE v.user_id = v_actor) THEN
     PERFORM private.blueprint_fail('REVIEWER_REQUIRED', 'NONE');
   END IF;
+  PERFORM private.verification_require_enabled();
   RETURN v_actor;
 END;
 $$;
@@ -601,7 +641,7 @@ $$;
 
 -- Only name and deadline; no account and no hint of the expected code.
 CREATE FUNCTION public.list_manual_verifications_v1(p_contract_version jsonb DEFAULT NULL) RETURNS jsonb
-LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
   v_reviewer uuid := private.verification_reviewer();
 BEGIN
@@ -689,5 +729,8 @@ GRANT EXECUTE ON FUNCTION
   public.begin_rsi_profile_check_v1(uuid, uuid, uuid),
   public.finish_rsi_profile_check_v1(uuid, uuid, uuid, text, text, text[])
 TO service_role;
+
+-- The API reads the changed functions and grants right after the commit.
+NOTIFY pgrst, 'reload schema';
 
 COMMIT;

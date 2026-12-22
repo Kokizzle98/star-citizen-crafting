@@ -86,4 +86,7 @@ $$;
 REVOKE ALL ON FUNCTION public.get_my_archived_crews_v1(jsonb) FROM PUBLIC, anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.get_my_archived_crews_v1(jsonb) TO authenticated;
 
+-- The API reads the changed functions right after the commit.
+NOTIFY pgrst, 'reload schema';
+
 COMMIT;

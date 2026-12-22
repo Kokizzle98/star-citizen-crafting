@@ -10,6 +10,11 @@ import { guids } from '../../blueprint-sync-fixture.mjs'
 import { account, app, createCrew, d, entry, h, invite, mobile, newcomer, noOverflow, press, says, shot, signIn, stack } from './app.mjs'
 
 const count = async (page, label) => (await page.locator('.blueprint-counts div', { hasText: label }).locator('dd').innerText()).trim()
+/** No holdings are proven complete, so the page never says "missing" and names the number as unknown. */
+const unknown = async page => {
+  assert.equal(await count(page, 'Nicht vorhanden'), '—')
+  return /Unbekannt: (\d+)\./.exec(await page.locator('.blueprint-notice', { hasText: 'Unbekannt:' }).innerText())[1]
+}
 
 test('two people, two sessions: P1 to P7', async t => {
   const [userA, userB] = [await account('anna'), await account('ben')]
@@ -89,10 +94,10 @@ test('two people, two sessions: P1 to P7', async t => {
     const [a1] = (await h.state(sessionA)).players.map(p => p.game_account_id)
     await press(b, 'Blueprints dieser Crew ansehen')
     await b.waitForURL(/vector\/blueprints/)
-    assert.deepEqual([await count(b, 'Verfügbar'), await count(b, 'Nicht vorhanden')], ['0', '3'])
+    assert.deepEqual([await count(b, 'Verfügbar'), await unknown(b)], ['0', '3'])
     await h.commit(sessionA, a1, guids.X)
     await b.reload()
-    assert.deepEqual([await count(b, 'Eigene'), await count(b, 'Verfügbar'), await count(b, 'Nicht vorhanden')], ['0', '1', '2'])
+    assert.deepEqual([await count(b, 'Eigene'), await count(b, 'Verfügbar'), await unknown(b)], ['0', '1', '2'])
     await says(b, 'anna_a (A-One, unbestätigt)')
 
     await createCrew(b, 'Blau')
@@ -100,7 +105,7 @@ test('two people, two sessions: P1 to P7', async t => {
     await says(b, 'Der Player macht jetzt in der Crew mit.')
     await press(b, 'Blueprints dieser Crew ansehen')
     await b.waitForURL(/vector\/blueprints/)
-    assert.deepEqual([await count(b, 'Verfügbar'), await count(b, 'Nicht vorhanden')], ['0', '3'])
+    assert.deepEqual([await count(b, 'Verfügbar'), await unknown(b)], ['0', '3'])
     assert.equal(await b.getByText('anna_a').count(), 0)
 
     // Slow network: the data of Rot is hidden at once, not when Blau arrives.
@@ -111,7 +116,7 @@ test('two people, two sessions: P1 to P7', async t => {
     await b.getByText('anna_a (A-One, unbestätigt)').first().waitFor({ state: 'hidden', timeout: 1000 })
     await b.unrouteAll({ behavior: 'wait' })
     await b.locator('html:not([data-scope-change])').waitFor()
-    assert.deepEqual([await count(b, 'Verfügbar'), await count(b, 'Nicht vorhanden')], ['0', '3'])
+    assert.deepEqual([await count(b, 'Verfügbar'), await unknown(b)], ['0', '3'])
     assert.equal(await b.getByText('anna_a').count(), 0)
   })
 
@@ -160,7 +165,7 @@ test('two people, two sessions: P1 to P7', async t => {
     await says(again, 'Diese Crew ist für dich nicht verfügbar.')
     assert.equal(await again.getByText('anna_a').count(), 0)
     await again.goto(`${app}/vector/blueprints`)
-    assert.equal(await count(again, 'Nicht vorhanden'), '2', 'Blau is still usable')
+    assert.equal(await unknown(again), '2', 'Blau is still usable')
     await a.goto(`${app}/vector/crews`)
     assert.equal((await d.sql(`SELECT count(*)::int AS n FROM public.player_blueprint_states WHERE state = 'OWNED'`))[0].n, 2)
   })

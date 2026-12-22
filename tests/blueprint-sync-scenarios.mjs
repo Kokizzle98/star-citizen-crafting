@@ -60,16 +60,16 @@ export function helpers(d) {
     join: async (session, group, player) =>
       h.ok(session, 'set_player_crew_membership_v1', await h.membership(session, group, player, 'JOIN')),
     view: (group, player) => ({ ...v1, p_group_id: group, p_game_account_id: player }),
-    /** Own / available / not recorded, exactly as the web page derives it. */
+    /** Own, available and without a known owner, exactly as the web page derives it. */
     async groups(session, group, player) {
       const view = await h.ok(session, 'get_crew_blueprint_view_v1', h.view(group, player))
-      assert.equal(view.complete, true)
+      assert.equal(view.complete, false, 'no source proves complete holdings')
       const by = Object.fromEntries(view.blueprints.map(b => [b.source_guid, b]))
       const keys = Object.keys(guids)
       return {
         own: keys.filter(k => by[guids[k]]?.self_owned),
         available: keys.filter(k => by[guids[k]] && !by[guids[k]].self_owned && by[guids[k]].holders.length > 0),
-        missing: keys.filter(k => !by[guids[k]]),
+        unknown: keys.filter(k => !by[guids[k]]),
       }
     },
     blueprint: async key => (await one(d.sql('SELECT id FROM public.blueprints WHERE source_guid = $1', [guids[key]]))).id,
@@ -102,7 +102,7 @@ export const scenarios = {
     await h.join(b.session, blue, b1)
 
     assert.deepEqual((await h.state(a.session)).entries, [], 'both players start empty')
-    assert.deepEqual(await h.groups(b.session, red, b1), { own: [], available: [], missing: ['X', 'Y', 'Z'] })
+    assert.deepEqual(await h.groups(b.session, red, b1), { own: [], available: [], unknown: ['X', 'Y', 'Z'] })
 
     const result = await h.commit(a.session, a1)
     assert.equal(result.results[0].effect, 'ADDED')
@@ -111,10 +111,10 @@ export const scenarios = {
     assert.equal(h.entry(state, a1).crew_visibility, 'PLAYER_CREW')
     assert.equal(h.entry(state, a2), undefined, 'the second player stays empty')
 
-    assert.deepEqual(await h.groups(a.session, red, a1), { own: ['X'], available: [], missing: ['Y', 'Z'] })
-    assert.deepEqual(await h.groups(b.session, red, b1), { own: [], available: ['X'], missing: ['Y', 'Z'] })
-    assert.deepEqual(await h.groups(b.session, blue, b1), { own: [], available: [], missing: ['X', 'Y', 'Z'] })
-    assert.deepEqual(await h.groups(a.session, blue, a2), { own: [], available: [], missing: ['X', 'Y', 'Z'] })
+    assert.deepEqual(await h.groups(a.session, red, a1), { own: ['X'], available: [], unknown: ['Y', 'Z'] })
+    assert.deepEqual(await h.groups(b.session, red, b1), { own: [], available: ['X'], unknown: ['Y', 'Z'] })
+    assert.deepEqual(await h.groups(b.session, blue, b1), { own: [], available: [], unknown: ['X', 'Y', 'Z'] })
+    assert.deepEqual(await h.groups(a.session, blue, a2), { own: [], available: [], unknown: ['X', 'Y', 'Z'] })
     assert.deepEqual((await h.state(b.session)).entries, [], 'seeing is not owning')
 
     await h.ok(b.session, 'set_player_crew_membership_v1', await h.membership(b.session, red, b1, 'LEAVE'))
@@ -594,24 +594,106 @@ export const scenarios = {
       acquisition(await h.pin(a.session), a.players[0], guids.Y, base.p_operation_id), 'IDEMPOTENCY_CONFLICT')
   },
 
-  async 'the previous functions use the same state'(d, h) {
+  async 'the previous web version can neither read nor write after the cutover'(d, h) {
+    const a = await h.account('A-One')
+    const x = await h.blueprint('X')
+    await h.commit(a.session, a.players[0])
+    const before = await h.counts(a.user)
+    for (const [name, params] of [['mark_blueprint_owned', { p_blueprint_id: x }],
+      ['unmark_blueprint_owned', { p_blueprint_id: x }], ['get_active_crew_blueprint_status', {}]]) {
+      await h.fails(a.session, name, params, 'CLIENT_UPGRADE_REQUIRED', 'UPGRADE')
+    }
+    assert.equal((await d.select(a.session, 'user_blueprint_ownership')).error?.sqlstate, '42501')
+    assert.deepEqual(await h.counts(a.user), before)
+  },
+
+  async 'entries without a player stay reachable and move only on purpose'(d, h) {
+    const a = await h.account()
+    const [x, y, z] = [await h.blueprint('X'), await h.blueprint('Y'), await h.blueprint('Z')]
+    for (const id of [x, y]) await h.ok(a.session, 'set_blueprint_state_v1', await h.set(a.session, 'UNASSIGNED', id, 'OWNED'))
+    const first = await h.addPlayer(a.session, 'A-One')
+    const second = await h.addPlayer(a.session, 'A-Two')
+    const b = await h.account('B-One')
+    const red = await h.crew('Red', a, b)
+    for (const player of [first, second]) await h.join(a.session, red, player)
+    await h.join(b.session, red, b.players[0])
+
+    // Neither a new player nor the crew takes the entries over, in a new session too.
+    await d.logout(a.session)
+    a.session = await d.login(a.user)
+    const unassigned = async () => (await h.state(a.session)).entries.filter(e => e.game_account_id === null)
+    assert.deepEqual((await unassigned()).map(e => [e.source_guid, e.state, e.crew_visibility]).sort(),
+      [[guids.X, 'OWNED', 'NOT_VISIBLE'], [guids.Y, 'OWNED', 'NOT_VISIBLE']])
+    assert.deepEqual((await h.groups(b.session, red, b.players[0])).available, [])
+
+    const move = async (ids, extra = {}) => ({ ...v1, p_operation_id: uuid7(), p_expected_revision: await h.revision(a.session),
+      p_from_game_account_id: 'UNASSIGNED', p_to_game_account_id: second, p_blueprint_ids: ids, ...extra })
+    const before = await h.counts(a.user)
+    for (const [extra, code] of [
+      [{ p_to_game_account_id: b.players[0] }, 'LINK_NOT_ALLOWED'],
+      [{ p_to_game_account_id: 'UNASSIGNED' }, 'INVALID_INPUT'],
+      [{ p_from_game_account_id: first }, 'TARGET_NOT_ALLOWED'],
+      [{ p_expected_revision: 0 }, 'REVISION_CONFLICT'],
+      [{ p_operation_id: uuid7(-25 * 3600_000) }, 'OPERATION_ID_STALE'],
+      [{ p_blueprint_ids: [] }, 'INVALID_INPUT'],
+      [{ p_blueprint_ids: [x, x] }, 'INVALID_INPUT'],
+      [{ p_blueprint_ids: 'x' }, 'INVALID_INPUT'],
+      [{ p_blueprint_ids: Array.from({ length: 2001 }, () => x) }, 'TOO_MANY_ITEMS'],
+    ]) await h.fails(a.session, 'move_blueprint_state_v1', await move([x], extra), code)
+    const foreign = await h.ok(b.session, 'move_blueprint_state_v1',
+      await move([x], { p_expected_revision: await h.revision(b.session), p_to_game_account_id: b.players[0] }))
+    assert.equal(foreign.results[0].reason, 'NOT_FOUND', 'another account sees and takes nothing')
+    assert.equal((await d.rpc(null, 'move_blueprint_state_v1', await move([x]))).error.sqlstate, '42501')
+    assert.deepEqual(await h.counts(a.user), before)
+
+    // The player already has Y: both entries stay, and the rest still moves.
+    await h.commit(a.session, second, guids.Y)
+    const request = await move([x, y, z])
+    const answer = await h.ok(a.session, 'move_blueprint_state_v1', request)
+    assert.deepEqual(await h.ok(a.session, 'move_blueprint_state_v1', request), answer, 'sent twice, done once')
+    assert.deepEqual(Object.fromEntries(answer.results.map(r => [r.blueprint_id, r.effect ?? r.reason])),
+      { [x]: 'MOVED', [y]: 'TARGET_STATE_EXISTS', [z]: 'NOT_FOUND' })
+    assert.deepEqual(answer.counts, { accepted: 1, no_change: 0, rejected: 2 })
+    assert.equal(answer.new_revision, before.revision + 2)
+    const state = await h.state(a.session)
+    assert.deepEqual(state.entries.filter(e => e.blueprint_id === x).map(e => [e.game_account_id, e.state, e.recording_provenance]),
+      [[second, 'OWNED', 'MANUAL']], 'exactly once, with its origin')
+    assert.deepEqual((await unassigned()).map(e => e.blueprint_id), [y])
+    assert.deepEqual((await h.groups(b.session, red, b.players[0])).available, ['X', 'Y'])
+    assert.equal(h.entry(state, first), undefined)
+
+    // A removal at the player is not undone by an assignment.
+    await h.ok(a.session, 'set_blueprint_state_v1', await h.set(a.session, second, y, 'REMOVED_BY_USER'))
+    assert.equal((await h.ok(a.session, 'move_blueprint_state_v1', await move([y]))).results[0].reason, 'TARGET_STATE_EXISTS')
+    await h.revoke(a.session, second)
+    await h.fails(a.session, 'move_blueprint_state_v1', await move([y]), 'LINK_REVOKED')
+    assert.equal((await unassigned()).length, 1)
+  },
+
+  async 'the crew view shows known owners and never vouches for complete holdings'(d, h) {
     const a = await h.account('A-One')
     const b = await h.account('B-One')
     const red = await h.crew('Red', a, b)
-    await h.join(a.session, red, a.players[0])
-    await h.join(b.session, red, b.players[0])
-    const x = await h.blueprint('X')
-    await d.sql('INSERT INTO public.user_blueprint_ownership (user_id, blueprint_id, provenance) VALUES ($1, $2, $3)',
-      [a.user.id, await h.blueprint('Z'), 'MANUAL'])
-    await h.ok(a.session, 'mark_blueprint_owned', { p_blueprint_id: x })
-    assert.equal(h.entry(await h.state(a.session), a.players[0]).state, 'OWNED')
-    assert.deepEqual((await h.groups(b.session, red, b.players[0])).available, ['X'], 'old test rows stay invisible')
-    await h.ok(a.session, 'unmark_blueprint_owned', { p_blueprint_id: x })
-    await h.fails(a.session, 'mark_blueprint_owned', { p_blueprint_id: x }, 'READD_CONFIRMATION_REQUIRED')
-    await h.addPlayer(a.session, 'A-Two')
-    await h.fails(a.session, 'mark_blueprint_owned', { p_blueprint_id: x }, 'CLIENT_UPGRADE_REQUIRED')
-    assert.equal((await one(d.sql('SELECT count(*)::int AS n FROM public.user_blueprint_ownership WHERE user_id = $1',
-      [a.user.id]))).n, 1)
+    for (const account of [a, b]) await h.join(account.session, red, account.players[0])
+    const seen = () => h.groups(b.session, red, b.players[0]) // asserts complete: false
+    assert.deepEqual(await seen(), { own: [], available: [], unknown: ['X', 'Y', 'Z'] }, 'empty')
+    await h.commit(a.session, a.players[0], guids.X)
+    assert.deepEqual(await seen(), { own: [], available: ['X'], unknown: ['Y', 'Z'] }, 'partial')
+    await h.commit(a.session, a.players[0], guids.Y)
+    await h.commit(b.session, b.players[0], guids.Z)
+    assert.deepEqual(await seen(), { own: ['Z'], available: ['X', 'Y'], unknown: [] }, 'every blueprint has a known owner')
+
+    // Without an active catalog the answer names none and still claims nothing.
+    await d.sql(`UPDATE public.scmdb_blueprint_datasets SET status = 'SUPERSEDED' WHERE status = 'ACTIVE'`)
+    try {
+      const view = await h.ok(b.session, 'get_crew_blueprint_view_v1', h.view(red, b.players[0]))
+      assert.deepEqual([view.complete, view.catalog], [false, null])
+    } finally {
+      await d.sql(`UPDATE public.scmdb_blueprint_datasets SET status = 'ACTIVE' WHERE status = 'SUPERSEDED'`)
+      await d.sql(openWindow)
+    }
+    await d.sql('DELETE FROM public.group_members WHERE group_id = $1 AND user_id = $2', [red, b.user.id])
+    await h.fails(b.session, 'get_crew_blueprint_view_v1', h.view(red, b.players[0]), 'CREW_ACCESS_DENIED')
   },
 
   async 'session rules: age, inactivity, end, ban and foreign OAuth client'(d, h) {

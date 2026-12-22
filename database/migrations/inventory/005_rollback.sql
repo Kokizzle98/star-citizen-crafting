@@ -37,4 +37,7 @@ ALTER TABLE public.inventory
   DROP COLUMN game_account_id, DROP COLUMN is_private, DROP COLUMN revision,
   ADD CONSTRAINT inventory_lot_identity_v1_key UNIQUE (user_id, material, quality, location_id);
 
+-- The API reads the changed functions right after the commit.
+NOTIFY pgrst, 'reload schema';
+
 COMMIT;

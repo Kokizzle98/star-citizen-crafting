@@ -7,13 +7,17 @@ import test from 'node:test'
 // Inventory UI tests; there is no component renderer in this repository).
 
 const read = path => readFile(new URL(`../${path}`, import.meta.url), 'utf8')
-const [page, view, sidebar, dashboard, css, messages] = await Promise.all([
+const [page, view, sidebar, dashboard, css, messages, bar, assign, actions, choice] = await Promise.all([
   read('app/vector/blueprints/page.tsx'),
   read('components/blueprints/BlueprintCatalogView.tsx'),
   Promise.all([read('components/layout/VectorSidebar.tsx'), read('components/layout/navigation.ts')]).then(parts => parts.join('\n')),
   read('app/vector/page.tsx'),
   read('app/globals.css'),
   read('lib/blueprints/blueprint-messages.ts'),
+  read('components/blueprints/BlueprintPlayerBar.tsx'),
+  read('components/blueprints/UnassignedBlueprints.tsx'),
+  read('app/vector/blueprints/actions.ts'),
+  read('components/blueprints/PlayerChoice.tsx'),
 ])
 const code = source => source.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '')
 
@@ -31,9 +35,12 @@ test('page requires a session, reads through the boundary and covers every catal
 test('status is shown as text, and "Nicht vorhanden" only for a complete crew view', () => {
   assert.match(view, /<\/span> Eigener<\/span>/)
   assert.match(view, /<\/span> Verfügbar<\/span>/)
-  assert.match(view, /\{complete \? 'Nicht vorhanden' : 'Nicht bekannt'\}/)
-  assert.match(view, /const crewComplete = ownershipAvailable && crew\.status === 'success'/)
-  assert.match(view, /\{crewComplete \? counts\.UNKNOWN : BLUEPRINT_COUNT_UNAVAILABLE\}/)
+  assert.match(view, /\{complete \? 'Nicht vorhanden' : 'Unbekannt'\}/)
+  assert.match(view, /const crewKnown = ownershipAvailable && crew\.status === 'success'/)
+  assert.match(view, /const crewComplete = crewKnown && crew\.complete/)
+  assert.match(view, /\{crewComplete \|\| \(crewKnown && counts\.UNKNOWN === 0\) \? counts\.UNKNOWN : BLUEPRINT_COUNT_UNAVAILABLE\}/)
+  assert.match(view, /crewKnown && !crewComplete && counts\.UNKNOWN > 0 &&/)
+  assert.match(messages, /Unbekannt: \$\{count\}\. Kein bekannter Treffer/)
   assert.match(view, /auch: \{nicknames\.join\(', '\)\}/)
   assert.match(view, /deriveBlueprintStatus\(states\.get\(blueprintId\) === 'OWNED', crewOwners\[blueprintId\]\)/)
   for (const source of [view, messages, page]) {
@@ -42,21 +49,21 @@ test('status is shown as text, and "Nicht vorhanden" only for a complete crew vi
   assert.doesNotMatch(code(view), /scmdb_is_default|isDefault/)
 })
 
-test('an unreadable own ownership disables the toggles instead of showing "Nicht bekannt"', () => {
+test('an unreadable own ownership disables the toggles instead of showing "Unbekannt"', () => {
   assert.match(view, /const ownershipAvailable = own !== null/)
   assert.match(view, /if \(!available\) \{\s*return <span className="blueprint-status blueprint-status--unavailable">Status nicht verfügbar<\/span>/)
-  assert.match(view, /disabled=\{!ownershipAvailable\}/)
+  assert.match(view, /disabled=\{!changeable\(row\.blueprint_id\)\}/)
 })
 
 test('crew status is optional and its unavailability is explained without blocking personal ownership', () => {
   assert.match(view, /<p className="blueprint-notice">\{BLUEPRINT_CREW_NOTICES\[crew\.status\]\}<\/p>/)
-  assert.match(view, /crewComplete && <option value="CREW">Verfügbare<\/option>/)
+  assert.match(view, /crewKnown && <option value="CREW">Verfügbare<\/option>/)
   assert.match(messages, /no_active_crew: 'Keine aktive Crew ausgewählt\./)
   assert.match(messages, /dein eigener Besitz funktioniert weiter/)
 })
 
 test('ownership toggle: confirmed update only, per-row pending, double action guard, accessible name', () => {
-  assert.match(view, /if \(!own \|\| pendingRef\.current\.has\(id\)\) return/)
+  assert.match(view, /if \(!own \|\| pendingRef\.current\.has\(id\) \|\| !changeable\(id\)\) return/)
   assert.match(view, /const result = await submitBlueprintOwnership\(data\)\s*if \(result\.ok\) \{/)
   const confirmed = view.indexOf('if (result.ok) {')
   assert.ok(view.indexOf('setStates((current)') > confirmed, 'ownership state changes only after a confirmed result')
@@ -71,6 +78,23 @@ test('ownership toggle: confirmed update only, per-row pending, double action gu
   assert.match(view, /aria-busy=\{pending \|\| undefined\}/)
   assert.match(view, /aria-disabled=\{pending \|\| undefined\}/)
   assert.match(view, /'Speichert…'/)
+})
+
+test('entries without a player stay reachable and are assigned only after preview and confirmation', () => {
+  assert.match(bar, /<PlayerChoice path="\/vector\/blueprints" [^>]*unassigned=\{own\.unassigned\}/)
+  assert.match(choice, /if \(unassigned > 0\) choices\.push\(\{ id: UNASSIGNED,/)
+  assert.match(bar, /own\.players\.length === 1 && own\.unassigned > 0/, 'one player needs the choice too')
+  assert.match(page, /revision=\{own\.revision\}/)
+  // Only the preview can send; it names what moves, what stays and who will see it.
+  assert.equal(assign.match(/action=\{assignBlueprints\}/g).length, 1)
+  assert.ok(assign.indexOf('if (preview && player)') < assign.indexOf('action={assignBlueprints}'))
+  assert.match(assign, /onSubmit=\{\(event\) => \{ event\.preventDefault\(\); setPreview\(true\) \}\}/)
+  for (const text of ['Zuordnung bestätigen', 'Abbrechen', 'schon einen Eintrag', 'sehen die Player dort diese Blueprints']) {
+    assert.ok(assign.includes(text), text)
+  }
+  assert.match(assign, /useState\(''\)/, 'no player is preselected')
+  assert.match(actions, /rpc\('move_blueprint_state_v1'/)
+  assert.doesNotMatch(code(actions), /user_id/)
 })
 
 test('success and error feedback use live regions; focus never falls back to the page body', () => {

@@ -78,4 +78,7 @@ $$;
 REVOKE ALL ON FUNCTION public.set_blueprint_sync_v1(jsonb, jsonb, jsonb) FROM PUBLIC, anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.set_blueprint_sync_v1(jsonb, jsonb, jsonb) TO authenticated;
 
+-- The API reads the changed functions right after the commit.
+NOTIFY pgrst, 'reload schema';
+
 COMMIT;

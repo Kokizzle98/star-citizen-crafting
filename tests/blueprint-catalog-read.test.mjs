@@ -152,8 +152,9 @@ test('the own state belongs to one player and its failure never pretends "not kn
   let data = await boundary.getBlueprintPageData()
   assert.deepEqual(data.own, {
     status: 'success', revision: 7, players: [{ id: ALPHA, handle: 'Synth-Alpha', verified: false }], target: ALPHA,
+    unassigned: 1, recordedByPlayer: {},
     states: { [id(1)]: 'OWNED', [id(2)]: 'REMOVED_BY_USER' },
-  }, 'an entry without a player is not mixed in')
+  }, 'an entry without a player is counted, not mixed in')
   assert.deepEqual(calls.find(call => call.name === 'get_blueprint_state_v1').args, { p_contract_version: 1 }, 'no user id is sent')
 
   for (const mutate of [
@@ -191,19 +192,43 @@ test('several players are never guessed; a foreign or removed choice selects nob
   assert.deepEqual(personal.crew, { status: 'no_player' })
 })
 
-test('the crew view counts only when it is complete and of the same catalog', async () => {
+test('entries without a player stay a choice next to one or several players, only while there are any', async () => {
+  for (const players of [[player(ALPHA, 'Synth-Alpha')], [player(ALPHA, 'Synth-Alpha'), player(BETA, 'Synth-Beta')]]) {
+    reset(); state.own.players = players
+    let { own, crew } = await boundary.getBlueprintPageData('UNASSIGNED')
+    assert.equal(own.target, 'UNASSIGNED')
+    assert.equal(own.unassigned, 1)
+    assert.deepEqual(own.states, { [id(9)]: 'OWNED' })
+    // A removed entry of the player counts too: an assignment must not undo it.
+    assert.deepEqual(own.recordedByPlayer[ALPHA], [id(1), id(2)])
+    assert.deepEqual(crew, { status: 'no_player' })
+    for (const rest of [[], [entry(9, null, 'REMOVED_BY_USER')]]) {
+      reset(); state.own.players = players
+      state.own.entries = [entry(1, ALPHA), ...rest]
+      own = (await boundary.getBlueprintPageData('UNASSIGNED')).own
+      assert.equal(own.unassigned, 0)
+      assert.equal(own.target, players.length === 1 ? ALPHA : null)
+    }
+  }
+})
+
+test('known owners always count; only the server can call the crew view complete, for the same catalog', async () => {
   reset()
   let data = await boundary.getBlueprintPageData()
   assert.deepEqual(data.crew, { status: 'success', crewName: 'Synthetic Crew', groupId: GROUP,
-    crewOwners: { [id(3)]: ['Synth-Adam, unbestätigt', 'Bob (Synth-Bob, bestätigt)'] } })
+    crewOwners: { [id(3)]: ['Synth-Adam, unbestätigt', 'Bob (Synth-Bob, bestätigt)'] }, complete: true })
+  const known = data.crew
   assert.deepEqual(calls.find(call => call.name === 'get_crew_blueprint_view_v1').args,
     { p_contract_version: 1, p_group_id: GROUP, p_game_account_id: ALPHA })
   for (const [mutate, expected] of [
     [s => { s.group = null }, { status: 'no_active_crew' }],
     [s => { s.crewError = { message: 'CREW_ACCESS_DENIED' } }, { status: 'not_joined', crewName: 'Synthetic Crew', groupId: GROUP }],
     [s => { s.crewError = { message: 'private details' } }, { status: 'read_error' }],
-    [s => { s.crew.complete = false }, { status: 'read_error' }],
-    [s => { s.crew.catalog.dataset = 'other' }, { status: 'read_error' }],
+    [s => { s.crew.complete = false }, { ...known, complete: false }],
+    [s => { s.crew.catalog.dataset = 'other' }, { ...known, complete: false }],
+    [s => { s.crew.catalog = null }, { ...known, complete: false }],
+    [s => { s.crew = { ...s.crew, complete: false, blueprints: [] } }, { ...known, crewOwners: {}, complete: false }],
+    [s => { delete s.crew.complete }, { status: 'read_error' }],
     [s => { delete s.crew.blueprints[1].holders[0].confirmed }, { status: 'read_error' }],
     [s => { s.crew.blueprints[0].holders = null }, { status: 'read_error' }],
   ]) {

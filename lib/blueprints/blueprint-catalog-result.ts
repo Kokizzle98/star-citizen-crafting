@@ -3,8 +3,9 @@
 // server boundaries and the view.
 //
 // Every status belongs to one selected player. "Available" means another player
-// of the active crew has the blueprint. "Missing" is only stated for a complete
-// crew view; otherwise a blueprint without an entry is "not known".
+// of the active crew has the blueprint. "Missing" is only stated when every
+// holding behind the crew view is known to be complete; otherwise a blueprint
+// without a known owner is "unknown".
 
 export type BlueprintIssue =
   | 'PRODUCT_NAME_MISSING'
@@ -46,8 +47,12 @@ export type OwnBlueprintResult =
       status: 'success'
       revision: number
       players: { id: string; handle: string; verified: boolean }[]
-      /** Player id, 'UNASSIGNED' without any player, null until one is chosen. */
+      /** Player id, 'UNASSIGNED' for entries without a player, null until one is chosen. */
       target: string | null
+      /** Number of owned entries without a player. */
+      unassigned: number
+      /** Blueprint ids each active player has an entry for; only filled for the target 'UNASSIGNED'. */
+      recordedByPlayer: Record<string, string[]>
       states: BlueprintStates
     }
   | { status: 'read_error' }
@@ -56,7 +61,7 @@ export type OwnBlueprintResult =
 export type CrewBlueprintOwners = Record<string, string[]>
 
 export type CrewBlueprintResult =
-  | { status: 'success'; crewName: string; groupId: string; crewOwners: CrewBlueprintOwners }
+  | { status: 'success'; crewName: string; groupId: string; crewOwners: CrewBlueprintOwners; complete: boolean }
   | { status: 'not_joined'; crewName: string; groupId: string }
   | { status: 'no_player' }
   | { status: 'no_active_crew' }
@@ -178,7 +183,7 @@ export function blueprintCatalogResult(
   return { status: 'success', dataset, rows }
 }
 
-/** SELF > CREW > UNKNOWN. The view decides whether UNKNOWN may be shown as missing. */
+/** SELF > CREW > UNKNOWN. UNKNOWN may be shown as missing only for a complete crew view. */
 export function deriveBlueprintStatus(
   ownedBySelf: boolean,
   crewNicknames: readonly string[] | undefined,
@@ -193,6 +198,7 @@ export function ownershipWriteErrorCode(error: { message?: string } | null | und
     case 'LINK_NOT_ALLOWED':
     case 'LINK_REVOKED':
     case 'TARGET_NOT_ALLOWED': return 'PLAYER_NOT_AVAILABLE'
+    case 'OPERATION_ID_STALE':
     case 'REVISION_CONFLICT': return 'STATE_CHANGED'
     default: return 'OWNERSHIP_UPDATE_FAILED'
   }
