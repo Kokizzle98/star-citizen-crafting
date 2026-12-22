@@ -6,7 +6,7 @@ import { formatQuantity } from '@/lib/inventory/inventory-display'
 import type { InventoryRow } from '@/lib/inventory/inventory-result'
 import { formatLastChanged, inventoryKpis, type MaterialUnitsLike } from '@/lib/inventory/inventory-summary'
 
-// Read-only key figure strip above the filters (UX-3b, Mockup "Mein Inventory").
+// Read-only key figure strip above the filters (UX-3b, Mockup "Mein Inventar").
 // It uses the same rows as the list (after filtering). SCU and pieces are
 // never added together and there is no average across different materials.
 export function InventoryKpiStrip({ rows, units, crew }: { rows: InventoryRow[]; units: MaterialUnitsLike; crew: boolean }) {

@@ -7,8 +7,7 @@ import { createFabricatorLiveSourceLoader, type FabricatorPreparedSource } from 
 
 // Server read boundary of the Fabricator foundation (F1, owner decision D3 = A).
 //
-// Reads the repository-pinned LIVE mirror from data/scmdb (the same path
-// lib/inventory/material-units.ts already uses at runtime) and accepts it only
+// Reads the repository-pinned LIVE mirror from data/scmdb and accepts it only
 // when its version equals the ACTIVE LIVE blueprint dataset in the database.
 // The database read uses the signed-in user's session; RLS decides. No admin
 // client, no service_role, no write of any kind. Not used by any UI in F1.

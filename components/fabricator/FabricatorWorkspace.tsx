@@ -55,6 +55,7 @@ import { FabricatorVisual } from './FabricatorVisual'
 
 const CREW_NOTICES: Record<Exclude<FabricatorCrewResult['status'], 'success'>, string> = {
   no_active_crew: 'Keine aktive Crew ausgewählt. Rezepte bleiben sichtbar, der Crew-Bestand wird nicht verglichen.',
+  player_not_in_crew: 'Keiner deiner Player nimmt an der aktiven Crew teil. Rezepte bleiben sichtbar, der Crew-Bestand wird nicht verglichen.',
   unauthorized: 'Der Crew-Kontext ist nicht verfügbar. Rezepte bleiben sichtbar, der Crew-Bestand wird nicht verglichen.',
   read_error: 'Der Crew-Bestand konnte nicht geladen werden. Rezepte bleiben sichtbar.',
 }
@@ -545,12 +546,12 @@ function RecipeSection({ blueprintIndex, catalog, result, crewAvailable }: {
           <StatusBadge status={result ? result.status : 'CREW_UNAVAILABLE'} />
           <span className="fabricator-disclosure__hint">
             {result && recipe.slots.length > 0 ? `${covered} von ${recipe.slots.length} Materialien gedeckt` : `${recipe.slots.length} Materialien`}
-            {result?.multiLocation ? ' · mehrere Locations' : ''}
+            {result?.multiLocation ? ' · mehrere Lagerorte' : ''}
           </span>
         </>}>
         {result?.multiLocation && (
           <p className="fabricator-notice">
-            <span aria-hidden="true">⇄</span> Der nutzbare Bestand liegt an mehreren Locations. „In der Crew vorhanden“ heißt nicht, dass alles an einem Ort liegt.
+            <span aria-hidden="true">⇄</span> Der nutzbare Bestand liegt an mehreren Lagerorten. „In der Crew vorhanden“ heißt nicht, dass alles an einem Ort liegt.
           </p>
         )}
         {recipe.slots.length === 0
@@ -594,7 +595,7 @@ function RecipeSection({ blueprintIndex, catalog, result, crewAvailable }: {
                             ? <span className={`fabricator-slot-status fabricator-slot-status--${craft.status.toLowerCase()}`}>
                                 <span aria-hidden="true">{craft.status === 'COVERED' ? '✓' : craft.status === 'INSUFFICIENT' ? '◐' : '✕'}</span> {SLOT_STATUS[craft.status]}
                                 {craft.surplus > 0n && <span className="fabricator-muted"> · Überschuss {formatFabricatorQuantity(craft.surplus, unit)}</span>}
-                                {craft.locationCount > 1 && <span className="fabricator-muted"> · {craft.locationCount} Locations</span>}
+                                {craft.locationCount > 1 && <span className="fabricator-muted"> · {craft.locationCount} Lagerorte</span>}
                                 {craft.sharedWith.length > 0 && <span className="fabricator-muted"> · Bestand geteilt mit {craft.sharedWith.map(key => recipe.slots.find(s => s.slotKey === key)?.name ?? key).join(', ')}</span>}
                               </span>
                             : <span className="fabricator-muted">{crewAvailable ? '—' : 'Crew-Bestand nicht verfügbar'}</span>}

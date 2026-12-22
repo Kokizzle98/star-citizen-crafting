@@ -35,7 +35,7 @@ test('route requires a session, reads through the boundary and covers every stat
 test('server boundary: server-only, guarded LIVE mirror plus the existing crew RPC, read-only', () => {
   assert.match(boundary, /^import 'server-only'/)
   assert.match(boundary, /getFabricatorLiveSource\(\)/)
-  assert.match(boundary, /getActiveGroupInventory\(\)/)
+  assert.match(boundary, /getCrewInventory\(\)/)
   assert.match(boundary, /if \(source\.status === 'guard_failed'\) return \{ status: 'guard_failed', guard: source\.guard \}/)
   assert.match(boundary, /crew = \{ status: inventory\.status \}/)
   const body = code(boundary)

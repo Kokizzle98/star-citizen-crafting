@@ -1,9 +1,9 @@
 'use client'
 
-import { useEffect, useRef, useState, type MutableRefObject, type RefObject } from 'react'
+import { useEffect, useRef, useState, useTransition, type MutableRefObject, type RefObject } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { submitInventoryLotDelete } from '@/app/vector/inventory/actions'
+import { submitInventoryLotDelete, submitInventoryLotPrivate } from '@/app/vector/inventory/actions'
 import { useUnitPreference } from '@/components/layout/UnitPreference'
 import { InventoryKpiStrip } from '@/components/inventory/InventoryKpiStrip'
 import { InventoryCrewOverview } from '@/components/inventory/InventoryCrewOverview'
@@ -13,11 +13,11 @@ import { useInventoryKeys } from '@/components/inventory/useInventoryKeys'
 import { KeyHelpDialog } from '@/components/inventory/KeyHelpDialog'
 import { KeyHintBar } from '@/components/inventory/KeyHintBar'
 import {
-  buildReturnState, editLinkHref, parseEditMarker, parseReturnMarker, returnHref, saveReturnState, takeReturnState,
+  CREW_PATH, buildReturnState, editLinkHref, parseEditMarker, parseReturnMarker, returnHref, saveReturnState, takeReturnState, withPlayer,
   type StorageLike,
 } from '@/lib/inventory/inventory-return-state'
 import { inventoryEditInitialValue } from '@/lib/inventory/inventory-edit-display'
-import { INVENTORY_ERROR_MESSAGES, INVENTORY_SUCCESS_MESSAGES, type InventoryErrorCode } from '@/lib/inventory/inventory-error-messages'
+import { INVENTORY_ERROR_MESSAGES, INVENTORY_SUCCESS_MESSAGES, type InventoryErrorCode, type InventorySuccessCode } from '@/lib/inventory/inventory-error-messages'
 import type { InventoryLocationOption } from '@/lib/inventory/inventory-form-options'
 import { formatQuantity, type UnitMode } from '@/lib/inventory/inventory-display'
 import { materialPlayerCount, playerCountLabel } from '@/lib/inventory/inventory-crew-overview'
@@ -28,7 +28,9 @@ import {
   type InventorySort,
 } from '@/lib/inventory/inventory-search-filter-sort'
 import { depthLabel, materialAverageQuality, materialKindOf, qualityRange } from '@/lib/inventory/inventory-summary'
+import { visibilityLabel, visibilityText } from '@/lib/inventory/inventory-visibility'
 import type { MaterialUnits } from '@/lib/inventory/material-units'
+import { createOperationMemory, isUnconfirmed } from '@/lib/inventory/operation-memory'
 
 function groupBy(rows: InventoryRow[], key: (row: InventoryRow) => string) {
   const groups = new Map<string, InventoryRow[]>()
@@ -48,12 +50,14 @@ function Summary({ rows, units, mode, showPlayers = false }: { rows: InventoryRo
   const kind = materialKind(units, rows[0].material)
   const average = materialAverageQuality(rows, kind)
   const range = qualityRange(rows)
+  const privateLots = rows.filter((row) => row.is_private).length
   return <span className="inventory-summary">
     <strong>{formatQuantity(rows, kind, mode)}</strong>
     <span><abbr title="Durchschnittsqualität, nach Menge gewichtet">Ø</abbr> {average === null ? '–' : <QualityChip quality={average} />}</span>
     {range && <span><QualityChip quality={range.min} /> – <QualityChip quality={range.max} /></span>}
     {showPlayers && <span>{playerCountLabel(materialPlayerCount(rows))}</span>}
     <span>{rows.length} {rows.length === 1 ? 'Lot' : 'Lots'}</span>
+    {privateLots > 0 && <span>{privateLots} privat</span>}
   </span>
 }
 
@@ -74,9 +78,7 @@ function Group({ id, open, selected, onOpenChange, title, summary, children }: {
 }
 
 type Editing = {
-  currentUserId: string | null
-  /** Crew page only (read-only): id of the viewer for the "own lot" link. `undefined` = not the crew page. */
-  crewViewerUserId: string | null | undefined
+  page: 'own' | 'crew'
   locations: InventoryLocationOption[] | null
   editingLotId: string | null
   deletingLotId: string | null
@@ -88,17 +90,21 @@ type Editing = {
   /** Entry selected with the keys W / S (section 13.1); a lot key is `lot:<id>`. */
   selectedKey: string | null
   pending: boolean
+  refreshing: boolean
   setPending: (pending: boolean) => void
   start: (id: string) => void
-  /** The editor was opened through the edit symbol on Crew Inventory: saving or cancelling it leads back to Crew Inventory. */
+  /** The editor was opened through the edit symbol on Crew-Inventar: saving or cancelling it leads back to Crew-Inventar. */
   startFromCrew: (id: string) => void
-  /** Crew page only: remember the position before the jump to Mein Inventory. */
+  /** Crew page only: remember the position before the jump to Mein Inventar. */
   rememberPosition: (lotId: string) => void
   cancel: () => void
   success: (code: 'LOT_UPDATED' | 'LOT_MERGED') => void
+  /** The lot on screen may be out of date: read it again. */
+  reload: () => void
   startDelete: (id: string) => void
   cancelDelete: () => void
-  confirmDelete: (id: string) => void
+  confirmDelete: (row: InventoryRow) => void
+  setPrivate: (row: InventoryRow, isPrivate: boolean) => void
 }
 
 const lotKey = (row: InventoryRow) => `lot:${row.inventory_id}`
@@ -109,27 +115,37 @@ function sessionStore(): StorageLike | null {
 }
 
 function Lots({ rows, units, mode, editing }: { rows: InventoryRow[]; units: MaterialUnits; mode: UnitMode; editing: Editing }) {
+  const own = editing.page === 'own'
   return <div className="vector-inventory-table" role="region" aria-label="Lots" tabIndex={0}>
-    <table>
-      <thead><tr><th scope="col">Lot</th><th scope="col">Spieler</th><th scope="col">Menge</th><th scope="col">Qualität</th><th scope="col">Location</th><th scope="col">Aktion</th></tr></thead>
-      <tbody>{rows.map((row) => {
+    {/* On small screens every lot is a card (CSS). The roles keep it a table for screen readers there. */}
+    <table role="table">
+      <thead role="rowgroup"><tr role="row">{['Lot', 'Spieler', 'Menge', 'Qualität', 'Lagerort', ...(own ? ['Sichtbarkeit'] : []), 'Aktion'].map((name) =>
+        <th key={name} scope="col" role="columnheader">{name}</th>)}</tr></thead>
+      <tbody role="rowgroup">{rows.map((row) => {
         const initial = inventoryEditInitialValue(row, materialKind(units, row.material))
-        const canEdit = editing.currentUserId !== null && row.owner_user_id === editing.currentUserId && initial && editing.locations
-        const canDelete = editing.currentUserId !== null && row.owner_user_id === editing.currentUserId
-        return <tr key={row.inventory_id} id={`lot-${row.inventory_id}`} className={editing.highlightLotId === row.inventory_id ? 'inventory-lot--highlight' : undefined}
+        const canEdit = own && row.own && initial && editing.locations
+        const canDelete = own && row.own
+        const kind = materialKind(units, row.material)
+        const quantity = kind ? formatQuantity([row], kind, mode) : `${row.amount} (Einheit unbekannt)`
+        return <tr key={row.inventory_id} role="row" id={`lot-${row.inventory_id}`} className={editing.highlightLotId === row.inventory_id ? 'inventory-lot--highlight' : undefined}
           data-key-selected={editing.selectedKey === lotKey(row) ? 'true' : undefined}>
           {editing.editingLotId === row.inventory_id && canEdit && editing.locations
-            ? <td colSpan={6}><EditInventoryLotForm key={row.inventory_id} row={row} initial={initial} locations={editing.locations}
-                pending={editing.pending} setPending={editing.setPending} onCancel={editing.cancel} onSuccess={editing.success} /></td>
+            ? <td role="cell" data-cell="editor" colSpan={own ? 7 : 6}><EditInventoryLotForm key={row.inventory_id} row={row} initial={initial} locations={editing.locations}
+                pending={editing.pending} setPending={editing.setPending} onCancel={editing.cancel} onSuccess={editing.success} onReload={editing.reload} /></td>
             : <>
-              <td>#{row.inventory_id}</td><td>{row.player_name}</td>
-              <td>{materialKind(units, row.material) ? formatQuantity([row], materialKind(units, row.material), mode) : `${row.amount} (Einheit unbekannt)`}</td>
-              <td><QualityChip quality={row.quality} /></td><td>{row.location_name}</td>
-              <td>{editing.deletingLotId === row.inventory_id && canDelete
+              <td role="cell" data-cell="lot"><span className="inventory-lot__label" aria-hidden="true">Lot </span>#{row.inventory_id}</td><td role="cell" data-cell="player">{row.player_name}</td>
+              <td role="cell" data-cell="amount">{quantity}</td>
+              <td role="cell" data-cell="quality"><QualityChip quality={row.quality} /></td>
+              <td role="cell" data-cell="location"><span className="inventory-lot__label" aria-hidden="true">Lagerort: </span>{row.location_name}</td>
+              {own && <td role="cell" data-cell="private"><button type="button" role="switch" className="inventory-private" aria-checked={row.is_private === true}
+                aria-label={`Lot #${row.inventory_id} (${row.material}) privat`} aria-disabled={editing.pending || editing.refreshing || undefined}
+                title={visibilityText(row.is_private === true)}
+                onClick={() => editing.setPrivate(row, row.is_private !== true)}>{visibilityLabel(row.is_private === true)}</button></td>}
+              <td role="cell" data-cell="actions" data-asking={editing.deletingLotId === row.inventory_id || undefined}>{editing.deletingLotId === row.inventory_id && canDelete
                 ? <div role="group" aria-labelledby={`delete-question-${row.inventory_id}`}>
-                    <p id={`delete-question-${row.inventory_id}`}>Lot #{row.inventory_id} ({row.material}) löschen?</p>
+                    <p id={`delete-question-${row.inventory_id}`}>Lot #{row.inventory_id} ({row.material}) löschen? {quantity}, Qualität {row.quality}, {row.location_name}</p>
                     <button type="button" ref={editing.deleteCancelRef} aria-describedby={`delete-question-${row.inventory_id}`} disabled={editing.pending} onClick={editing.cancelDelete}>Abbrechen</button>
-                    <button type="button" aria-describedby={`delete-question-${row.inventory_id}`} disabled={editing.pending} onClick={() => editing.confirmDelete(row.inventory_id)}>Löschen</button>
+                    <button type="button" aria-describedby={`delete-question-${row.inventory_id}`} disabled={editing.pending} onClick={() => editing.confirmDelete(row)}>Löschen</button>
                   </div>
                 : <>
                     {canEdit && <button type="button" ref={(element) => {
@@ -140,8 +156,8 @@ function Lots({ rows, units, mode, editing }: { rows: InventoryRow[]; units: Mat
                       if (element) editing.deleteTriggerRefs.current.set(row.inventory_id, element)
                       else editing.deleteTriggerRefs.current.delete(row.inventory_id)
                     }} disabled={editing.pending} onClick={() => editing.startDelete(row.inventory_id)}>Löschen</button>}
-                    {editing.crewViewerUserId !== undefined && (row.owner_user_id === editing.crewViewerUserId
-? <Link className="inventory-edit-link" href={editLinkHref(row.inventory_id)} aria-label="In Mein Inventory bearbeiten" title="In Mein Inventory bearbeiten"
+                    {!own && (row.own
+                      ? <Link className="inventory-edit-link" href={editLinkHref(row.inventory_id, row.player_id)} aria-label="In Mein Inventar bearbeiten" title="In Mein Inventar bearbeiten"
                           onClick={() => editing.rememberPosition(row.inventory_id)}
                           onKeyDown={(event) => { if (event.key === ' ') event.preventDefault() }}
                           onKeyUp={(event) => { if (event.key === ' ') event.currentTarget.click() }}><span aria-hidden="true">✎</span></Link>
@@ -154,16 +170,17 @@ function Lots({ rows, units, mode, editing }: { rows: InventoryRow[]; units: Mat
   </div>
 }
 
-export function InventoryView({ rows, units, metadataAvailable, currentUserId, locations: locationOptions, label, crewViewerUserId }: {
+export function InventoryView({ rows, units, metadataAvailable, page, player, locations: locationOptions, label }: {
   rows: InventoryRow[]
   units: MaterialUnits
   metadataAvailable: boolean
-  currentUserId: string | null
+  /** Mein Inventar changes own lots; Crew-Inventar is strictly read-only. */
+  page: 'own' | 'crew'
+  /** Player named in the address, kept on the way to the other page. */
+  player: string | null
   locations: InventoryLocationOption[] | null
-  /** Accessible name of the page section ("Mein Inventory" / "Crew Inventory"). */
+  /** Accessible name of the page section ("Mein Inventar" / "Crew-Inventar"). */
   label: string
-  /** Crew page only: read-only mode. Pass `currentUserId={null}`; this id only marks own lots with a link. */
-  crewViewerUserId?: string | null
 }) {
   const [view, setView] = useState<'GLOBAL' | 'LOCATION'>('GLOBAL')
   const [query, setQuery] = useState('')
@@ -172,17 +189,21 @@ export function InventoryView({ rows, units, metadataAvailable, currentUserId, l
   const [qualityMin, setQualityMin] = useState('')
   const [qualityMax, setQualityMax] = useState('')
   const [sort, setSort] = useState<InventorySort>('MATERIAL_ASC')
+  const [filtersOpen, setFiltersOpen] = useState(false)
   const [editingLotId, setEditingLotId] = useState<string | null>(null)
   const [deletingLotId, setDeletingLotId] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
   const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(new Set())
   const [highlightLotId, setHighlightLotId] = useState<string | null>(null)
-  // Lot whose editor was opened through the Crew edit symbol; saving or cancelling it leads back to Crew Inventory.
+  // Lot whose editor was opened through the Crew edit symbol; saving or cancelling it leads back to Crew-Inventar.
   const [returnLotId, setReturnLotId] = useState<string | null>(null)
   const [pendingScroll, setPendingScroll] = useState<number | null>(null)
-  const [success, setSuccess] = useState<'LOT_UPDATED' | 'LOT_MERGED' | 'LOT_DELETED' | null>(null)
+  const [success, setSuccess] = useState<InventorySuccessCode | null>(null)
   const [error, setError] = useState<InventoryErrorCode | null>(null)
-  const deletePending = useRef(false)
+  const changePending = useRef(false)
+  const [operations] = useState(() => createOperationMemory())
+  // Until the changed list is on screen the switch still shows the old visibility and must not be used.
+  const [refreshing, startRefresh] = useTransition()
   const deleteCancelRef = useRef<HTMLButtonElement>(null)
   const editTriggerRefs = useRef(new Map<string, HTMLButtonElement>())
   const restoreEditFocusId = useRef<string | null>(null)
@@ -203,28 +224,51 @@ export function InventoryView({ rows, units, metadataAvailable, currentUserId, l
       restoreDeleteFocusId.current = null
     }
   }, [deletingLotId])
-  async function confirmDelete(id: string) {
-    if (pending || deletePending.current || deletingLotId !== id) return
-    deletePending.current = true
+  // The lot being edited or deleted is gone (deleted or joined elsewhere): end that state, or the keys stay blocked.
+  useEffect(() => {
+    if (pending) return
+    const gone = (id: string | null) => id !== null && !rows.some((row) => row.inventory_id === id)
+    if (!gone(editingLotId) && !gone(deletingLotId)) return
+    setReturnLotId(null)
+    setEditingLotId(null)
+    setDeletingLotId(null)
+    setError('LOT_NOT_FOUND')
+  }, [rows, editingLotId, deletingLotId, pending])
+  /** One change of one lot at a time, based on the revision on screen. */
+  async function change(
+    row: InventoryRow, fields: Record<string, string>, failed: InventoryErrorCode,
+    send: (data: FormData) => Promise<{ ok: true; code: InventorySuccessCode } | { ok: false; code: InventoryErrorCode }>,
+  ) {
+    if (pending || refreshing || changePending.current) return
+    changePending.current = true
     setPending(true)
+    setSuccess(null)
     setError(null)
+    const values = { inventoryId: row.inventory_id, revision: row.revision ?? '', ...fields }
     const data = new FormData()
-    data.set('inventoryId', id)
+    for (const [name, value] of Object.entries(values)) data.set(name, value)
+    data.set('operation', operations.idFor(JSON.stringify([failed, values])))
     try {
-      const result = await submitInventoryLotDelete(data)
+      const result = await send(data)
       if (result.ok) {
         setDeletingLotId(null)
         setSuccess(result.code)
-        router.refresh()
       } else setError(result.code)
+      if (result.ok || !isUnconfirmed(result.code)) operations.answered()
     } catch (error) {
-      console.error('Inventory lot delete failed', error)
-      setError('DELETE_FAILED')
+      console.error('Inventory lot change failed', error)
+      setError(failed)
     } finally {
-      deletePending.current = false
+      changePending.current = false
       setPending(false)
     }
+    startRefresh(() => router.refresh())
   }
+  const confirmDelete = (row: InventoryRow) => {
+    if (deletingLotId === row.inventory_id) void change(row, {}, 'DELETE_FAILED', submitInventoryLotDelete)
+  }
+  const setPrivate = (row: InventoryRow, isPrivate: boolean) =>
+    void change(row, { private: String(isPrivate) }, 'UPDATE_FAILED', submitInventoryLotPrivate)
   const setGroupOpen = (id: string, open: boolean) => setOpenGroups((previous) => {
     if (previous.has(id) === open) return previous
     const next = new Set(previous)
@@ -278,6 +322,10 @@ export function InventoryView({ rows, units, metadataAvailable, currentUserId, l
     openGroups.has(`L:m:${group[0].material}`) &&
     locations(group).some((locationRows) => openGroups.has(`L:l:${group[0].material}|${locationRows[0].location_id}`)))
 
+  // Named on the folded filters, so a shortened list is never a surprise.
+  const activeFilters = [playerFilter, locationFilter, qualityMin, qualityMax, sort === 'MATERIAL_ASC' ? '' : sort]
+    .filter((value) => value !== '').length
+
   const resetFilters = () => {
     setQuery('')
     setPlayerFilter('')
@@ -301,9 +349,9 @@ export function InventoryView({ rows, units, metadataAvailable, currentUserId, l
   }
   // The lot an edit may start on: own lot, same condition as the "Bearbeiten" button (canEdit). Never on the Crew page.
   const editableLotId = (key: string | null): string | null => {
-    if (key === null || currentUserId === null || !locationOptions) return null
+    if (key === null || page !== 'own' || !locationOptions) return null
     const row = visibleRows.find((candidate) => lotKey(candidate) === key)
-    if (!row || row.owner_user_id !== currentUserId) return null
+    if (!row?.own) return null
     return inventoryEditInitialValue(row, materialKind(units, row.material)) ? row.inventory_id : null
   }
   const { selectedKey, path: keyPath, reveal } = useInventoryKeys({
@@ -325,7 +373,7 @@ export function InventoryView({ rows, units, metadataAvailable, currentUserId, l
   })
 
   const editing: Editing = {
-    currentUserId, crewViewerUserId, locations: locationOptions, highlightLotId, selectedKey, editingLotId, deletingLotId, deleteCancelRef, editTriggerRefs, deleteTriggerRefs, pending, setPending,
+    page, locations: locationOptions, highlightLotId, selectedKey, editingLotId, deletingLotId, deleteCancelRef, editTriggerRefs, deleteTriggerRefs, pending, refreshing, setPending,
     start: (id) => { setSuccess(null); setError(null); setDeletingLotId(null); setReturnLotId(null); setEditingLotId(id) },
     startFromCrew: (id) => { editing.start(id); setReturnLotId(id) },
     rememberPosition: (lotId) => {
@@ -335,17 +383,19 @@ export function InventoryView({ rows, units, metadataAvailable, currentUserId, l
     },
     cancel: () => { restoreEditFocusId.current = editingLotId; setEditingLotId(null) },
     success: (code) => { setEditingLotId(null); setSuccess(code); router.refresh() },
+    reload: () => router.refresh(),
     startDelete: (id) => { setSuccess(null); setError(null); setEditingLotId(null); setReturnLotId(null); setDeletingLotId(id) },
     cancelDelete: () => { restoreDeleteFocusId.current = deletingLotId; setDeletingLotId(null); setError(null) },
     confirmDelete,
+    setPrivate,
   }
   // On mount, once: the two ways a page is entered through the Crew round trip. The latest closure is kept in a ref
   // so the mount effect needs no dependency list.
   const onMount = useRef<() => void>(() => {})
   useEffect(() => {
     onMount.current = () => {
-      if (currentUserId !== null) {
-        // Mein Inventory, opened through the Crew symbol: select the lot and open its editor (same start as the button).
+      if (page === 'own') {
+        // Mein Inventar, opened through the Crew symbol: select the lot and open its editor (same start as the button).
         // Only with the marker and an own, editable lot; otherwise nothing opens.
         const lotId = parseEditMarker(window.location.search, window.location.hash)
         const row = lotId === null ? undefined : rows.find((candidate) => candidate.inventory_id === lotId)
@@ -354,11 +404,11 @@ export function InventoryView({ rows, units, metadataAvailable, currentUserId, l
           editing.startFromCrew(lotId)
         }
       }
-      if (crewViewerUserId !== undefined) {
-        // Crew Inventory, coming back: restore open groups, selection and scroll once; then forget the saved position.
+      if (page === 'crew') {
+        // Crew-Inventar, coming back: restore open groups, selection and scroll once; then forget the saved position.
         const lotId = parseReturnMarker(window.location.search)
         if (lotId === null) return
-        try { window.history.replaceState(window.history.state, '', window.location.pathname) } catch { /* the marker may stay in the URL */ }
+        try { window.history.replaceState(window.history.state, '', withPlayer(CREW_PATH, player)) } catch { /* the marker may stay in the URL */ }
         const state = takeReturnState(sessionStore(), lotId, Date.now())
         if (state === null) return
         setView(state.view)
@@ -375,16 +425,16 @@ export function InventoryView({ rows, units, metadataAvailable, currentUserId, l
     onMount.current()
   }, [])
   // Way back: the editor opened through the Crew symbol ends by saving or cancelling (every other way to end an
-  // edit clears `returnLotId` first). Then Crew Inventory restores the saved position (once, see above).
+  // edit clears `returnLotId` first). Then Crew-Inventar restores the saved position (once, see above).
   const previousEditingLotId = useRef<string | null>(null)
   useEffect(() => {
     const previous = previousEditingLotId.current
     previousEditingLotId.current = editingLotId
     if (previous !== null && editingLotId === null && returnLotId === previous) {
       setReturnLotId(null)
-      router.replace(returnHref(previous))
+      router.replace(returnHref(previous, player))
     }
-  }, [editingLotId, returnLotId, router])
+  }, [editingLotId, returnLotId, player, router])
   // The groups are open in the DOM after the render that set `pendingScroll`.
   useEffect(() => {
     if (pendingScroll === null) return
@@ -395,25 +445,31 @@ export function InventoryView({ rows, units, metadataAvailable, currentUserId, l
   return <section className="inventory-view" aria-label={label}>
     <div role="status">{success ? INVENTORY_SUCCESS_MESSAGES[success] : null}</div>
     {error && <div role="alert">{INVENTORY_ERROR_MESSAGES[error]}</div>}
-    <div className="inventory-view__controls" role="group" aria-label="Inventory Ansicht">
+    <div className="inventory-view__controls" role="group" aria-label="Inventar-Ansicht">
       <button type="button" disabled={pending} aria-pressed={view === 'GLOBAL'} onClick={() => { setEditingLotId(null); setReturnLotId(null); setDeletingLotId(null); setError(null); setView('GLOBAL') }}>GLOBAL</button>
-      <button type="button" disabled={pending} aria-pressed={view === 'LOCATION'} onClick={() => { setEditingLotId(null); setReturnLotId(null); setDeletingLotId(null); setError(null); setView('LOCATION') }}>LOCATION</button>
+      <button type="button" disabled={pending} aria-pressed={view === 'LOCATION'} onClick={() => { setEditingLotId(null); setReturnLotId(null); setDeletingLotId(null); setError(null); setView('LOCATION') }}>LAGERORT</button>
     </div>
     {!metadataAvailable && <p role="status">LIVE Materialdaten nicht verfügbar; Einheiten sind unbekannt.</p>}
-    <InventoryKpiStrip rows={visibleRows} units={units} crew={crewViewerUserId !== undefined} />
-    {crewViewerUserId !== undefined && <InventoryCrewOverview rows={visibleRows} units={units} />}
-    <div className="inventory-filter-controls" aria-label="Inventory durchsuchen, filtern und sortieren">
+    <InventoryKpiStrip rows={visibleRows} units={units} crew={page === 'crew'} />
+    {page === 'crew' && <InventoryCrewOverview rows={visibleRows} units={units} />}
+    <div className="inventory-filter-controls" role="group" data-expanded={filtersOpen} aria-label="Inventar durchsuchen, filtern und sortieren">
       <div className="inventory-filter-controls__field inventory-filter-controls__search">
         <label htmlFor="inventory-search">Suche</label>
         <input
           id="inventory-search"
           type="search"
           value={query}
-          placeholder="Material, Spieler oder Location"
+          placeholder="Material, Spieler oder Lagerort"
           disabled={pending}
           onChange={(event) => setQuery(event.target.value)}
         />
       </div>
+
+      {/* Small screens only: everything but the search is folded away until asked for. */}
+      <button type="button" className="inventory-filter-controls__toggle" aria-expanded={filtersOpen}
+        onClick={() => setFiltersOpen((open) => !open)}>
+        Filter und Sortierung{activeFilters > 0 ? ` (${activeFilters} aktiv)` : ''}
+      </button>
 
       <div className="inventory-filter-controls__field">
         <label htmlFor="inventory-player-filter">Spieler</label>
@@ -429,14 +485,14 @@ export function InventoryView({ rows, units, metadataAvailable, currentUserId, l
       </div>
 
       <div className="inventory-filter-controls__field">
-        <label htmlFor="inventory-location-filter">Location</label>
+        <label htmlFor="inventory-location-filter">Lagerort</label>
         <select
           id="inventory-location-filter"
           value={locationFilter}
           disabled={pending}
           onChange={(event) => setLocationFilter(event.target.value)}
         >
-          <option value="">Alle Locations</option>
+          <option value="">Alle Lagerorte</option>
           {filterLocations.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
         </select>
       </div>
@@ -477,8 +533,8 @@ export function InventoryView({ rows, units, metadataAvailable, currentUserId, l
         >
           <option value="MATERIAL_ASC">Material A–Z</option>
           <option value="MATERIAL_DESC">Material Z–A</option>
-          <option value="LOCATION_ASC">Location A–Z</option>
-          <option value="LOCATION_DESC">Location Z–A</option>
+          <option value="LOCATION_ASC">Lagerort A–Z</option>
+          <option value="LOCATION_DESC">Lagerort Z–A</option>
           <option value="QUALITY_ASC">Qualität aufsteigend</option>
           <option value="QUALITY_DESC">Qualität absteigend</option>
           <option value="UPDATED_DESC">Zuletzt aktualisiert</option>
@@ -507,8 +563,8 @@ export function InventoryView({ rows, units, metadataAvailable, currentUserId, l
 
     {view === 'LOCATION' && rows.length > 0 && rows.every((row) => row.location_name === 'Unbekannt') &&
       <p className="inventory-filter-empty" role="status">
-        Alle Lots liegen in „Unbekannt“, deshalb zeigt die Location-Ansicht nichts anderes als Global.
-        {currentUserId !== null && locationOptions ? ' Wähle bei deinen Lots über „Bearbeiten“ eine Location.' : ' Die Besitzer können die Location in „Mein Inventory“ ändern.'}
+        Alle Lots liegen in „Unbekannt“, deshalb zeigt die Ansicht „Lagerort“ nichts anderes als „Global“.
+        {page === 'own' && locationOptions ? ' Wähle bei deinen Lots über „Bearbeiten“ einen Lagerort.' : ' Die Besitzer können den Lagerort in „Mein Inventar“ ändern.'}
       </p>}
 
     {visibleRows.length > 0 && <p className="inventory-depth" role="status">{depthLabel(view, materialOpen, locationOpen)}</p>}
@@ -516,12 +572,12 @@ export function InventoryView({ rows, units, metadataAvailable, currentUserId, l
     {view === 'GLOBAL'
       ? materialGroups.map((materialRows) => <Group key={materialRows[0].material} id={`G:m:${materialRows[0].material}`} selected={selectedKey === materialKey(materialRows)}
           open={openGroups} onOpenChange={setGroupOpen} title={materialRows[0].material}
-          summary={<Summary rows={materialRows} units={units} mode={mode} showPlayers={crewViewerUserId !== undefined} />}>
+          summary={<Summary rows={materialRows} units={units} mode={mode} showPlayers={page === 'crew'} />}>
           <Lots rows={materialRows} units={units} mode={mode} editing={editing} />
         </Group>)
       : materialGroups.map((materialRows) => <Group key={materialRows[0].material} id={`L:m:${materialRows[0].material}`} selected={selectedKey === materialKey(materialRows)}
           open={openGroups} onOpenChange={setGroupOpen} title={materialRows[0].material}
-          summary={<Summary rows={materialRows} units={units} mode={mode} showPlayers={crewViewerUserId !== undefined} />}>
+          summary={<Summary rows={materialRows} units={units} mode={mode} showPlayers={page === 'crew'} />}>
           <div className="inventory-group__children">
             {locations(materialRows).map((locationRows) => <Group key={locationRows[0].location_id}
               id={`L:l:${materialRows[0].material}|${locationRows[0].location_id}`} selected={selectedKey === locationKey(locationRows)}
@@ -531,7 +587,7 @@ export function InventoryView({ rows, units, metadataAvailable, currentUserId, l
             </Group>)}
           </div>
         </Group>)}
-    <KeyHintBar page={crewViewerUserId !== undefined ? 'crew' : 'own'} inlineEditorActive={editingLotId !== null} deleteConfirmOpen={deletingLotId !== null} ownLotSelected={editableLotId(selectedKey) !== null}
-      groupSelected={selectedKey !== null && !selectedKey.startsWith('lot:') && currentUserId !== null && locationOptions !== null} />
+    <KeyHintBar page={page} inlineEditorActive={editingLotId !== null} deleteConfirmOpen={deletingLotId !== null} ownLotSelected={editableLotId(selectedKey) !== null}
+      groupSelected={selectedKey !== null && !selectedKey.startsWith('lot:') && page === 'own' && locationOptions !== null} />
   </section>
 }

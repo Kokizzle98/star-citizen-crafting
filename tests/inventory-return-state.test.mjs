@@ -79,7 +79,7 @@ test('storage: expired state is dropped and deleted', () => {
   assert.equal(storage.map.size, 0)
 })
 
-test('storage: missing, empty or throwing storage never throws and means "top of Crew Inventory"', () => {
+test('storage: missing, empty or throwing storage never throws and means "top of Crew-Inventar"', () => {
   assert.equal(ret.saveReturnState(null, '12', state()), false)
   assert.equal(ret.takeReturnState(null, '12', NOW), null)
   assert.equal(ret.takeReturnState(memoryStorage(), '12', NOW), null, 'empty')
@@ -93,7 +93,7 @@ test('storage: missing, empty or throwing storage never throws and means "top of
   assert.equal(ret.takeReturnState(corrupt, '12', NOW), null)
 })
 
-test('hint bar: "öffnen, dann B bearbeiten" for a material or location row on Mein Inventory only', () => {
+test('hint bar: "öffnen, dann B bearbeiten" for a material or location row on Mein Inventar only', () => {
   const own = { page: 'own', inlineEditorActive: false, deleteConfirmOpen: false }
   const open = (extra) => help.hintEntries({ ...own, ...extra }).find((e) => e.id === 'open')?.short
   assert.equal(open({}), 'öffnen')
@@ -114,14 +114,14 @@ test('hint bar: "öffnen, dann B bearbeiten" for a material or location row on M
 
 test('wiring: symbol only for own lots on Crew, navigation only; Crew gets no editor or write control', async () => {
   const view = await readText('components/inventory/InventoryView.tsx')
-  assert.match(view, /row\.owner_user_id === editing\.crewViewerUserId\s*\n?\s*\? <Link className="inventory-edit-link" href=\{editLinkHref\(row\.inventory_id\)\} aria-label="In Mein Inventory bearbeiten"/)
+  assert.match(view, /!own && \(row\.own\s*\n?\s*\? <Link className="inventory-edit-link" href=\{editLinkHref\(row\.inventory_id, row\.player_id\)\} aria-label="In Mein Inventar bearbeiten"/)
   assert.match(view, /: <span>Nur ansehen<\/span>/)
   assert.match(view, /onClick=\{\(\) => editing\.rememberPosition\(row\.inventory_id\)\}/)
   // Crew page is unchanged: no user, no locations, so no editor and no write control can render.
   const crew = await readText('app/vector/inventory/crew/page.tsx')
-  assert.match(crew, /currentUserId=\{null\}/)
+  assert.match(crew, /page="crew"/)
   assert.match(crew, /locations=\{null\}/)
-  assert.match(view, /const canEdit = editing\.currentUserId !== null && row\.owner_user_id === editing\.currentUserId/)
+  assert.match(view, /const canEdit = own && row\.own/)
 })
 
 test('wiring: jump and return rules', async () => {
@@ -131,12 +131,12 @@ test('wiring: jump and return rules', async () => {
   assert.match(view, /start: \(id\) => \{[^}]*setReturnLotId\(null\)/)
   assert.match(view, /startFromCrew: \(id\) => \{ editing\.start\(id\); setReturnLotId\(id\) \}/)
   assert.match(view, /startDelete: \(id\) => \{[^}]*setReturnLotId\(null\)/)
-  // the marker is evaluated only once, only for Mein Inventory, and only an own editable lot opens
+  // the marker is evaluated only once, only for Mein Inventar, and only an own editable lot opens
   assert.equal([...view.matchAll(/parseEditMarker\(/g)].length, 1)
-  assert.match(view, /if \(currentUserId !== null\) \{[\s\S]*parseEditMarker\([\s\S]*editableLotId\(lotKey\(row\)\) !== null[\s\S]*editing\.startFromCrew\(lotId\)/)
+  assert.match(view, /if \(page === 'own'\) \{[\s\S]*parseEditMarker\([\s\S]*editableLotId\(lotKey\(row\)\) !== null[\s\S]*editing\.startFromCrew\(lotId\)/)
   assert.match(view, /if \(mounted\.current\) return/)
   // way back: only when the edit of that very lot ends (cancel or success), then forgotten
-  assert.match(view, /previous !== null && editingLotId === null && returnLotId === previous\) \{\s*setReturnLotId\(null\)\s*router\.replace\(returnHref\(previous\)\)/)
+  assert.match(view, /previous !== null && editingLotId === null && returnLotId === previous\) \{\s*setReturnLotId\(null\)\s*router\.replace\(returnHref\(previous, player\)\)/)
   assert.equal([...view.matchAll(/router\.replace\(returnHref/g)].length, 1)
   // the saved position is read once and removed
   assert.match(view, /takeReturnState\(sessionStore\(\)/)

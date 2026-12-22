@@ -88,3 +88,81 @@ read-only Production prechecks, not as a baseline of the Production schema):
 - `tests/blueprint-catalog-sync.test.mjs` — sync and reward source occurrence with the real LIVE dataset
 - `tests/blueprint-reward-source-occurrence.test.mjs` — extractor indices for LIVE and PTU
 - shared fixture: `tests/blueprint-db-fixture.mjs`
+
+## 002 — state per player, desktop sync, crew view
+
+`002_player_blueprint_sync_v1.sql` is a repository migration, not applied to any hosted database. It
+replaces the ownership source of 001 by a state per player and closes the previous one. Contract, examples and errors: `BLUEPRINT_SYNC_V1.md`. Tests:
+`tests/blueprint-sync.test.mjs`, `tests/blueprint-sync-cutover.test.mjs` (PGlite) and `tests/integration/blueprint-sync/` (PostgreSQL, Supabase Auth
+and PostgREST with real sign-ins).
+
+Before applying it to a hosted database: compare the columns of the identity and crew tables with the
+precondition block, and check that no account has the same active name twice.
+
+### Switch
+
+One rule: nobody may write successfully and then read a different state. So the previous way is closed in the same
+transaction that opens the new one. Previous rows are kept but not taken over.
+
+| Web | Database | What the user gets |
+| --- | --- | --- |
+| previous | without 002 | as before |
+| new | without 002 | ownership "could not be loaded", nothing can be changed |
+| previous, also a page that was already open | with 002 | ownership "could not be loaded", every change is refused |
+| new | with 002 | the new state, empty at first |
+
+Order: 1. apply 002, 2. apply everything else the new web needs (`../PHASE1_ORDER.md`), 3. deploy the new web at once. Between 1 and 3
+the ownership part of the page is unavailable; the catalog stays readable. Deploying the web first is also safe, only the
+same part is unavailable.
+
+- **Previous write still running:** 002 waits at most 3 seconds for it, then gives up without any change. Run it again.
+- **Failed run:** everything is one transaction; the previous state goes on unchanged.
+- **Second run:** stops with `BLUEPRINT_SYNC_ALREADY_APPLIED` and changes nothing.
+
+### Way back
+
+`002_player_blueprint_sync_v1.rollback.sql` restores 001 exactly, with all previous rows. It works **only until the
+first change** by any user (blueprint, player or crew membership) and only while nothing builds on 002. Otherwise it
+refuses with `BLUEPRINT_SYNC_ROLLBACK_REFUSED` and changes nothing. Practical limit: it has to be used before
+003 or `../identity/001` is applied and before the new web is open to users.
+
+After the first change there is no way back in the database. The abort is then:
+
+1. Deploy the previous web if the new one is faulty. It shows ownership as unavailable and can change nothing.
+2. New entries stay in `player_blueprint_states` and are reachable again with a corrected new web.
+3. Faults in the database are corrected by a further migration, never by deleting the new state.
+
+Nothing merges new entries back into `user_blueprint_ownership`: that table knows neither players nor removals.
+
+## 003 — switch for the automatic takeover
+
+`003_blueprint_sync_switch_v1.sql` is a repository migration, not applied to any hosted database. It needs 002 and
+adds one function, `set_blueprint_sync_v1`; nothing of 002 is changed. Contract: `BLUEPRINT_SYNC_V1.md`, section
+"Switch". Tests: the same files as for 002.
+
+## 004 — change counter and acquisition window
+
+`004_blueprint_sync_window_v1.sql` is a repository migration, not applied to any hosted database. It needs 002 and 003.
+It adds the counter, the releases with their operator functions and two triggers, and replaces
+`get_blueprint_state_v1`, `prepare_blueprint_sync_v1` and `commit_blueprint_import_v1` with the same signatures.
+A later change of these functions in 002 must be repeated here. It enters no release: after it the automatic takeover
+stays closed until one is opened on purpose. Contract: `BLUEPRINT_SYNC_V1.md`, section "Counter and window". Tests:
+the same files as for 002 and `tests/phase1-way-back.test.mjs`.
+
+### Way back
+
+**Until the first release was entered:** `004_blueprint_sync_window_v1.rollback.sql`. It puts the three functions back
+exactly as they were before 004 (kept in `private.blueprint_before_004`) and removes counter, releases, triggers and the
+two pin columns. Players, blueprints, the switch of each account and stored answers stay. Without 004 nothing would hold
+the automatic takeover back, so prepare and commit stay closed for the application; applying 004 again opens them, still
+without a release. The web needs no other version: it shows that nothing is released. The script refuses with
+`BLUEPRINT_WINDOW_ROLLBACK_REFUSED`, and changes nothing, once a release was entered or when a later function uses 004.
+
+**After that** there is no way back in the database, because the releases are the record of what was open and the counter
+must never repeat a value. Instead:
+
+1. `SELECT private.blueprint_window_close();` ends the takeover at once. Waiting finds are answered with `DISCARD`.
+2. If the desktop must be kept out completely: remove its row from `private.blueprint_desktop_client`. Its sessions are
+   refused at the next call.
+3. Entries that were taken over stay. The user removes a wrong one by hand; `blueprint_events` shows origin and time.
+4. Faults are corrected by a further migration.

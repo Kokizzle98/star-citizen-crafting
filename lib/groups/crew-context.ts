@@ -1,5 +1,7 @@
 import 'server-only'
+import { cache } from 'react'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
+import type { CrewStatus } from '@/lib/help/help-content'
 
 type GroupRole = 'OWNER' | 'ADMIN' | 'MEMBER'
 
@@ -20,20 +22,30 @@ export type AvailableGroup = {
 }
 
 export type CrewContext = {
+  /**
+   * What to tell the person. `unselected`: there are crews, but none is stored
+   * as active, so the database functions answer ACTIVE_GROUP_REQUIRED although
+   * `activeGroupId` below falls back to the first crew.
+   */
+  status: CrewStatus
   activeGroupId: string | null
   activeGroup: AvailableGroup | null
   availableGroups: AvailableGroup[]
 }
 
 const noCrewContext: CrewContext = {
+  status: 'none',
   activeGroupId: null,
   activeGroup: null,
   availableGroups: [],
 }
 
-export async function getCrewContext(
+const failedCrewContext: CrewContext = { ...noCrewContext, status: 'error' }
+
+/** Once per request: header, hints and pages need the same answer. */
+export const getCrewContext = cache(async (
   userId: string,
-): Promise<CrewContext> {
+): Promise<CrewContext> => {
   const supabase = createSupabaseServerClient()
 
   const [
@@ -53,7 +65,11 @@ export async function getCrewContext(
       .order('group_id', { ascending: true }),
   ])
 
-  if (settingsError || membershipsError || !memberships?.length) {
+  if (settingsError || membershipsError) {
+    return failedCrewContext
+  }
+
+  if (!memberships?.length) {
     return noCrewContext
   }
 
@@ -67,7 +83,11 @@ export async function getCrewContext(
     )
     .is('archived_at', null)
 
-  if (groupsError || !groups?.length) {
+  if (groupsError) {
+    return failedCrewContext
+  }
+
+  if (!groups?.length) {
     return noCrewContext
   }
 
@@ -91,14 +111,15 @@ export async function getCrewContext(
     return noCrewContext
   }
 
-  const activeGroup =
-    availableGroups.find(
-      (group) => group.id === settings?.active_group_id,
-    ) ?? availableGroups[0]
+  const storedGroup = availableGroups.find(
+    (group) => group.id === settings?.active_group_id,
+  )
+  const activeGroup = storedGroup ?? availableGroups[0]
 
   return {
+    status: storedGroup ? 'active' : 'unselected',
     activeGroupId: activeGroup.id,
     activeGroup,
     availableGroups,
   }
-}
+})

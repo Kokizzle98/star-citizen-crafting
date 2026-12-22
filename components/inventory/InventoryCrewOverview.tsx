@@ -4,7 +4,7 @@ import type { MaterialUnitsLike } from '@/lib/inventory/inventory-summary'
 import { QualityTierChip } from '@/components/quality/QualityChip'
 import { tierRangeLabel } from '@/lib/quality/tiers'
 
-// Read-only crew overview (UX-4), Crew Inventory only. It uses the same rows
+// Read-only crew overview (UX-4), Crew-Inventar only. It uses the same rows
 // as the list (after filtering) and has no buttons and no filter effect.
 // SCU and pieces are never mixed; there is no overall average.
 export function InventoryCrewOverview({ rows, units }: { rows: InventoryRow[]; units: MaterialUnitsLike }) {
@@ -37,7 +37,7 @@ export function InventoryCrewOverview({ rows, units }: { rows: InventoryRow[]; u
       {players.length === 0
         ? <p className="inventory-crew-overview__empty">Keine Lots.</p>
         : <ul className="inventory-crew-overview__players">
-            {players.map(player => <li key={player.ownerUserId}>
+            {players.map(player => <li key={player.playerId}>
               <span>{player.playerName}</span>
               <span>{player.lots} {player.lots === 1 ? 'Lot' : 'Lots'}</span>
               <span>{player.materials} {player.materials === 1 ? 'Material' : 'Materialien'}</span>

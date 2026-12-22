@@ -11,7 +11,7 @@ const [action, form, view, page, helper] = await Promise.all([
   read('app/vector/inventory/page.tsx'),
   read('lib/inventory/inventory-edit-display.ts'),
 ])
-const transpile = source => ts.transpileModule(source.replace(/^import .*$/gm, ''), {
+const transpile = source => ts.transpileModule(source.replace(/^import [\s\S]*? from '[^']*'$/gm, ''), {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
 }).outputText
 const calls = []
@@ -30,21 +30,21 @@ const { inventoryEditInitialValue } = await import(`data:text/javascript;base64,
 
 test('update adapter forwards only allowlisted fields and revalidates only success', async () => {
   const data = new FormData()
-  const expected = { inventoryId: '12', rawAmount: '2.5', inputUnit: 'cSCU', quality: '500', locationId: 'location' }
+  const expected = { inventoryId: '12', rawAmount: '2.5', inputUnit: 'cSCU', quality: '500', locationId: 'location', operation: 'op', revision: '2' }
   for (const [key, value] of Object.entries({
     ...expected, user_id: 'x', userId: 'x', player_name: 'x', playerName: 'x', material: 'x',
     materialKind: 'x', amount: 'x', amountMicroScu: 'x', amount_micro_scu: 'x',
     created_at: 'x', createdAt: 'x', updated_at: 'x', updatedAt: 'x',
   })) data.set(key, value)
   assert.deepEqual(await actionModule.submitInventoryLotUpdate(data), result)
-  assert.deepEqual(calls, [expected])
-  assert.deepEqual(paths, ['/vector/inventory'])
+  assert.deepEqual(calls, [{ ...expected, separate: false }])
+  assert.deepEqual(paths, ['/vector'])
   result = { ok: true, code: 'LOT_MERGED' }
   assert.deepEqual(await actionModule.submitInventoryLotUpdate(data), result)
-  assert.deepEqual(paths, ['/vector/inventory', '/vector/inventory'])
+  assert.deepEqual(paths, ['/vector', '/vector'])
   result = { ok: false, code: 'LOT_NOT_FOUND' }
   assert.deepEqual(await actionModule.submitInventoryLotUpdate(data), result)
-  assert.deepEqual(paths, ['/vector/inventory', '/vector/inventory'])
+  assert.deepEqual(paths, ['/vector', '/vector'])
   data.set('inputUnit', 'bad')
   assert.deepEqual(await actionModule.submitInventoryLotUpdate(data), { ok: false, code: 'UNIT_NOT_ALLOWED_FOR_MATERIAL_KIND' })
   data.delete('inputUnit')
@@ -64,11 +64,10 @@ test('initial values are exact for all units and reject inconsistent units', () 
 })
 
 test('inline editor is ownership gated and has immutable material and accessible controls', () => {
-  assert.match(page, /auth\.getUser\(\)/)
-  assert.match(page, /getActiveGroupInventory\(\)/)
-  assert.match(view, /row\.owner_user_id === editing\.currentUserId/)
+  assert.match(page, /getOwnInventory\(/)
+  assert.match(view, /const canEdit = own && row\.own && initial/)
   assert.match(view, /editing\.editingLotId === row\.inventory_id && canEdit/)
-  assert.match(form, /<p>\{row\.material\}<\/p>/)
+  assert.match(form, /<p>\{row\.material\} <span/)
   assert.doesNotMatch(form, /name="(?:material|materialKind|user_id|amount|updated_at)"/)
   assert.match(form, /<option value="COUNT">Stück<\/option>/)
   assert.match(form, /\['SCU', 'cSCU', 'mSCU', 'µSCU'\]/)

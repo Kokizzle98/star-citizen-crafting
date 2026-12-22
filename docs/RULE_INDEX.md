@@ -1,7 +1,7 @@
 # VECTOR Rule Index
 
 **Status:** PROPOSED  
-**Version:** 1.8 (2026-12-16: `DB_ENVIRONMENT_GOVERNANCE_V1_4.md` registered as PROPOSED; 1.7, 2026-12-13: `DB_ENVIRONMENT_GOVERNANCE_V1_3.md` registered, v1.2 superseded; base `d65e445626269e787668b526c0c8d5ce720e03a9`)\
+**Version:** 1.11 (2026-12-22: `INVENTORY_UX_V1_3.md` FROZEN as full-document successor, v1.2 superseded; 1.10, 2026-12-22: `INVENTORY_UX_V1_3.md` extended by players and private lots, still PROPOSED; 1.9, 2026-12-22: `INVENTORY_UX_V1_3.md` registered as PROPOSED; 1.8, 2026-12-16: `DB_ENVIRONMENT_GOVERNANCE_V1_4.md` registered as PROPOSED; 1.7, 2026-12-13: `DB_ENVIRONMENT_GOVERNANCE_V1_3.md` registered, v1.2 superseded; base `d65e445626269e787668b526c0c8d5ce720e03a9`)\
 **Purpose:** Canonical registry and navigation index for VECTOR rules, specifications, architecture decisions, proposals and retired references.
 
 ## 1. Purpose
@@ -65,7 +65,8 @@ The following registry reflects the current known VECTOR rule set and must be re
 | `VECTOR_GOVERNANCE_V1.md` | Global governance, rule lifecycle, repository/release authority | `FROZEN` | Current Production authority; proposed successor: `VECTOR_GOVERNANCE_V1_1.md` |
 | `VECTOR_VERSIONING_V1_1.md` | VECTOR version, SC build and dataset versioning/isolation, typed contexts and PTU Preview boundary | `FROZEN` | Sole binding VERSIONING authority after successful governed merge of the freeze-transition change set to `main`; full-document successor to v1.0 |
 | `VECTOR_VERSIONING_V1.md` | Historical VECTOR version, SC build and dataset versioning/isolation authority | `SUPERSEDED` | Superseded in full by `VECTOR_VERSIONING_V1_1.md`; predecessor file remains physically unchanged for historical traceability |
-| `INVENTORY_UX_V1_2.md` | Personal and Crew Inventory UX and interaction behavior, quality tiers, level model, global key set, key help | `FROZEN` | Owner decision 2026-11-14; full-document successor to v1.1; uses current location, keyboard and dataset-context invariants |
+| `INVENTORY_UX_V1_3.md` | Personal and Crew Inventory UX and interaction behavior, stock per player, private lots, quality tiers, level model, global key set, key help | `FROZEN` | Owner decision 2026-12-22; full-document successor to v1.2; uses current location, keyboard and dataset-context invariants |
+| `INVENTORY_UX_V1_2.md` | Historical Personal and Crew Inventory UX and interaction behavior | `SUPERSEDED` | Superseded in full by `INVENTORY_UX_V1_3.md`; file remains physically unchanged for historical traceability |
 | `INVENTORY_UX_V1_1.md` | Historical Personal and Crew Inventory UX and interaction behavior | `SUPERSEDED` | Superseded in full by `INVENTORY_UX_V1_2.md`; file remains physically unchanged for historical traceability |
 | `INVENTORY_UX_V1.md` | Historical Personal Inventory UX and interaction behavior | `SUPERSEDED` | Superseded in full by `INVENTORY_UX_V1_1.md`; file remains physically unchanged for historical traceability |
 | `FLEET_DATA_MODEL_V1.md` | User ship identity, ownership and fleet data semantics | `FROZEN` | Fleet planning remains separately specified/planned |

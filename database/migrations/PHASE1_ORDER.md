@@ -1,0 +1,57 @@
+# Phase 1: order of the migrations and what DEVELOP needs first
+
+Blueprints per player, crew management and inventory per player form one release with one web version. None of these
+files is applied to a hosted database. Every environment needs its own approval
+(`docs/frozen/DB_ENVIRONMENT_GOVERNANCE_V1_3.md`); this page approves nothing.
+
+## Order
+
+Already required: `blueprints/001`, `inventory/001` to `004`, `security/002`.
+
+| Step | File | Needs | Way back |
+| --- | --- | --- | --- |
+| 1 | `blueprints/002_player_blueprint_sync_v1.sql` | the above | its rollback script, only before the first change and before step 2 |
+| 2 | `blueprints/003_blueprint_sync_switch_v1.sql` | 1 | a further migration |
+| 3 | `blueprints/004_blueprint_sync_window_v1.sql` | 2 | `004_blueprint_sync_window_v1.rollback.sql`, only before the first release; it keeps the takeover closed |
+| 4 | `identity/001_rsi_profile_verification.sql` | 1 | none; it stays switched off |
+| 5 | `crews/001_crew_management_v1.sql` | 1 | a further migration |
+| 6 | `crews/002_archived_crew_leave_v1.sql` | 5 | `002_archived_crew_leave_v1.rollback.sql`, at any time; who has left stays out |
+| 7 | `inventory/005_player_lots_and_private.sql` | 1, 5 | `005_rollback.sql`, only while no lot belongs to a player |
+| 8 | web version of the same commit | 1 to 7 | the previous web shows ownership as unavailable and changes nothing |
+
+The local test stack applies the files in exactly this order. Every file is one transaction, checks what it needs first
+and stops without a change on a difference. Each one tells the API to read the changed functions again.
+
+For DEVELOP the owner decided to run steps 1 to 7 together in one transaction. The file for that is generated from
+exactly these files and described in `database/packages/phase1-develop/README.md`.
+
+Going back runs in reverse order: 7, 6, 3. `tests/phase1-way-back.test.mjs` does this with stored data and then goes
+forward again. Steps 1, 2, 4 and 5 stay in place; faults there are corrected by a further migration. Details and what to do when a script refuses: README of each folder.
+The scripts are not migrations and need their own approval on a hosted database.
+
+From step 1 to step 8 the previous web cannot show or change blueprint ownership, and from step 7 on it cannot maintain
+the inventory. So the steps belong together in one maintenance window, with the web right after step 7.
+
+## Before DEVELOP
+
+1. Independent review of all files above and approval of the owner for DEVELOP.
+2. Compare the target, read-only: columns, policies, grants and functions of `game_accounts`, `groups`, `group_members`,
+   `group_invites`, `crew_audit_log`, `inventory` and `get_active_group_inventory()`. They are not repository migrations;
+   the tests use fixtures, so a passed test does not prove that the hosted tables are the same.
+3. PostgreSQL 15 or newer, read access of the migration role to `auth.users`, read and delete on `auth.sessions`.
+4. No account with the same active player name twice.
+5. An ACTIVE LIVE dataset in `scmdb_blueprint_datasets`. Without it no material can be entered.
+6. The Auth version on DEVELOP supports the OAuth server with PKCE; the desktop client is registered with its four
+   loopback addresses and entered in `private.blueprint_desktop_client`. Without it only the desktop sign-in and the
+   automatic takeover are missing; a test of the web alone leaves it out on purpose.
+7. A backup or a documented way to restore the environment, taken before step 1 and tried once, because there is no
+   complete way back after the first change.
+
+## Right after it
+
+- The automatic takeover is closed: 004 enters no release. An operator opens it on purpose for one LIVE dataset with
+  `private.blueprint_window_open`. Whenever the active dataset changes, the release ends, also if the dataset comes back.
+- The RSI check stays off in the database and in the web environment.
+- Previous rows of `user_blueprint_ownership` are kept but not taken over; previous lots are private and without a player.
+- Checks: two test accounts, two players, two crews; sign-in and sign-out; blueprint and private lot; crew switch;
+  previous functions answer `CLIENT_UPGRADE_REQUIRED`.

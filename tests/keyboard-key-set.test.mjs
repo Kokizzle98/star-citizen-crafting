@@ -143,12 +143,11 @@ test('the shell maps number keys through NAVIGATION and routeForDigit only', asy
   assert.doesNotMatch(shell, /['"]\/vector\/(inventory|blueprints|fabricator)['"]/)
 })
 
-test('Q / E switch Mein / Crew Inventory and nothing else', async () => {
+test('Q / E switch Mein / Crew-Inventar and nothing else', async () => {
   const source = await readText('components/inventory/InventorySwitch.tsx')
   assert.match(source, /view-prev/)
   assert.match(source, /view-next/)
-  assert.match(source, /'\/vector\/inventory'/)
-  assert.match(source, /'\/vector\/inventory\/crew'/)
+  assert.match(source, /OWN_PATH, CREW_PATH/)
   assert.doesNotMatch(source, /GLOBAL|LOCATION/)
 })
 
@@ -164,14 +163,14 @@ test('inventory keys never write: no server action, no edit start, no delete con
   assert.match(hook, /escapeAction\(/)
 })
 
-test('Crew Inventory stays read-only: no edit state, no write keys', async () => {
+test('Crew-Inventar stays read-only: no edit state, no write keys', async () => {
   const crew = await readText('app/vector/inventory/crew/page.tsx')
-  assert.match(crew, /currentUserId=\{null\}/)
+  assert.match(crew, /page="crew"/)
   assert.match(crew, /locations=\{null\}/)
   const view = await readText('components/inventory/InventoryView.tsx')
-  // Without a current user and locations no lot can enter edit mode (canEdit / canDelete).
-  assert.match(view, /const canEdit = editing\.currentUserId !== null && row\.owner_user_id === editing\.currentUserId/)
-  assert.match(view, /const canDelete = editing\.currentUserId !== null && row\.owner_user_id === editing\.currentUserId/)
+  // Outside Mein Inventar and without locations no lot can enter edit mode (canEdit / canDelete).
+  assert.match(view, /const canEdit = own && row\.own/)
+  assert.match(view, /const canDelete = own && row\.own/)
   // The lot keys only select; D / F on a lot has no level below it.
   assert.match(view, /useInventoryKeys\(/)
 })
@@ -192,6 +191,6 @@ test('every key function keeps its Tab/Enter/Space path (buttons and summaries s
   assert.match(view, /<summary data-key-selected/)
   assert.match(view, /onClick=\{resetFilters\}/)
   assert.match(view, />GLOBAL<\/button>/)
-  assert.match(view, />LOCATION<\/button>/)
+  assert.match(view, />LAGERORT<\/button>/)
   assert.match(view, /id="inventory-search"/)
 })

@@ -28,7 +28,7 @@ export const migration = await readFile(
 
 export const uuid = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 
-export const productionContractFixture = `
+const roleAndAuthFixture = `
   CREATE ROLE anon NOLOGIN;
   CREATE ROLE authenticated NOLOGIN;
   CREATE ROLE service_role NOLOGIN BYPASSRLS;
@@ -43,7 +43,10 @@ export const productionContractFixture = `
   $$;
   GRANT USAGE ON SCHEMA auth TO anon, authenticated, service_role;
   GRANT EXECUTE ON FUNCTION auth.uid() TO anon, authenticated, service_role;
+`
 
+// Separate because the local integration test brings the real auth schema.
+export const crewContractFixture = `
   CREATE TABLE public.groups (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     name text NOT NULL CHECK (length(name) BETWEEN 3 AND 60),
@@ -88,6 +91,8 @@ export const productionContractFixture = `
   ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated, service_role;
   ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON FUNCTIONS TO anon, authenticated, service_role;
 `
+
+export const productionContractFixture = roleAndAuthFixture + crewContractFixture
 
 export async function createDb({ withMigration = true } = {}) {
   const db = new PGlite()

@@ -12,13 +12,15 @@ export const BLUEPRINT_OWNERSHIP_ERROR_MESSAGES: Record<BlueprintOwnershipErrorC
   AUTH_REQUIRED: 'Deine Anmeldung ist nicht mehr gültig. Bitte melde dich erneut an.',
   BLUEPRINT_ID_INVALID: 'Der Blueprint konnte nicht eindeutig bestimmt werden.',
   BLUEPRINT_NOT_FOUND: 'Der Blueprint ist im Katalog nicht mehr vorhanden.',
+  PLAYER_NOT_AVAILABLE: 'Dieser Player ist nicht mehr verfügbar. Bitte lade die Seite neu.',
+  STATE_CHANGED: 'Dein Bestand hat sich inzwischen geändert. Bitte lade die Seite neu.',
   OWNERSHIP_ACTION_INVALID: 'Die Aktion ist ungültig.',
   OWNERSHIP_UPDATE_FAILED: 'Der Besitz konnte nicht gespeichert werden. Bitte versuche es erneut.',
 }
 
 export const BLUEPRINT_OWNERSHIP_SUCCESS_MESSAGES: Record<BlueprintOwnershipSuccessCode, string> = {
   OWNERSHIP_MARKED: 'als im Besitz markiert.',
-  OWNERSHIP_UNMARKED: 'Markierung entfernt. Besitz ist nicht bekannt.',
+  OWNERSHIP_UNMARKED: 'entfernt. Vector Desktop trägt ihn nicht von selbst wieder ein.',
 }
 
 export const BLUEPRINT_ISSUE_MESSAGES: Record<Exclude<BlueprintIssue, 'SOURCE_SUGGESTED_NAME'>, string> = {
@@ -35,9 +37,17 @@ export function blueprintSuggestedNameMessage(suggestedName: string | null): str
 
 export const BLUEPRINT_CREW_NOTICES = {
   no_active_crew: 'Keine aktive Crew ausgewählt. Der Crew-Status ist nicht verfügbar; dein eigener Besitz funktioniert weiter.',
-  not_allowed: 'Der Crew-Status für die aktive Crew ist nicht verfügbar. Dein eigener Besitz funktioniert weiter.',
+  no_player: 'Der Crew-Status gehört immer zu einem Player. Dein eigener Besitz funktioniert weiter.',
   read_error: 'Der Crew-Status konnte nicht geladen werden. Dein eigener Besitz funktioniert weiter.',
 } as const
+
+/** Shown instead of a number that is not known. */
+export const BLUEPRINT_COUNT_UNAVAILABLE = '—'
+
+export function blueprintUnknownNotice(count: number): string {
+  return `Unbekannt: ${count}. Kein bekannter Treffer, aber der Bestand ist nicht nachweislich vollständig erfasst. ` +
+    'Deshalb steht hier nicht „Nicht vorhanden“.'
+}
 
 export const BLUEPRINT_OWN_READ_ERROR =
   'Dein Blueprint-Besitz konnte nicht geladen werden. Der Katalog ist sichtbar, Besitz kann gerade nicht angezeigt oder geändert werden.'

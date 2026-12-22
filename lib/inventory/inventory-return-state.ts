@@ -1,15 +1,15 @@
-// Round trip Crew Inventory -> Mein Inventory (editor of one own lot) -> back
+// Round trip Crew-Inventar -> Mein Inventar (editor of one own lot) -> back
 // (INVENTORY_UX_V1_2 sections 3.1, 18 no. 22 and 23). Pure functions only:
 // the position of the Crew page is saved before the jump and restored after
 // saving or cancelling. Nothing here reads or writes inventory data.
 //
 // - The URL carries only a short marker (`from=crew` plus the `#lot-<id>` anchor
 //   that already exists, and `return=<id>` for the way back). No names, no
-//   user ids, no position data.
+//   account ids, no position data. `player` names the own player of the lot.
 // - The position itself lives in sessionStorage, one key per lot, valid for one
 //   round trip (it is deleted when read) and for a limited time.
 // - sessionStorage may be missing, empty, full or throw: every access is guarded
-//   and the fallback is always "top of Crew Inventory".
+//   and the fallback is always "top of Crew-Inventar".
 
 export const RETURN_STATE_TTL_MS = 15 * 60 * 1000
 const MAX_ENTRIES = 500
@@ -43,9 +43,19 @@ export function isLotId(value: unknown): value is string {
   return typeof value === 'string' && /^[1-9]\d{0,17}$/.test(value)
 }
 
-/** Link of the edit symbol on Crew Inventory. */
-export function editLinkHref(lotId: string): string {
-  return `${OWN_PATH}?from=crew#lot-${lotId}`
+/** Player named in the address. Whether it is an own one is decided by the database. */
+export function playerParam(value: string | string[] | undefined): string | null {
+  return typeof value === 'string' && value !== '' ? value : null
+}
+
+/** `path`, keeping the player chosen on Mein Inventar. */
+export function withPlayer(path: string, player: string | null): string {
+  return player ? `${path}?player=${encodeURIComponent(player)}` : path
+}
+
+/** Link of the edit symbol on Crew-Inventar: names the player the lot belongs to. */
+export function editLinkHref(lotId: string, player: string | null): string {
+  return `${OWN_PATH}?from=crew${player ? `&player=${encodeURIComponent(player)}` : ''}#lot-${lotId}`
 }
 
 /** Lot to edit if (and only if) the URL carries the crew marker and a lot anchor. */
@@ -55,12 +65,12 @@ export function parseEditMarker(search: string, hash: string): string | null {
   return match ? match[1] : null
 }
 
-/** Way back: Crew Inventory with the marker for the lot that was edited. */
-export function returnHref(lotId: string): string {
-  return `${CREW_PATH}?return=${lotId}`
+/** Way back: Crew-Inventar with the marker for the lot that was edited. */
+export function returnHref(lotId: string, player: string | null = null): string {
+  return `${CREW_PATH}?return=${lotId}${player ? `&player=${encodeURIComponent(player)}` : ''}`
 }
 
-/** Lot id of the return marker on Crew Inventory, or null. */
+/** Lot id of the return marker on Crew-Inventar, or null. */
 export function parseReturnMarker(search: string): string | null {
   const value = new URLSearchParams(search).get('return')
   return isLotId(value) ? value : null

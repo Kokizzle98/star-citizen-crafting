@@ -2,13 +2,11 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import ts from 'typescript'
+import { loadWriteBoundary } from './inventory-boundary-fixture.mjs'
 
 const read = path => readFile(new URL(`../${path}`, import.meta.url), 'utf8')
-const [options, write, quantity, validation, result, filtering, view, readPath, addForm, editForm] = await Promise.all([
+const [options, result, filtering, view, readPath, addForm, editForm] = await Promise.all([
   read('lib/inventory/inventory-form-options.ts'),
-  read('lib/inventory/inventory-write.ts'),
-  read('lib/inventory/inventory-quantity.ts'),
-  read('lib/inventory/inventory-lot-validation.ts'),
   read('lib/inventory/inventory-result.ts'),
   read('lib/inventory/inventory-search-filter-sort.ts'),
   read('components/inventory/InventoryView.tsx'),
@@ -35,7 +33,6 @@ function reset() {
 }
 globalThis.__locationIntegration = {
   createSupabaseServerClient: () => ({
-    auth: { getUser: async () => ({ data: { user: { id: 'actor' } }, error: null }) },
     from(table) {
       const call = { table, filters: [] }
       calls.push(call)
@@ -47,7 +44,6 @@ globalThis.__locationIntegration = {
           return { data: state.locations.filter(row => call.filters.every(([k, v]) => row[k] === v)), error: null }
         },
         async maybeSingle() {
-          if (table === 'game_accounts') return { data: { handle: 'player' }, error: null }
           if (state.failFallback && call.filters.some(([k]) => k === 'normalized_name')) return { data: null, error: { code: 'failed' } }
           const matches = state.locations.filter(row => call.filters.every(([k, v]) => row[k] === v))
           return { data: matches.length === 1 ? matches[0] : null, error: matches.length > 1 ? { code: 'ambiguous' } : null }
@@ -57,25 +53,20 @@ globalThis.__locationIntegration = {
     },
     rpc(name, payload) {
       calls.push({ rpc: name, payload })
-      return { select: () => ({ maybeSingle: async () => ({
-        data: { inventory_id: '1', outcome: state.outcome, amount: '1', amount_micro_scu: '1000000' }, error: null,
-      }) }) }
+      return Promise.resolve(payload.p_location_id === locations[3].id
+        ? { data: null, error: { message: 'LOCATION_INVALID' } }
+        : { data: { status: 'COMMITTED', result: state.outcome }, error: null })
     },
   }),
-  getCrewContext: async () => ({ activeGroupId: 'crew' }),
   getLiveMaterialUnits: async () => ({ available: true, units: { Copper: 'volume' } }),
 }
-const mocks = `const { createSupabaseServerClient, getCrewContext, getLiveMaterialUnits } = globalThis.__locationIntegration;\n`
+const mocks = `const { createSupabaseServerClient } = globalThis.__locationIntegration;\n`
 const strippedOptions = options.replace(/^import .*$/gm, '')
-const strippedValidation = validation.replace(/^import \{[\s\S]*?\} from '\.\/inventory-quantity'\s*$/m, '')
-const strippedWrite = write.replace(/^\uFEFF?import 'server-only'\s*$/m, '')
-  .replace(/^import \{[\s\S]*?\} from '@\/lib\/inventory\/inventory-quantity'\s*$/m, '')
-  .replace(/^import .*$/gm, '')
 const { getInventoryLocationOptions } = await load(mocks + strippedOptions)
-const { addInventoryLot } = await load(mocks + quantity + '\n' + strippedValidation + '\n' + strippedWrite)
-const { inventoryReadResult } = await load(result)
+const { addInventoryLot } = await loadWriteBoundary(globalThis.__locationIntegration)
+const { crewInventoryResult } = await load(result)
 const { filterInventoryRows } = await load(filtering)
-const input = { material: 'Copper', rawAmount: '1', inputUnit: 'SCU', quality: '500', locationId: '' }
+const input = { operation: 'op', player: 'player', isPrivate: false, separate: false, material: 'Copper', rawAmount: '1', inputUnit: 'SCU', quality: '500', locationId: '' }
 
 test('options include active promoted, legacy and independent system fallback only', async () => {
   reset()
@@ -96,12 +87,13 @@ test('add defaults only missing location to active system fallback and rejects i
     reset()
     assert.deepEqual(await addInventoryLot({ ...input, locationId }), { ok: true, code: 'LOT_CREATED' })
     assert.equal(calls.find(call => call.rpc)?.payload.p_location_id, expected)
-    assert.ok(calls.every(call => !call.table || ['inventory_locations', 'game_accounts'].includes(call.table)))
+    assert.ok(calls.every(call => !call.table || call.table === 'inventory_locations'))
   }
-  for (const locationId of [locations[3].id, '55555555-5555-4555-8555-555555555555', 'invalid']) {
+  // An archived place is refused by the database function; its reason reaches the form.
+  for (const [locationId, sent] of [[locations[3].id, true], ['invalid', false]]) {
     reset()
-    assert.equal((await addInventoryLot({ ...input, locationId })).ok, false)
-    assert.equal(calls.some(call => call.rpc), false)
+    assert.deepEqual(await addInventoryLot({ ...input, locationId }), { ok: false, code: 'LOCATION_INVALID' })
+    assert.equal(calls.some(call => call.rpc), sent)
   }
   reset()
   state.locations[0].is_archived = true
@@ -114,7 +106,7 @@ test('add defaults only missing location to active system fallback and rejects i
 
 test('client preserves and filters returned archived assignments by UUID and name', () => {
   const base = {
-    owner_user_id: 'owner', player_name: 'Player', material: 'Copper', amount: '1', amount_micro_scu: '1000000',
+    player_id: 'player', own: false, player_name: 'Player', material: 'Copper', amount: '1', amount_micro_scu: '1000000',
     input_unit: 'SCU', quality: 500, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z',
   }
   const rows = [
@@ -122,8 +114,8 @@ test('client preserves and filters returned archived assignments by UUID and nam
     { ...base, inventory_id: '2', location_id: locations[3].id, location_name: 'Archived' },
   ]
   const snapshot = structuredClone(rows)
-  const parsed = inventoryReadResult(rows, null)
-  assert.deepEqual(parsed, { status: 'success', rows })
+  const parsed = crewInventoryResult({ contract_version: 1, crew: { group_id: 'crew', name: 'Crew' }, lots: rows }, null)
+  assert.deepEqual(parsed, { status: 'success', crew: { id: 'crew', name: 'Crew' }, rows })
   const filters = { query: '', player: '', locationId: '', qualityMin: null, qualityMax: null }
   assert.deepEqual(filterInventoryRows(parsed.rows, { ...filters, query: 'archived' }), [rows[1]])
   assert.deepEqual(filterInventoryRows(parsed.rows, { ...filters, locationId: locations[3].id }), [rows[1]])

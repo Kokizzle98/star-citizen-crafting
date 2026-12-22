@@ -1,11 +1,11 @@
-// Pure result validation and status derivation for the Blueprint UI
-// (Blueprint Ownership / Tracking PR 4). No I/O and no runtime imports, so the
-// module is directly testable and shared by the server boundaries and the view.
+// Pure result validation and status derivation for the Blueprint UI. No I/O and
+// no runtime imports, so the module is directly testable and shared by the
+// server boundaries and the view.
 //
-// Ownership semantics (owner contract): a personal ownership row means VECTOR
-// knows the blueprint as owned; a missing row means "not known", never
-// "not owned". The crew never owns blueprints; the crew status is a derived
-// view. SELF has display priority over CREW.
+// Every status belongs to one selected player. "Available" means another player
+// of the active crew has the blueprint. "Missing" is only stated when every
+// holding behind the crew view is known to be complete; otherwise a blueprint
+// without a known owner is "unknown".
 
 export type BlueprintIssue =
   | 'PRODUCT_NAME_MISSING'
@@ -39,17 +39,32 @@ export type BlueprintCatalogResult =
   | { status: 'no_active_dataset' }
   | { status: 'read_error' }
 
-export type OwnBlueprintOwnershipResult =
-  | { status: 'success'; ownedIds: string[] }
+/** Confirmed state per blueprint id of the selected target. */
+export type BlueprintStates = Record<string, 'OWNED' | 'REMOVED_BY_USER'>
+
+export type OwnBlueprintResult =
+  | {
+      status: 'success'
+      revision: number
+      players: { id: string; handle: string; verified: boolean }[]
+      /** Player id, 'UNASSIGNED' for entries without a player, null until one is chosen. */
+      target: string | null
+      /** Number of owned entries without a player. */
+      unassigned: number
+      /** Blueprint ids each active player has an entry for; only filled for the target 'UNASSIGNED'. */
+      recordedByPlayer: Record<string, string[]>
+      states: BlueprintStates
+    }
   | { status: 'read_error' }
 
-/** Crew owner nicknames per blueprint id; only blueprints with at least one other crew owner. */
+/** Names per blueprint id; only blueprints another crew player has. */
 export type CrewBlueprintOwners = Record<string, string[]>
 
-export type CrewBlueprintStatusResult =
-  | { status: 'success'; crewOwners: CrewBlueprintOwners }
+export type CrewBlueprintResult =
+  | { status: 'success'; crewName: string; groupId: string; crewOwners: CrewBlueprintOwners; complete: boolean }
+  | { status: 'not_joined'; crewName: string; groupId: string }
+  | { status: 'no_player' }
   | { status: 'no_active_crew' }
-  | { status: 'not_allowed' }
   | { status: 'read_error' }
 
 export type BlueprintOwnershipStatus = 'SELF' | 'CREW' | 'UNKNOWN'
@@ -58,13 +73,16 @@ export type BlueprintOwnershipErrorCode =
   | 'AUTH_REQUIRED'
   | 'BLUEPRINT_ID_INVALID'
   | 'BLUEPRINT_NOT_FOUND'
+  | 'PLAYER_NOT_AVAILABLE'
+  | 'STATE_CHANGED'
   | 'OWNERSHIP_ACTION_INVALID'
   | 'OWNERSHIP_UPDATE_FAILED'
 
 export type BlueprintOwnershipSuccessCode = 'OWNERSHIP_MARKED' | 'OWNERSHIP_UNMARKED'
+export type BlueprintOwnershipIntent = 'MARK' | 'UNMARK' | 'READD'
 
 export type BlueprintOwnershipWriteResult =
-  | { ok: true; code: BlueprintOwnershipSuccessCode; blueprintId: string; confirmedAt: number }
+  | { ok: true; code: BlueprintOwnershipSuccessCode; blueprintId: string; revision: number; confirmedAt: number }
   | { ok: false; code: BlueprintOwnershipErrorCode }
 
 /** The UI shows exactly one channel. PTU is out of scope; there is no cross-channel fallback. */
@@ -165,51 +183,7 @@ export function blueprintCatalogResult(
   return { status: 'success', dataset, rows }
 }
 
-export function ownBlueprintOwnershipResult(data: unknown[]): OwnBlueprintOwnershipResult {
-  const ownedIds: string[] = []
-  const seen = new Set<string>()
-  for (const value of data) {
-    const row = record(value)
-    if (!row || !isBlueprintId(row.blueprint_id) || seen.has(row.blueprint_id)) return { status: 'read_error' }
-    seen.add(row.blueprint_id)
-    ownedIds.push(row.blueprint_id)
-  }
-  return { status: 'success', ownedIds }
-}
-
-/** Maps the crew RPC error contract (same as get_active_group_inventory()). */
-export function crewBlueprintErrorResult(error: { message: string }): CrewBlueprintStatusResult {
-  switch (error.message) {
-    case 'ACTIVE_GROUP_REQUIRED': return { status: 'no_active_crew' }
-    case 'ACTIVE_GROUP_NOT_ALLOWED':
-    case 'AUTH_REQUIRED': return { status: 'not_allowed' }
-    default: return { status: 'read_error' }
-  }
-}
-
-/**
- * Validates the rows of get_active_crew_blueprint_status(). Only the other
- * members' nicknames are kept: the caller's own state always comes from the
- * personal ownership read, so the view stays usable without a crew.
- */
-export function crewBlueprintStatusResult(data: unknown[]): CrewBlueprintStatusResult {
-  const crewOwners: CrewBlueprintOwners = {}
-  const seen = new Set<string>()
-  for (const value of data) {
-    const row = record(value)
-    if (
-      !row || !isBlueprintId(row.blueprint_id) || seen.has(row.blueprint_id) ||
-      (row.status !== 'SELF' && row.status !== 'CREW') ||
-      !Array.isArray(row.crew_owner_nicknames) || !row.crew_owner_nicknames.every(nonempty) ||
-      (row.status === 'CREW' && row.crew_owner_nicknames.length === 0)
-    ) return { status: 'read_error' }
-    seen.add(row.blueprint_id)
-    if (row.crew_owner_nicknames.length > 0) crewOwners[row.blueprint_id] = [...row.crew_owner_nicknames]
-  }
-  return { status: 'success', crewOwners }
-}
-
-/** SELF > CREW > UNKNOWN. UNKNOWN means "not known", never "not owned". */
+/** SELF > CREW > UNKNOWN. UNKNOWN may be shown as missing only for a complete crew view. */
 export function deriveBlueprintStatus(
   ownedBySelf: boolean,
   crewNicknames: readonly string[] | undefined,
@@ -221,7 +195,11 @@ export function deriveBlueprintStatus(
 export function ownershipWriteErrorCode(error: { message?: string } | null | undefined): BlueprintOwnershipErrorCode {
   switch (error?.message) {
     case 'AUTH_REQUIRED': return 'AUTH_REQUIRED'
-    case 'BLUEPRINT_NOT_FOUND': return 'BLUEPRINT_NOT_FOUND'
+    case 'LINK_NOT_ALLOWED':
+    case 'LINK_REVOKED':
+    case 'TARGET_NOT_ALLOWED': return 'PLAYER_NOT_AVAILABLE'
+    case 'OPERATION_ID_STALE':
+    case 'REVISION_CONFLICT': return 'STATE_CHANGED'
     default: return 'OWNERSHIP_UPDATE_FAILED'
   }
 }

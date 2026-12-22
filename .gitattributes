@@ -1,0 +1,2 @@
+# Checksums and the text of functions depend on LF line ends on every system.
+database/packages/** text eol=lf
