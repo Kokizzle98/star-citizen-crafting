@@ -941,6 +941,11 @@ export function prepareRunner(step, { git, root, developRef }) {
   return findings
 }
 
+/** Node 22 calls the permission switch --permission; Node 20 (the scaffold CI job) calls it --experimental-permission. */
+export function permissionFlag(flags = process.allowedNodeEnvironmentFlags) {
+  return flags.has('--permission') ? '--permission' : '--experimental-permission'
+}
+
 /**
  * Runs the payload rebuild: the only place where bound code executes.
  *  - Callers run prepareRunner for every step and call this only when no finding exists anywhere; it re-runs
@@ -977,7 +982,7 @@ export async function rebuildPayload(step, { git, root, developRef, spawn = spaw
     if (digest !== step.typescript_package_sha256.value) findings.push(stop('TYPESCRIPT_BYTES_MISMATCH', `step ${step.id}: the installed typescript package digest ${digest} differs from the bound typescript_package_sha256`))
     if (findings.length) return findings
     writeFileSync(join(snapshot, 'package.json'), '{"type":"module"}\n')
-    const run = spawn(process.execPath, ['--permission', `--allow-fs-read=${snapshot}`, `--allow-fs-read=${DRIVER_PATH}`, '--no-experimental-fetch', DRIVER_PATH, snapshot, step.runner_file_path],
+    const run = spawn(process.execPath, [permissionFlag(), `--allow-fs-read=${snapshot}`, `--allow-fs-read=${DRIVER_PATH}`, '--no-experimental-fetch', DRIVER_PATH, snapshot, step.runner_file_path],
       { env: {}, cwd: snapshot, encoding: 'utf8', timeout: 180_000, maxBuffer: 16 * 1024 * 1024 })
     if (run.error || run.status !== 0) return [stop('SANDBOX_RUN_FAILED', `step ${step.id}: the sandboxed payload rebuild failed (${run.error?.message ?? `exit ${run.status}`}: ${String(run.stderr ?? '').split('\n').find(Boolean) ?? 'no message'}); STOP`)]
     let facts
