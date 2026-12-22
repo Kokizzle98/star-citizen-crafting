@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { getLayoutUser } from '@/components/layout/layout-user'
 import { getCrewContext } from '@/lib/groups/crew-context'
 import { FEATURES } from '@/lib/help/feature-state'
-import { WITHOUT_CREW_TEXT, crewStatusText, type CrewStatus } from '@/lib/help/help-content'
+import { NICKNAME_TEXT, WITHOUT_CREW_TEXT, crewStatusText, type CrewStatus } from '@/lib/help/help-content'
 
 async function readCrewStatus(): Promise<CrewStatus> {
   const user = await getLayoutUser()
@@ -15,7 +15,10 @@ function StateText({ status }: { status: Exclude<CrewStatus, 'active'> }) {
     <div className="crew-state-hint" role={status === 'error' ? 'alert' : undefined}>
       <p><strong>{title}</strong> {text}</p>
       {status === 'none' && FEATURES.crewEntryHref && (
-        <p><Link href={FEATURES.crewEntryHref}>Meine Crews und Einladungen öffnen</Link></p>
+        <>
+          <p><strong>VECTOR-Spitzname:</strong> {NICKNAME_TEXT}</p>
+          <p><Link href={FEATURES.crewEntryHref}>Meine Crews öffnen</Link></p>
+        </>
       )}
       {status === 'none' && (
         <p>

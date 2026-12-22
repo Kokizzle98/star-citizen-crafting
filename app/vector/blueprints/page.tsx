@@ -1,4 +1,5 @@
 import { requireUser } from '@/lib/auth/authorization'
+import { CrewScope } from '@/components/crews/CrewScope'
 import { getBlueprintPageData } from '@/lib/blueprints/blueprint-catalog-read'
 import { BLUEPRINT_OWN_READ_ERROR } from '@/lib/blueprints/blueprint-messages'
 import { playerErrorText } from '@/lib/players/player-state'
@@ -21,6 +22,7 @@ export default async function BlueprintsPage({ searchParams }: Props) {
 
   return (
     <div className="vector-dashboard">
+      <CrewScope />
       <header className="vector-page-header">
         <div>
           <p className="eyebrow blueprint-eyebrow">

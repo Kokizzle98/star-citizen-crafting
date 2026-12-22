@@ -314,6 +314,50 @@ export const scenarios = {
     assert.ok(JSON.parse(limited.details).retry_after_s > 0)
   },
 
+  async 'the switch: off between prepare and commit books nothing, on again accepts only new pins'(d, h) {
+    const a = await h.account('A-One')
+    const toggle = (enabled, op = uuid7()) => ({ ...v1, p_operation_id: op, p_enabled: enabled })
+    const switchTo = async enabled => h.ok(a.session, 'set_blueprint_sync_v1', toggle(enabled))
+    assert.equal((await h.state(a.session)).sync_areas.BLUEPRINTS, true)
+    const prepared = acquisition(await h.pin(a.session), a.players[0])
+    const revision = await h.revision(a.session)
+
+    const off = toggle(false)
+    const answer = await h.ok(a.session, 'set_blueprint_sync_v1', off)
+    assert.deepEqual(answer, { status: 'COMMITTED', operation_id: off.p_operation_id, result: 'ACCEPTED', enabled: false, new_revision: revision })
+    await h.fails(a.session, 'commit_blueprint_import_v1', prepared, 'SYNC_AREA_DISABLED', 'ENABLE_SYNC')
+    // Preparing stays possible and tells the client the current value.
+    const during = await h.ok(a.session, 'prepare_blueprint_sync_v1', v1)
+    assert.equal(during.sync_areas.BLUEPRINTS, false)
+    const paused = acquisition(during.read_pin, a.players[0], guids.Y)
+    await h.fails(a.session, 'commit_blueprint_import_v1', paused, 'SYNC_AREA_DISABLED', 'ENABLE_SYNC')
+    assert.equal((await switchTo(false)).result, 'NO_CHANGE')
+
+    assert.deepEqual(await switchTo(true).then(r => [r.result, r.new_revision]), ['ACCEPTED', revision + 1])
+    // Nothing from before or during the pause is taken over afterwards.
+    for (const old of [prepared, paused]) await h.fails(a.session, 'commit_blueprint_import_v1', old, 'REVISION_CONFLICT', 'RELOAD')
+    const counts = await h.counts(a.user)
+    assert.deepEqual([counts.states, counts.events, counts.used_pins], [0, 0, 0])
+    assert.equal((await h.commit(a.session, a.players[0], guids.Z)).results[0].effect, 'ADDED')
+
+    // A repeated old request returns its first answer and switches nothing.
+    assert.deepEqual(await h.ok(a.session, 'set_blueprint_sync_v1', off), answer)
+    assert.equal((await h.state(a.session)).sync_areas.BLUEPRINTS, true)
+    await h.fails(a.session, 'set_blueprint_sync_v1', { ...off, p_enabled: true }, 'IDEMPOTENCY_CONFLICT')
+    for (const value of ['true', 1, null]) await h.fails(a.session, 'set_blueprint_sync_v1', toggle(value), 'INVALID_INPUT')
+    await h.fails(null, 'set_blueprint_sync_v1', toggle(false), 'permission denied for function set_blueprint_sync_v1')
+  },
+
+  async 'the switch belongs to one account and leaves manual changes alone'(d, h) {
+    const a = await h.account('A-One')
+    const b = await h.account('B-One')
+    await h.ok(a.session, 'set_blueprint_sync_v1', { ...v1, p_operation_id: uuid7(), p_enabled: false })
+    assert.equal((await h.commit(b.session, b.players[0])).results[0].effect, 'ADDED')
+    assert.equal((await h.ok(a.session, 'set_blueprint_state_v1',
+      await h.set(a.session, a.players[0], await h.blueprint('X'), 'OWNED'))).status, 'COMMITTED')
+    assert.equal((await h.state(a.session)).sync_areas.BLUEPRINTS, false)
+  },
+
   async 'a catalog change between prepare and commit is refused'(d, h) {
     const a = await h.account('A-One')
     const request = acquisition(await h.pin(a.session), a.players[0])

@@ -1,4 +1,5 @@
 import { requireUser } from '@/lib/auth/authorization'
+import { CrewScope } from '@/components/crews/CrewScope'
 import { getFabricatorWorkspaceData } from '@/lib/fabricator/fabricator-workspace-read'
 import { TermHelp } from '@/components/help/TermHelp'
 import { FabricatorWorkspace } from '@/components/fabricator/FabricatorWorkspace'
@@ -21,6 +22,7 @@ export default async function FabricatorPage() {
 
   return (
     <div className="vector-dashboard fabricator-page" data-crew-data>
+      <CrewScope />
       <header className="vector-page-header">
         <div>
           <p className="eyebrow">VECTOR · USABLE ALPHA{data.status === 'ready' ? ` · LIVE ${data.catalog.version}` : ''}</p>

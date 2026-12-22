@@ -3,7 +3,7 @@
 // switch here. Turn a switch on in the same change that delivers the function.
 
 /** Page of "Meine Crews" (invitations, joining, roles). `null`: not part of this build. */
-export const CREW_ENTRY_HREF: string | null = null
+export const CREW_ENTRY_HREF: string | null = '/vector/crews'
 
 export type FeatureState = {
   crewEntryHref: string | null
@@ -11,16 +11,16 @@ export type FeatureState = {
   playerBlueprints: boolean
   /** RSI profile confirmation can be started in the account. */
   rsiVerification: boolean
-  /** Own help page for it; `null`: the help dialog shows the guide itself. */
-  rsiHelpHref: string | null
+  /** Help page for it. */
+  rsiHelpHref: string
   /** A lot can be marked private. */
   privateLots: boolean
 }
 
 export const FEATURES: Readonly<FeatureState> = {
   crewEntryHref: CREW_ENTRY_HREF,
-  playerBlueprints: false,
+  playerBlueprints: true,
   rsiVerification: false,
-  rsiHelpHref: null,
+  rsiHelpHref: '/hilfe/rsi-verifizierung',
   privateLots: false,
 }

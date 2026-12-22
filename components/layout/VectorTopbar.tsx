@@ -45,7 +45,8 @@ export async function VectorTopbar() {
       .from('game_accounts')
       .select('id, handle, verification_status, is_primary')
       .eq('user_id', user.id)
-      .eq('game_code', 'STAR_CITIZEN'),
+      .eq('game_code', 'STAR_CITIZEN')
+      .is('revoked_at', null),
 
     supabase.rpc('get_my_app_role'),
     getCrewContext(user.id),
@@ -54,13 +55,14 @@ export async function VectorTopbar() {
 
   // Only a crew that is stored as active counts; the fallback crew has no data behind it.
   const activeGroup = crewContext.status === 'active' ? crewContext.activeGroup : null
-  const mainPlayer = games?.find((game) => game.is_primary) ?? null
+  // Without a main player several players are only counted, never guessed.
+  const shownPlayer = games?.find((game) => game.is_primary) ?? (games?.length === 1 ? games[0] : null)
   const recheck = games?.some((game) => game.verification_status === 'CONFLICT') ?? false
   const playerText = gamesError
     ? 'Nicht geladen'
-    : mainPlayer?.handle ?? (games?.length ? 'Kein Hauptplayer' : 'Kein Player')
-  const playerState = mainPlayer?.handle
-    ? mainPlayer.verification_status === 'VERIFIED' ? 'bestätigt' : 'unbestätigt'
+    : shownPlayer?.handle ?? (games?.length ? `${games.length} Player` : 'Kein Player')
+  const playerState = shownPlayer?.handle
+    ? shownPlayer.verification_status === 'VERIFIED' ? 'bestätigt' : 'unbestätigt'
     : null
   const dataset = liveDatasetLabel(SCMDB_BLUEPRINT_LIVE_SYNC_PIN.version)
   const datasetText = dataset.gameVersion ? `LIVE · ${dataset.gameVersion}` : 'LIVE'
@@ -85,6 +87,8 @@ export async function VectorTopbar() {
         </Link>
 
         <CrewSelector
+          key={user.id}
+          userId={user.id}
           activeGroupId={activeGroup?.id ?? null}
           failed={crewContext.status === 'error'}
           availableGroups={crewContext.availableGroups}

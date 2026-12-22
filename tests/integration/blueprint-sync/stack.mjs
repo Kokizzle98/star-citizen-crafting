@@ -16,8 +16,9 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import { crewContractFixture, migration } from '../../blueprint-db-fixture.mjs'
-import { catalogSeed, identityContractFixture, syncMigration, verificationMigration } from '../../blueprint-sync-fixture.mjs'
+import { catalogSeed, identityContractFixture, syncMigration, syncSwitchMigration, verificationMigration } from '../../blueprint-sync-fixture.mjs'
 import { crewHostedFixture, crewMigration } from '../../crew-management-fixture.mjs'
+import { inventoryHostedFixture, inventoryMigrations } from '../../inventory-local-fixture.mjs'
 
 const run = promisify(execFile)
 const required = name => process.env[name] ?? (() => { throw new Error(`${name} is not set, see README.md`) })()
@@ -38,7 +39,7 @@ async function waitFor(url, what) {
 const literal = v => v === null || v === undefined ? 'NULL' : `'${String(v).replaceAll("'", "''")}'`
 const bind = (text, params = []) => text.replace(/\$(\d+)/g, (_, n) => literal(params[n - 1]))
 
-export async function startStack({ gatewayPort, siteUrl = 'http://127.0.0.1:3000' } = {}) {
+export async function startStack({ gatewayPort, siteUrl = 'http://127.0.0.1:3000', seedCatalog = true } = {}) {
   const pgBin = required('VECTOR_PG_BIN')
   const postgrest = required('VECTOR_POSTGREST_BIN')
   const authDir = required('VECTOR_AUTH_DIR')
@@ -81,7 +82,7 @@ export async function startStack({ gatewayPort, siteUrl = 'http://127.0.0.1:3000
   let gateway
 
   try {
-    await pg('initdb', ['-D', path.join(dir, 'data'), '-U', 'supabase_admin', '-A', 'trust', '--no-sync'])
+    await pg('initdb', ['-D', path.join(dir, 'data'), '-U', 'supabase_admin', '-A', 'trust', '-E', 'UTF8', '--locale', 'C', '--no-sync'])
     await pg('pg_ctl', ['-D', path.join(dir, 'data'), '-w', '-l', path.join(dir, 'pg.log'), '-o',
       `-p ${pgPort} -c listen_addresses=127.0.0.1 -c unix_socket_directories=${dir} -c fsync=off`, 'start'])
 
@@ -117,10 +118,13 @@ export async function startStack({ gatewayPort, siteUrl = 'http://127.0.0.1:3000
     await script('postgres', migration)
     await script('postgres', identityContractFixture)
     await script('postgres', syncMigration)
+    await script('postgres', syncSwitchMigration)
     await script('postgres', verificationMigration)
     await script('postgres', crewHostedFixture)
     await script('postgres', crewMigration)
-    await script('postgres', catalogSeed)
+    await script('postgres', inventoryHostedFixture)
+    for (const migration of inventoryMigrations) await script('postgres', migration)
+    if (seedCatalog) await script('postgres', catalogSeed)
 
     const start = (program, args, env, cwd) => {
       const child = spawn(program, args, { env, cwd, stdio: ['ignore', 'ignore', process.env.VECTOR_STACK_LOG ? 'inherit' : 'ignore'] })

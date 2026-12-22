@@ -1,7 +1,7 @@
 # VECTOR Rule Index
 
 **Status:** PROPOSED  
-**Version:** 1.8 (2026-12-16: `DB_ENVIRONMENT_GOVERNANCE_V1_4.md` registered as PROPOSED; 1.7, 2026-12-13: `DB_ENVIRONMENT_GOVERNANCE_V1_3.md` registered, v1.2 superseded; base `d65e445626269e787668b526c0c8d5ce720e03a9`)\
+**Version:** 1.9 (2026-12-22: `INVENTORY_UX_V1_3.md` registered as PROPOSED; 1.8, 2026-12-16: `DB_ENVIRONMENT_GOVERNANCE_V1_4.md` registered as PROPOSED; 1.7, 2026-12-13: `DB_ENVIRONMENT_GOVERNANCE_V1_3.md` registered, v1.2 superseded; base `d65e445626269e787668b526c0c8d5ce720e03a9`)\
 **Purpose:** Canonical registry and navigation index for VECTOR rules, specifications, architecture decisions, proposals and retired references.
 
 ## 1. Purpose
@@ -89,6 +89,7 @@ The following registry reflects the current known VECTOR rule set and must be re
 | `SCMDB_SOURCE_INVENTORY.md` | None (non-normative evidence input to `DATASET_PIPELINE`) | `PROPOSED` | Version 1.1 (base `8f504ef`): per-file classification of `data/scmdb/` (24 files) and reconciliation with `SCMDB_SCHEMA_CATALOG_PROFILE_V1.md`. Analysis and recommendation only; it decides no exclusion and is not intended to be frozen |
 | `CANONICAL_DATA_MODEL_V1.md` | `CANONICAL_DATA_MODEL` | `PROPOSED` | N2 category semantics and N4 identity namespace are reconciled at proposal level; complete remaining cross-spec alignment before freeze |
 | `MIGRATION_TEST_CONTRACT_V1.md` | Database migration risk, tests, gates and evidence | `PROPOSED` | Reconcile its preview/staging validation (§18) with FROZEN `DB_ENVIRONMENT_GOVERNANCE_V1_3.md` (`DB-ENV-09`: a separate `DEVELOP` environment on the Free plan is allowed, Production gates unchanged); bind paths to actual repository layout |
+| `INVENTORY_UX_V1_3.md` | Visible names of the inventory areas | `PROPOSED` | Names only; `INVENTORY_UX_V1_2.md` stays binding and unchanged. Owner decision and choice between amendment and full-document successor needed before freeze |
 | `STAT_RESOLVER_POLICY_V1.md` | Stat resolver verification, transformations and productive eligibility | `PROPOSED` | Finalize verification/status model and canonical runtime mapping/gate |
 | `DB_ENVIRONMENT_GOVERNANCE_V1_4.md` | Package GO for Production SQL and K1 owner RPC; successor draft of `DB_ENVIRONMENT_GOVERNANCE_V1_3.md` | `PROPOSED` | K1 WP-B. Not frozen, not adopted, no GO; v1.3 stays binding. Owner decision and independent review pending; first package excludes `OWNER_MERGE`. |
 

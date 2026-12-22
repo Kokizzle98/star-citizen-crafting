@@ -98,16 +98,15 @@ test('tour: the ordered stations in order, for every crew state and every featur
   }
 })
 
-test('tour: every highlighted element exists in the source ("Meine Crews" comes with the crew management)', async () => {
+test('tour: every highlighted element exists in the source', async () => {
   const sources = (await Promise.all([
     'components/layout/VectorSidebar.tsx', 'components/layout/VectorTopbar.tsx', 'components/layout/CrewSelector.tsx',
     'components/blueprints/BlueprintCatalogView.tsx', 'components/inventory/InventorySwitch.tsx',
     'components/inventory/AddInventoryLotForm.tsx', 'components/fabricator/FabricatorWorkspace.tsx',
-    'components/help/HelpCenter.tsx', 'components/account/AccountDrawer.tsx',
+    'components/help/HelpCenter.tsx', 'components/account/AccountDrawer.tsx', 'components/crews/CrewEntry.tsx',
   ].map(readText))).join('\n')
   for (const selector of buildTour('active', FEATURES).flatMap(step => step.targets)) {
-    if (selector === '[data-tour="meine-crews"]') continue
-    assert.ok(sources.includes(selector.slice(1)), selector)
+    assert.ok(sources.includes(selector.replace(/^[.#[]|]$/g, '')), selector)
   }
 })
 
@@ -119,8 +118,10 @@ test('texts promise nothing this build does not have, and use the new names once
       .map(path => content.pageHelp(path, features)),
   ])
   const now = all(FEATURES)
-  assert.doesNotMatch(now, /Meine Crews|„Nicht vorhanden“|„Eigene“|Dort bestätigst du auch/)
+  for (const name of ['„Meine Crews“', '„Nicht vorhanden“', '„Eigene“', 'VECTOR-Spitzname']) assert.ok(now.includes(name), name)
+  assert.doesNotMatch(now, /Dort bestätigst du auch|Betreiber/)
   assert.match(now, /noch nicht/)
+  assert.match(content.crewStatusText('none', FEATURES).text, /„Meine Crews“/)
   const merged = all(ALL_ON)
   assert.match(merged, /„Meine Crews“/)
   assert.doesNotMatch(merged, /in dieser Version noch nicht|Lots lassen sich noch nicht|noch nicht freigeschaltet|Private Lots gibt es noch nicht/)

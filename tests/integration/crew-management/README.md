@@ -12,7 +12,9 @@ NODE_PATH=$(npm root -g) node --test tests/integration/crew-management/browser.m
 - `run.mjs`: the scenarios of `tests/crew-management-scenarios.mjs` with real sign-ins over HTTP, and requests at
   the same time.
 - `browser.mjs`: builds and starts the web app and uses it with Chromium: two people in separate sessions from
-  the empty account to leaving (P1 to P7), roles, keyboard only, loading and error states. It replaces `.next`,
+  the empty account to leaving (P1 to P7), roles, keyboard only, loading and error states. Then, with the real LIVE
+  catalog (`combined.mjs`): guided tour, help, losing the active crew, inventory at 320 and 375 pixels, and the
+  switch for the automatic takeover. It replaces `.next`,
   so stop a running dev server first. It needs Playwright with Chromium, which is not a dependency of this
   repository; `NODE_PATH` points to a global installation.
   - `VECTOR_APP_PORT`: port of the app, default 3999.

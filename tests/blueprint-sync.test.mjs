@@ -23,6 +23,7 @@ test('blueprint sync v1 database contract', async t => {
     await h.state(viaDesktop)
     await h.pin(viaDesktop)
     await h.fails(viaDesktop, 'create_player_v1', { ...v1, p_operation_id: uuid7(), p_handle: 'x' }, 'AUTH_REQUIRED')
+    await h.fails(viaDesktop, 'set_blueprint_sync_v1', { ...v1, p_operation_id: uuid7(), p_enabled: false }, 'AUTH_REQUIRED')
     await h.fails(await driver.login(user, crypto.randomUUID()), 'get_blueprint_state_v1', v1, 'AUTH_REQUIRED')
     await h.state(session)
     assert.deepEqual(await h.ok(viaDesktop, 'end_desktop_session_v1', v1), { status: 'ENDED' })
@@ -43,7 +44,7 @@ test('blueprint sync v1 database contract', async t => {
       WHERE (n.nspname = 'private' AND p.proname LIKE 'blueprint%')
         OR (n.nspname = 'public' AND ((p.proname LIKE '%\\_v1' AND p.proname !~ 'verification|rsi_profile|player_disputes') OR p.proname IN
           ('mark_blueprint_owned', 'unmark_blueprint_owned', 'get_active_crew_blueprint_status')))`)
-    assert.equal(rows.filter(r => r.schema === 'public').length, 12)
+    assert.equal(rows.filter(r => r.schema === 'public').length, 13)
     for (const r of rows) {
       assert.deepEqual([r.anon, r.authenticated, r.service_role], [false, r.schema === 'public', false], r.name)
       assert.deepEqual(r.config, ['search_path=""'], r.name)

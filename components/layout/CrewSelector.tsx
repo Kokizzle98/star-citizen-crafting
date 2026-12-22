@@ -5,8 +5,12 @@ import { useRouter } from 'next/navigation'
 import type { AvailableGroup } from '@/lib/groups/crew-context'
 import { useScopeChange } from '@/components/layout/useScopeChange'
 import { setActiveCrew } from '@/lib/groups/set-active-crew'
+import { crewChangeText, rememberActiveCrew } from '@/lib/groups/active-crew-change'
+
+const MESSAGE_MS = 12_000
 
 type Props = {
+  userId: string
   /** `null` when no crew is stored as active yet: the person has to choose one. */
   activeGroupId: string | null
   /** The crews could not be read; not the same as having none. */
@@ -14,7 +18,7 @@ type Props = {
   availableGroups: AvailableGroup[]
 }
 
-export function CrewSelector({ activeGroupId, availableGroups, failed: readFailed = false }: Props) {
+export function CrewSelector({ userId, activeGroupId, availableGroups, failed: readFailed = false }: Props) {
   const router = useRouter()
   const [selectedId, setSelectedId] = useState(activeGroupId)
   const [saving, setSaving] = useState(false)
@@ -22,11 +26,30 @@ export function CrewSelector({ activeGroupId, availableGroups, failed: readFaile
   const [message, setMessage] = useState('')
   const [failed, setFailed] = useState(false)
   const inFlight = useRef(false)
+  const chosen = useRef<string | null>(null)
   useScopeChange(saving || refreshing)
 
   useEffect(() => {
     setSelectedId(activeGroupId)
   }, [activeGroupId])
+
+  // The active crew can also change without this selection: a new crew, leaving,
+  // being removed. The person is told, also after a full page load.
+  useEffect(() => {
+    if (readFailed) return
+    const changed = rememberActiveCrew(userId, activeGroupId)
+    const own = chosen.current !== null && chosen.current === activeGroupId
+    chosen.current = null
+    if (!changed || own) return
+    setFailed(false)
+    setMessage(crewChangeText(availableGroups.find((group) => group.id === activeGroupId)?.name))
+  }, [userId, activeGroupId, availableGroups, readFailed])
+
+  useEffect(() => {
+    if (!message || failed || saving) return
+    const timer = window.setTimeout(() => setMessage(''), MESSAGE_MS)
+    return () => window.clearTimeout(timer)
+  }, [message, failed, saving])
 
   async function changeCrew(groupId: string) {
     if (inFlight.current || refreshing || groupId === selectedId) return
@@ -44,6 +67,7 @@ export function CrewSelector({ activeGroupId, availableGroups, failed: readFaile
         return
       }
 
+      chosen.current = groupId
       setMessage('Crew wurde gewechselt.')
       startTransition(() => router.refresh())
     } catch {
@@ -56,7 +80,8 @@ export function CrewSelector({ activeGroupId, availableGroups, failed: readFaile
   }
 
   return (
-    <div className="vector-topbar__control vector-topbar__crew vector-topbar__crew-choice">
+    <div className="vector-topbar__control vector-topbar__crew vector-topbar__crew-choice"
+      data-active-crew={readFailed ? undefined : activeGroupId ?? ''}>
       {availableGroups.length > 0 ? (
         <>
           <label htmlFor="active-crew">AKTIVE CREW</label>

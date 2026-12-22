@@ -13,6 +13,8 @@ export const UNASSIGNED = 'UNASSIGNED'
 
 export type AccountState = {
   revision: number
+  /** Automatic takeover of new LIVE finds from Vector Desktop. */
+  syncEnabled: boolean
   players: Player[]
   entries: { blueprintId: string; target: PlayerTarget; state: EntryState }[]
 }
@@ -23,6 +25,7 @@ const uuid = (value: unknown): value is string => typeof value === 'string' && U
 
 export function parseAccountState(data: unknown): AccountState | null {
   if (!object(data) || data.contract_version !== 1 || !Number.isSafeInteger(data.account_revision) ||
+    !object(data.sync_areas) || typeof data.sync_areas.BLUEPRINTS !== 'boolean' ||
     !Array.isArray(data.players) || !Array.isArray(data.entries)) return null
   const players: Player[] = []
   for (const p of data.players) {
@@ -39,7 +42,7 @@ export function parseAccountState(data: unknown): AccountState | null {
       (e.state !== 'OWNED' && e.state !== 'REMOVED_BY_USER')) return null
     entries.push({ blueprintId: e.blueprint_id, target: e.game_account_id ?? UNASSIGNED, state: e.state })
   }
-  return { revision: data.account_revision as number, players, entries }
+  return { revision: data.account_revision as number, syncEnabled: data.sync_areas.BLUEPRINTS, players, entries }
 }
 
 /**

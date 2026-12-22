@@ -14,6 +14,11 @@ export const syncMigration = await readFile(
   'utf8',
 )
 
+export const syncSwitchMigration = await readFile(
+  new URL('../database/migrations/blueprints/003_blueprint_sync_switch_v1.sql', import.meta.url),
+  'utf8',
+)
+
 export const verificationMigration = await readFile(
   new URL('../database/migrations/identity/001_rsi_profile_verification.sql', import.meta.url),
   'utf8',
@@ -130,6 +135,7 @@ export async function createSyncDriver() {
   const db = await createDb()
   await db.exec(authSessionFixture + identityContractFixture)
   await db.exec(syncMigration)
+  await db.exec(syncSwitchMigration)
   await db.exec(verificationMigration)
   await db.exec(catalogSeed)
   return {

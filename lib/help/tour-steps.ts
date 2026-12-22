@@ -14,12 +14,12 @@ export type TourStep = {
 }
 
 function crewText(status: CrewStatus, features: FeatureState): string {
-  const invites = features.crewEntryHref ? ' Einladungen und deine Mitgliedschaften findest du unter „Meine Crews“.' : ''
+  const invites = features.crewEntryHref ? ' Einladungen und Mitgliedschaften findest du unter „Meine Crews“.' : ''
   switch (status) {
     case 'none':
       return features.crewEntryHref
-        ? `Du bist noch in keiner Crew.${invites}`
-        : 'Du bist noch in keiner Crew. Einladungen lassen sich in dieser Version noch nicht hier annehmen, bis dahin nimmt dich der Betreiber auf.'
+        ? 'Du bist noch in keiner Crew. Öffne „Meine Crews“. Dort kannst du eine Einladung annehmen oder selbst eine Crew erstellen. Eingeladen wirst du über deinen VECTOR-Spitznamen, den du dort festlegst.'
+        : 'Du bist noch in keiner Crew. Einladungen lassen sich in dieser Version noch nicht hier annehmen.'
     case 'unselected':
       return `Wähle unter „Aktive Crew“ die Crew, deren Daten du sehen möchtest.${invites}`
     case 'error':

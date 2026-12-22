@@ -78,7 +78,7 @@ function reset() {
     datasets: { data: [DATASET], error: null },
     catalog: Array.from({ length: 1618 }, (_, i) => catalogRow(i + 1)),
     own: {
-      contract_version: 1, account_revision: 7, players: [player(ALPHA, 'Synth-Alpha')],
+      contract_version: 1, account_revision: 7, sync_areas: { BLUEPRINTS: true }, players: [player(ALPHA, 'Synth-Alpha')],
       entries: [entry(1, ALPHA), entry(2, ALPHA, 'REMOVED_BY_USER'), entry(9, null)],
     },
     group: { name: 'Synthetic Crew' },

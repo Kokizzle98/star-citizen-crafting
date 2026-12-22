@@ -25,6 +25,7 @@ this file does not freeze it. The web pages and the migration belong together: d
 | `commit_blueprint_import_v1` | yes | yes | one automatic LIVE acquisition |
 | `get_crew_blueprint_view_v1` | yes | yes | holders in one crew, seen as one own player |
 | `end_desktop_session_v1` | yes | no | sign-out of the desktop client |
+| `set_blueprint_sync_v1` (migration 003) | no | yes | switch for the automatic takeover |
 | `set_blueprint_state_v1`, `set_player_crew_membership_v1`, `create_player_v1`, `revoke_player_v1` | no | yes | explicit changes by the user |
 
 `mark_blueprint_owned`, `unmark_blueprint_owned` and `get_active_crew_blueprint_status` keep their signature
@@ -106,6 +107,18 @@ since. The stored answer comes back unchanged. The same `p_operation_id` with ot
 
 **`REVISION_CONFLICT` and the other `RELOAD` errors.** Nothing was written. Prepare again and send a new operation.
 
+### Switch
+
+`set_blueprint_sync_v1` takes `p_contract_version`, `p_operation_id` (UUIDv7) and `p_enabled` (boolean) and answers
+`{ status, operation_id, result: ACCEPTED | NO_CHANGE, enabled, new_revision }`. Only a web session may call it.
+The desktop reads the value from `sync_areas.BLUEPRINTS` in the answers of state and prepare.
+
+- Off: a commit is refused with `SYNC_AREA_DISABLED`, also one that was prepared before. Existing entries and
+  changes by hand are not affected.
+- On again: the account revision rises, so every pin from before or during the pause ends in `REVISION_CONFLICT`.
+- The server cannot know when a find was made. The desktop must therefore drop every find it could not send
+  because of `SYNC_AREA_DISABLED`, and every find made while the value was `false`. It must not prepare again for them.
+
 ### Crew view
 
 Request `{"p_contract_version": 1, "p_group_id": "…", "p_game_account_id": "…"}`. The player is named because
@@ -155,9 +168,10 @@ tokens.
 | BS-CLI-02 (§16) | the client prepares per acquisition, not per display or rescan |
 | AS-38 | commit without a pin of an own prepare call stays refused |
 | Payload | no fields of the dropped transition for old data; one entry; `p_readd_refs` empty |
+| BS-OPID-09 | narrower: after `SYNC_AREA_DISABLED` the same operation cannot succeed later, because switching on voids its pin |
 | G2 §7.1 | request with player, holders with `confirmed`, `complete` and `catalog` added |
 
 ## Not included
 
-Switching `sync_enabled` has no function yet. Used pins and stored operations have no cleanup job. Accounts
+Used pins and stored operations have no cleanup job. Accounts
 without a player keep personal entries but show nothing to a crew.

@@ -108,6 +108,8 @@ export function HelpCenter({ userId, crewStatus }: { userId: string; crewStatus:
         ref={dialogRef}
         className="help-dialog"
         aria-labelledby="help-dialog-title"
+        // A link inside the help opens a page; the help must not stay in front of it.
+        onClick={(event) => { if ((event.target as Element).closest('a')) dialogRef.current?.close() }}
         onClose={() => {
           setHelpOpen(false)
           // The tour started from here takes the focus itself.

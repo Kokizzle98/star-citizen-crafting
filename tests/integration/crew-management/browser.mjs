@@ -1,95 +1,14 @@
 // The crew management in the real web app: two people in two separate browser
 // sessions, from an empty account to leaving the crew, against the local stack.
-// Builds the app with the address of the stack. Start: see README.md.
+// combined.mjs adds the tour, the inventory and the changes of the active crew.
+// They come last because they replace the synthetic catalog by the real one.
+// Start: see README.md.
 
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
-import { mkdir } from 'node:fs/promises'
-import { createRequire } from 'node:module'
-import path from 'node:path'
-import { after, before, test } from 'node:test'
-import { fileURLToPath } from 'node:url'
+import { test } from 'node:test'
 import { guids } from '../../blueprint-sync-fixture.mjs'
-import { helpers } from '../../blueprint-sync-scenarios.mjs'
-import { httpDriver } from '../blueprint-sync/driver.mjs'
-import { startStack } from '../blueprint-sync/stack.mjs'
+import { account, app, createCrew, d, entry, h, invite, mobile, newcomer, noOverflow, press, says, shot, signIn, stack } from './app.mjs'
 
-const { chromium } = createRequire(import.meta.url)('playwright')
-const root = fileURLToPath(new URL('../../..', import.meta.url))
-const appPort = Number(process.env.VECTOR_APP_PORT ?? 3999)
-const app = `http://127.0.0.1:${appPort}`
-const shots = process.env.VECTOR_SCREENSHOTS
-const mobile = { width: 375, height: 812 }
-let stack, d, h, password, server, browser
-
-const next = (args, env) => spawn(process.execPath, [path.join(root, 'node_modules/next/dist/bin/next'), ...args],
-  { cwd: root, env: { ...process.env, ...env }, stdio: ['ignore', 'ignore', 'inherit'] })
-
-before(async () => {
-  stack = await startStack({ siteUrl: app })
-  ;({ d, password } = httpDriver(stack))
-  h = helpers(d)
-  const env = {
-    NEXT_PUBLIC_SUPABASE_URL: stack.url, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: stack.anonKey,
-    APP_ORIGIN: app, CITIZEN_ID_ENABLED: 'false', RSI_VERIFICATION_ENABLED: 'false', NEXT_TELEMETRY_DISABLED: '1',
-  }
-  const status = await new Promise(resolve => next(['build'], env).on('close', resolve))
-  assert.equal(status, 0, 'next build')
-  server = next(['start', '-H', '127.0.0.1', '-p', String(appPort)], env)
-  for (let i = 0; ; i++) {
-    try { await fetch(`${app}/login`); break } catch (error) { if (i > 100) throw error }
-    await new Promise(r => setTimeout(r, 100))
-  }
-  browser = await chromium.launch()
-  if (shots) await mkdir(shots, { recursive: true })
-})
-after(async () => {
-  await browser?.close()
-  server?.kill()
-  await stack?.stop()
-})
-
-/** An account as after a sign-up: no nickname, no player, no crew. */
-const account = name => d.createUser(null, `${name}@example.invalid`)
-
-async function signIn(user, viewport = { width: 1280, height: 900 }) {
-  const page = await (await browser.newContext({ viewport, locale: 'de-DE' })).newPage()
-  page.setDefaultTimeout(15_000)
-  await page.goto(`${app}/login`)
-  await page.getByLabel('E-Mail-Adresse').fill(user.email)
-  await page.getByLabel('Passwort').fill(password)
-  await page.getByRole('button', { name: 'Bei VECTOR anmelden' }).click()
-  await page.waitForURL(`${app}/vector`)
-  return page
-}
-const shot = async (page, name) => { if (shots) await page.screenshot({ path: path.join(shots, `${name}.png`), fullPage: true }) }
-const press = (page, name) => page.getByRole('button', { name, exact: true }).click()
-const says = (page, text) => page.getByText(text).first().waitFor()
-const entry = page => page.locator('[data-tour="meine-crews"]')
-const noOverflow = async (page, what) => assert.ok(
-  await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), `${what}: no sideways scrolling`)
-
-async function newcomer(page, nickname) {
-  await entry(page).click()
-  await page.waitForURL(`${app}/vector/crews`)
-  await says(page, 'Keine offenen Einladungen.')
-  await says(page, 'Du bist noch in keiner Crew.')
-  await page.getByLabel('Spitzname', { exact: true }).fill(nickname)
-  await press(page, 'Spitzname speichern')
-  await says(page, 'Dein Spitzname ist festgelegt.')
-}
-async function createCrew(page, name) {
-  await page.goto(`${app}/vector/crews`)
-  await page.getByLabel('Name', { exact: true }).fill(name)
-  await press(page, 'Crew anlegen')
-  await says(page, 'Die Crew ist angelegt')
-  return page.url().split('?')[0]
-}
-async function invite(page, crewUrl, nickname) {
-  await page.goto(crewUrl)
-  await page.getByLabel('VECTOR-Spitzname').fill(nickname)
-  await press(page, 'Einladen')
-}
 const count = async (page, label) => (await page.locator('.blueprint-counts div', { hasText: label }).locator('dd').innerText()).trim()
 
 test('two people, two sessions: P1 to P7', async t => {
@@ -185,10 +104,10 @@ test('two people, two sessions: P1 to P7', async t => {
     assert.equal(await b.getByText('anna_a').count(), 0)
 
     // Slow network: the data of Rot is hidden at once, not when Blau arrives.
-    await b.getByLabel('CREW', { exact: true }).selectOption({ label: 'Rot' })
+    await b.getByLabel('AKTIVE CREW', { exact: true }).selectOption({ label: 'Rot' })
     await b.getByText('anna_a (A-One, unbestätigt)').first().waitFor()
     await b.route(/vector\/blueprints/, async route => { await new Promise(r => setTimeout(r, 1500)); await route.continue() })
-    await b.getByLabel('CREW', { exact: true }).selectOption({ label: 'Blau' })
+    await b.getByLabel('AKTIVE CREW', { exact: true }).selectOption({ label: 'Blau' })
     await b.getByText('anna_a (A-One, unbestätigt)').first().waitFor({ state: 'hidden', timeout: 1000 })
     await b.unrouteAll({ behavior: 'wait' })
     await b.locator('html:not([data-scope-change])').waitFor()
@@ -377,3 +296,5 @@ test('loading, nothing there and an error look different', async () => {
   await slow.end('ROLLBACK')
   await says(page, 'Keine offenen Einladungen.')
 })
+
+await import('./combined.mjs')

@@ -35,6 +35,15 @@ export async function revokePlayer(data: FormData) {
   done(error, 'entfernt')
 }
 
+export async function setBlueprintSync(data: FormData) {
+  const { supabase } = await requireUser()
+  const enabled = text(data, 'enabled') === 'true'
+  const { error } = await supabase.rpc('set_blueprint_sync_v1', {
+    p_contract_version: 1, p_operation_id: text(data, 'operation'), p_enabled: enabled,
+  })
+  done(error, enabled ? 'sync-an' : 'sync-aus')
+}
+
 export async function disconnectDesktop(data: FormData) {
   const { supabase } = await requireUser()
   const { error } = await supabase.auth.oauth.revokeGrant({ clientId: text(data, 'client') })

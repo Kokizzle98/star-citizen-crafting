@@ -3,17 +3,16 @@
 // local PostgreSQL, Supabase Auth and PostgREST. Start: see README.md.
 
 import assert from 'node:assert/strict'
-import { createHash, randomBytes } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
 import { after, before, test } from 'node:test'
 import { acquisition, guids, uuid7 } from '../../blueprint-sync-fixture.mjs'
 import { helpers, scenarios } from '../../blueprint-sync-scenarios.mjs'
 import { verificationHelpers, verificationScenarios } from '../../rsi-verification-scenarios.mjs'
+import { callback, desktopAuth, desktopCallbacks } from './desktop.mjs'
 import { httpDriver } from './driver.mjs'
 import { startStack } from './stack.mjs'
 
-const callback = 'http://127.0.0.1:8950/oauth/callback'
 const v1 = { p_contract_version: 1 }
-const desktopCallbacks = [8950, 8951, 8952, 8953].map(port => `http://127.0.0.1:${port}/oauth/callback`)
 let stack, d, h, admin, post, claims
 
 before(async () => {
@@ -86,6 +85,24 @@ test('parallel requests, lost answers and hard aborts', async t => {
     assert.equal((await waiting).error.code, 'CATALOG_MISMATCH')
     await stack.sql(`UPDATE public.scmdb_blueprint_datasets SET status = 'ACTIVE' WHERE status = 'SUPERSEDED'`)
     assert.equal((await h.counts(a.user)).states, 0)
+  })
+
+  await t.test('switching off and a commit at the same time end in one clear order', async () => {
+    const seen = new Set()
+    for (let i = 0; i < 12; i++) {
+      const a = await h.account('A-One')
+      const request = acquisition(await h.pin(a.session), a.players[0])
+      const commit = () => d.rpc(a.session, 'commit_blueprint_import_v1', request)
+      const off = () => h.ok(a.session, 'set_blueprint_sync_v1', { ...v1, p_operation_id: uuid7(), p_enabled: false })
+      const [first, second] = await Promise.all(i % 2 ? [commit(), off()] : [off(), commit()])
+      const answers = await Promise.all(i % 2 ? [commit(), off()] : [off(), commit()])
+      const result = answers[i % 2 ? 0 : 1]
+      if (result.error) assert.equal(result.error.code, 'SYNC_AREA_DISABLED')
+      assert.equal((await h.counts(a.user)).states, result.error ? 0 : 1)
+      await h.fails(a.session, 'commit_blueprint_import_v1', acquisition(await h.pin(a.session), a.players[0], guids.Y), 'SYNC_AREA_DISABLED')
+      seen.add(result.error ? 'off first' : 'commit first')
+    }
+    t.diagnostic(`orders seen: ${[...seen].join(', ')}`)
   })
 
   await t.test('a revocation that overtakes a waiting commit is noticed', async () => {
@@ -212,54 +229,8 @@ test('sessions', async t => {
 })
 
 test('desktop sign-in with OAuth 2.1 and PKCE', async t => {
-  const register = async (name, uris) => {
-    const { data, error } = await admin.auth.admin.oauth.createClient({
-      client_name: name, redirect_uris: uris, client_type: 'public', token_endpoint_auth_method: 'none' })
-    assert.equal(error, null, error?.message)
-    assert.equal(data.client_secret ?? null, null, 'a public client has no secret')
-    return data.client_id
-  }
-  const pkce = () => {
-    const verifier = randomBytes(32).toString('base64url')
-    return { verifier, challenge: createHash('sha256').update(verifier).digest('base64url') }
-  }
-  const authorize = async (clientId, { challenge, uri = callback, method = 'S256', scope = 'email', state = 'state-1' }) => {
-    const query = new URLSearchParams({ response_type: 'code', client_id: clientId, redirect_uri: uri, scope, state })
-    if (challenge) { query.set('code_challenge', challenge); query.set('code_challenge_method', method) }
-    const response = await fetch(`${stack.url}/auth/v1/oauth/authorize?${query}`, { redirect: 'manual', headers: { apikey: stack.anonKey } })
-    const location = response.headers.get('location')
-    return { status: response.status, location, id: location && new URL(location).searchParams.get('authorization_id') }
-  }
-  const token = async params => {
-    const response = await fetch(`${stack.url}/auth/v1/oauth/token`, {
-      method: 'POST', headers: { apikey: stack.anonKey, 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams(params),
-    })
-    return { status: response.status, body: await response.json() }
-  }
-  const exchange = (clientId, code, verifier, uri = callback) =>
-    token({ grant_type: 'authorization_code', client_id: clientId, code, code_verifier: verifier, redirect_uri: uri })
-  const renew = refresh => token({ grant_type: 'refresh_token', client_id: desktopClient, refresh_token: refresh })
-  /** The whole way a desktop client takes; `web` is the signed-in browser. */
-  const signIn = async (web, clientId) => {
-    const { verifier, challenge } = pkce()
-    const { id } = await authorize(clientId, { challenge })
-    const details = await web.supabase.auth.oauth.getAuthorizationDetails(id)
-    assert.equal(details.error, null, details.error?.message)
-    let target = details.data.redirect_url
-    if (!target) {
-      const approved = await web.supabase.auth.oauth.approveAuthorization(id, { skipBrowserRedirect: true })
-      assert.equal(approved.error, null, approved.error?.message)
-      target = approved.data.redirect_url
-    }
-    const back = new URL(target)
-    assert.equal(back.origin + back.pathname, callback)
-    assert.equal(back.searchParams.get('state'), 'state-1')
-    const { status, body } = await exchange(clientId, back.searchParams.get('code'), verifier)
-    assert.equal(status, 200, JSON.stringify(body))
-    return { token: body.access_token, refresh: body.refresh_token, code: back.searchParams.get('code'), verifier, details: details.data }
-  }
-
+  const { register, pkce, authorize, exchange, renew: renewAs, signIn } = desktopAuth(stack, admin)
+  const renew = refresh => renewAs(desktopClient, refresh)
   const desktopClient = await register('VECTOR Desktop', desktopCallbacks)
   const otherClient = await register('Other', [callback])
 
@@ -283,6 +254,7 @@ test('desktop sign-in with OAuth 2.1 and PKCE', async t => {
     assert.equal((await h.commit(desktop, a.players[1])).results[0].effect, 'ADDED')
 
     for (const [name, params] of [
+      ['set_blueprint_sync_v1', { ...v1, p_operation_id: uuid7(), p_enabled: false }],
       ['create_player_v1', { ...v1, p_operation_id: uuid7(), p_handle: 'x' }],
       ['set_blueprint_state_v1', await h.set(a.session, a.players[1], await h.blueprint('X'), 'REMOVED_BY_USER')],
     ]) await h.fails(desktop, name, params, 'AUTH_REQUIRED')
@@ -291,6 +263,22 @@ test('desktop sign-in with OAuth 2.1 and PKCE', async t => {
     assert.equal(status, 200, JSON.stringify(body))
     assert.equal(claims(body.access_token).session_id, claims(desktop.token).session_id)
     await h.state({ token: body.access_token })
+  })
+
+  await t.test('the switch is set in the web session and reaches the desktop', async () => {
+    const a = await h.account('A-One')
+    const desktop = await signIn(a.session, desktopClient)
+    const toggle = enabled => h.ok(a.session, 'set_blueprint_sync_v1', { ...v1, p_operation_id: uuid7(), p_enabled: enabled })
+    const prepared = await h.ok(desktop, 'prepare_blueprint_sync_v1', v1)
+    assert.equal(prepared.sync_areas.BLUEPRINTS, true)
+    const request = acquisition(prepared.read_pin, a.players[0])
+    await toggle(false)
+    await h.fails(desktop, 'commit_blueprint_import_v1', request, 'SYNC_AREA_DISABLED', 'ENABLE_SYNC')
+    assert.equal((await h.state(desktop)).sync_areas.BLUEPRINTS, false)
+    await toggle(true)
+    await h.fails(desktop, 'commit_blueprint_import_v1', request, 'REVISION_CONFLICT', 'RELOAD')
+    assert.equal((await h.counts(a.user)).states, 0)
+    assert.equal((await h.commit(desktop, a.players[0], guids.Y)).results[0].effect, 'ADDED')
   })
 
   await t.test('another registered client gets no access to this contract', async () => {

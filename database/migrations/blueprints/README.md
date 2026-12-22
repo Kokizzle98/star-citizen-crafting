@@ -99,3 +99,9 @@ and PostgREST with real sign-ins).
 
 Before applying it to a hosted database: compare the columns of the identity and crew tables with the
 precondition block, and check that no account has the same active name twice.
+
+## 003 — switch for the automatic takeover
+
+`003_blueprint_sync_switch_v1.sql` is a repository migration, not applied to any hosted database. It needs 002 and
+adds one function, `set_blueprint_sync_v1`; nothing of 002 is changed. Contract: `BLUEPRINT_SYNC_V1.md`, section
+"Switch". Tests: the same files as for 002.

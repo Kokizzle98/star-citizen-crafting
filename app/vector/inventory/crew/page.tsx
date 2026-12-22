@@ -1,4 +1,5 @@
 import { requireUser } from '@/lib/auth/authorization'
+import { CrewScope } from '@/components/crews/CrewScope'
 import { getActiveGroupInventory } from '@/lib/inventory/inventory-read'
 import { getLiveMaterialUnits } from '@/lib/inventory/material-units'
 import { InventoryView } from '@/components/inventory/InventoryView'
@@ -25,6 +26,7 @@ export default async function CrewInventoryPage() {
 
   return (
     <div className="vector-dashboard" data-crew-data>
+      <CrewScope />
       <header className="vector-page-header">
         <div>
           <p className="eyebrow">VECTOR · USABLE ALPHA</p>

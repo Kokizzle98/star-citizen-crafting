@@ -6,16 +6,23 @@ import type { FeatureState } from './feature-state'
 export type CrewStatus = 'active' | 'unselected' | 'none' | 'error'
 
 export type TermId =
-  | 'player' | 'crew' | 'lot' | 'private' | 'quality' | 'location'
+  | 'player' | 'nickname' | 'crew' | 'lot' | 'private' | 'quality' | 'location'
   | 'own' | 'available' | 'unknown' | 'craftable' | 'usable'
 
 export type Term = { title: string; text: string }
+
+export const NICKNAME_TEXT =
+  'Der Name deines VECTOR-Kontos. Du legst ihn unter „Meine Crews“ einmal fest. Andere laden dich darüber ein, nenne ihn deshalb in genauer Schreibweise. Dein RSI-Handle funktioniert dafür nicht.'
 
 export function helpTerms(features: FeatureState): Record<TermId, Term> {
   return {
     player: {
       title: 'Player',
-      text: 'Dein Spielcharakter in Star Citizen, erkennbar am RSI-Handle. Oben siehst du deinen Hauptplayer. Dein VECTOR-Name rechts oben gehört zum Konto und kann anders lauten.',
+      text: 'Dein Spielcharakter in Star Citizen, erkennbar am RSI-Handle. Oben steht dein Player, bei mehreren dein Hauptplayer oder ihre Anzahl. „Unbestätigt“ schränkt Blueprints und Crews nicht ein.',
+    },
+    nickname: {
+      title: 'VECTOR-Spitzname',
+      text: NICKNAME_TEXT,
     },
     crew: {
       title: 'Aktive Crew',
@@ -60,7 +67,7 @@ export function helpTerms(features: FeatureState): Record<TermId, Term> {
 }
 
 export const TERM_ORDER: readonly TermId[] = [
-  'player', 'crew', 'lot', 'private', 'quality', 'location', 'own', 'available', 'unknown', 'craftable', 'usable',
+  'player', 'nickname', 'crew', 'lot', 'private', 'quality', 'location', 'own', 'available', 'unknown', 'craftable', 'usable',
 ]
 
 /** What a person can do next, depending on the crew state. */
@@ -80,8 +87,8 @@ export function crewStatusText(status: CrewStatus, features: FeatureState): { ti
       return {
         title: 'Du bist noch in keiner Crew.',
         text: features.crewEntryHref
-          ? 'Offene Einladungen findest du unter „Meine Crews“.'
-          : 'Einladungen lassen sich in dieser Version noch nicht in VECTOR annehmen. Bis dahin nimmt dich der Betreiber auf. Nenne dafür deinen VECTOR-Namen, er steht rechts oben.',
+          ? 'Öffne „Meine Crews“. Dort kannst du eine Einladung annehmen oder selbst eine Crew erstellen.'
+          : 'Einladungen lassen sich in dieser Version noch nicht in VECTOR annehmen.',
       }
     default:
       return { title: '', text: '' }
@@ -100,6 +107,15 @@ const PAGE_HELP: readonly { path: string; exact?: boolean; title: string; steps:
       'Öffne ein Modul über seine Karte oder über die Navigation links.',
       'Der blaue Balken in der Navigation zeigt, wo du gerade bist.',
       'Oben stehen dein Player und deine aktive Crew.',
+    ],
+  },
+  {
+    path: '/vector/crews', title: 'Meine Crews',
+    steps: () => [
+      'Lege zuerst deinen VECTOR-Spitznamen fest. Über ihn laden dich andere ein.',
+      'Bei einer Einladung wählst du, welche deiner Player mitmachen. Fehlt dir ein Player, legst du ihn direkt dort an.',
+      'Mit „Crew anlegen“ gründest du eine eigene Crew. Einladen kannst du danach auf ihrer Seite.',
+      'Auf der Seite einer Crew stehen Mitglieder und Rollen. Dort kannst du sie auch verlassen.',
     ],
   },
   {
@@ -142,7 +158,11 @@ const PAGE_HELP: readonly { path: string; exact?: boolean; title: string; steps:
   },
   {
     path: '/account', title: 'Account & Sicherheit',
-    steps: () => ['Hier siehst du deine verknüpften Accounts und wie viele Spielkonten hinterlegt sind.'],
+    steps: () => [
+      'Unter „Spielkonten“ legst du deine Player an oder entfernst sie.',
+      'Die automatische Blueprint-Übernahme schaltest du hier ein oder aus.',
+      'Hier meldest du auch Vector Desktop oder alle Geräte ab.',
+    ],
   },
 ]
 
@@ -156,6 +176,14 @@ export function pageHelp(pathname: string, features: FeatureState): HelpSection 
 /** Task guides, independent of the page. */
 export function guides(features: FeatureState): HelpSection[] {
   return [
+    ...(features.crewEntryHref ? [{
+      title: 'Einer Crew beitreten',
+      steps: [
+        'Öffne „Meine Crews“ und lege deinen VECTOR-Spitznamen fest. Nenne ihn der Person, die dich einlädt.',
+        'Die Einladung erscheint dort. Eine Zahl am Eintrag „Meine Crews“ zeigt sie an.',
+        'Wähle mindestens einen Player und nimm die Einladung an. Eine RSI-Bestätigung brauchst du dafür nicht.',
+      ],
+    }] : []),
     {
       title: 'Crew wechseln',
       steps: [

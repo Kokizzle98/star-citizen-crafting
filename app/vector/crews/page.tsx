@@ -63,6 +63,7 @@ export default async function CrewsPage({ searchParams }: Props) {
   const mine = await getMyCrews()
   const failure = crewErrorText(searchParams?.fehler)
   const success = crewSuccessText(searchParams?.ok)
+  const active = mine?.crews.find((crew) => crew.active)
   const joined = mine?.crews.find((crew) => crew.id === searchParams?.crew)
 
   return (
@@ -81,6 +82,7 @@ export default async function CrewsPage({ searchParams }: Props) {
       {failure && <CrewNotice key={uuid7()} error>{failure}</CrewNotice>}
       {!failure && success && <CrewNotice key={uuid7()}>
         <p>{joined ? `Du bist jetzt Mitglied der Crew „${joined.name}“.` : success}</p>
+        {searchParams?.ok === 'verlassen' && mine && <p>{active ? `Deine aktive Crew ist „${active.name}“.` : 'Du hast gerade keine aktive Crew.'}</p>}
         {joined && <OpenCrewForm id={joined.id} name={joined.name} />}
       </CrewNotice>}
 

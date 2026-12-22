@@ -1,4 +1,5 @@
 import 'server-only'
+import { cache } from 'react'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import type { CrewStatus } from '@/lib/help/help-content'
 
@@ -41,9 +42,10 @@ const noCrewContext: CrewContext = {
 
 const failedCrewContext: CrewContext = { ...noCrewContext, status: 'error' }
 
-export async function getCrewContext(
+/** Once per request: header, hints and pages need the same answer. */
+export const getCrewContext = cache(async (
   userId: string,
-): Promise<CrewContext> {
+): Promise<CrewContext> => {
   const supabase = createSupabaseServerClient()
 
   const [
@@ -120,4 +122,4 @@ export async function getCrewContext(
     activeGroup,
     availableGroups,
   }
-}
+})

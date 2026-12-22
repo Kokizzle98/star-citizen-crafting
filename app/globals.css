@@ -2043,6 +2043,14 @@ h1, h2, h3,
   .inventory-kpi-strip dl {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+
+  /* The date needs a whole row: next to another figure it broke inside the year. */
+  .inventory-kpi-strip dl > div:last-child { grid-column: 1 / -1; }
+}
+
+@media (max-width: 360px) {
+  .inventory-kpi-strip dl > div { padding-inline: .5rem; }
+  .inventory-kpi-strip__sub { font-size: .8rem; }
 }
 
 /* UX-4: crew overview (Crew-Inventar only, display only) */

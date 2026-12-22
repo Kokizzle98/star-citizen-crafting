@@ -5,7 +5,7 @@ import { LinkRSIButton } from '@/components/account/LinkRSIButton'
 import { confirmationText, parseAccountState, playerErrorText } from '@/lib/players/player-state'
 import { VERIFICATION_HELP_PATH, parseDisputes, verificationText } from '@/lib/players/rsi-verification'
 import { uuid7 } from '@/lib/uuid7'
-import { addPlayer, disconnectDesktop, revokePlayer } from './actions'
+import { addPlayer, disconnectDesktop, revokePlayer, setBlueprintSync } from './actions'
 
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Account & Sicherheit | VECTOR' }
@@ -13,6 +13,8 @@ export const metadata = { title: 'Account & Sicherheit | VECTOR' }
 const SUCCESS: Record<string, string> = {
   angelegt: 'Der Player wurde angelegt.',
   entfernt: 'Der Player wurde entfernt. Seine Blueprints bleiben gespeichert, sind aber für keine Crew mehr sichtbar.',
+  'sync-an': 'Die automatische Übernahme ist eingeschaltet. Sie gilt für Funde ab jetzt.',
+  'sync-aus': 'Die automatische Übernahme ist ausgeschaltet. Dein Bestand bleibt unverändert.',
   getrennt: 'Vector Desktop wurde abgemeldet und verliert den Zugriff auf dein Konto.',
 }
 
@@ -100,6 +102,21 @@ export default async function AccountSecurityPage({ searchParams }: Props) {
           <button type="submit">Player anlegen</button>
         </form>
       )}
+
+      <h2 id="blueprint-uebernahme">Automatische Blueprint-Übernahme</h2>
+      {account ? <>
+        <p>
+          Status: <strong>{account.syncEnabled ? 'eingeschaltet' : 'ausgeschaltet'}</strong>. Eingeschaltet darf Vector
+          Desktop neue, eindeutig zugeordnete LIVE-Funde deiner Player eintragen, sobald die App mit deinem Konto
+          verbunden ist. Ausgeschaltet wird nichts übernommen, und Funde aus dieser Zeit werden später nicht
+          nachgetragen. Von Hand kannst du Blueprints immer eintragen.
+        </p>
+        <form action={setBlueprintSync}>
+          <input type="hidden" name="operation" value={uuid7()} />
+          <input type="hidden" name="enabled" value={String(!account.syncEnabled)} />
+          <button type="submit">Automatische Übernahme {account.syncEnabled ? 'ausschalten' : 'einschalten'}</button>
+        </form>
+      </> : <p role="alert">Der Stand der automatischen Übernahme konnte nicht geladen werden.</p>}
 
       <h2>RSI-Verknüpfung</h2>
       <p>{citizen ? `Verknüpft${citizen.handle ? ` als ${citizen.handle}` : ''}` : 'Noch nicht verknüpft'}</p>

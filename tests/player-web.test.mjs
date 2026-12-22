@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import ts from 'typescript'
+import { loadLibModule } from './fabricator-fixture.mjs'
 
 // Desktop consent helpers, sign-out scope, and the RSI check as the user meets it.
 
@@ -59,4 +60,23 @@ test('the RSI check carries its instructions, limits and help in the dialog', as
   for (const topic of ['Wann brauche ich die Bestätigung?', 'ohne Bestätigung mit meiner Crew', 'id="widerspruch"']) assert.ok(help.includes(topic), topic)
   assert.match(actions, /RSI_VERIFICATION_ENABLED/)
   assert.match(env, /^RSI_VERIFICATION_ENABLED=false$/m)
+})
+
+test('account state: the switch of the automatic takeover is read, a missing one is a read error', async () => {
+  const { parseAccountState } = await loadLibModule('lib/players/player-state')
+  const state = { contract_version: 1, account_revision: 0, players: [], entries: [] }
+  for (const on of [true, false]) assert.equal(parseAccountState({ ...state, sync_areas: { BLUEPRINTS: on } }).syncEnabled, on)
+  for (const areas of [undefined, {}, { BLUEPRINTS: 'true' }]) assert.equal(parseAccountState({ ...state, sync_areas: areas }), null)
+})
+
+test('change of the active crew: told once per change, per account, never for the first visit', async () => {
+  const { rememberActiveCrew, crewChangeText } = await loadLibModule('lib/groups/active-crew-change')
+  const data = new Map()
+  const tab = { getItem: key => data.get(key) ?? null, setItem: (key, value) => { data.set(key, value) } }
+  assert.deepEqual([['u1', 'a'], ['u1', 'a'], ['u1', 'b'], ['u1', null], ['u2', 'a'], ['u2', 'a']]
+    .map(([user, crew]) => rememberActiveCrew(user, crew, tab)), [false, false, true, true, false, false])
+  assert.equal(rememberActiveCrew('u1', 'a', null), false)
+  assert.equal(rememberActiveCrew('u1', 'a', { getItem() { throw new Error('blocked') }, setItem() {} }), false)
+  assert.match(crewChangeText('Rot'), /„Rot“/)
+  assert.match(crewChangeText(undefined), /keine aktive Crew/)
 })
