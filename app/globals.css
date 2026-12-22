@@ -2406,6 +2406,7 @@ h1, h2, h3,
   border-radius: .55rem;
   background: var(--panel);
 }
+.account-security__warning { padding: .75rem; border-left: 3px solid var(--warning); background: var(--panel); }
 .account-security__form { display: grid; gap: .5rem; max-width: 24rem; }
 .help-page li, .help-page dd { margin-bottom: .75rem; line-height: 1.6; }
 .help-page dd { margin-left: 0; }
@@ -2706,4 +2707,52 @@ html { scroll-padding-top: 84px; }
 
 @media (prefers-reduced-motion: no-preference) {
   .tour__frame { transition: top .15s, left .15s, width .15s, height .15s; }
+}
+
+/* Inventory on small screens: filters fold away, and every lot is a card that
+   shows quantity, visibility and its actions without sideways scrolling. */
+.inventory-filter-controls__toggle { display: none; }
+.inventory-lot__label { display: none; }
+.inventory-stock-channel { margin: 0 0 1rem; color: var(--muted); }
+.inventory-stock-channel strong { color: var(--cyan); }
+
+@media (max-width: 700px) {
+  .inventory-view .inventory-filter-controls__toggle { display: block; }
+  .inventory-view .inventory-filter-controls[data-expanded='false'] > .inventory-filter-controls__field:not(.inventory-filter-controls__search) { display: none; }
+  .inventory-view .inventory-filter-controls { padding: .75rem; }
+  .inventory-view .inventory-filter-controls > button { min-height: 44px; }
+
+  .inventory-group > summary { padding: .75rem; }
+  .inventory-group .vector-inventory-table { margin: 0 .5rem .5rem; overflow-x: visible; border: 0; }
+  .vector-inventory-table table,
+  .vector-inventory-table tbody { display: block; }
+  .vector-inventory-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .vector-inventory-table tr[id] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'amount lot' 'quality quality' 'location location' 'player player' 'private private' 'actions actions';
+    gap: .35rem .75rem;
+    padding: .75rem .25rem;
+    border-bottom: 1px solid var(--line);
+  }
+  .vector-inventory-table tr[id]:last-child { border-bottom: 0; }
+  .vector-inventory-table tr[id] > td { padding: 0; border: 0; min-width: 0; overflow-wrap: anywhere; }
+  .vector-inventory-table td[data-cell='editor'] { grid-column: 1 / -1; }
+  .vector-inventory-table td[data-cell='amount'] { grid-area: amount; font-size: 1.15rem; font-weight: 700; }
+  .vector-inventory-table td[data-cell='quality'] { grid-area: quality; }
+  .vector-inventory-table td[data-cell='location'] { grid-area: location; }
+  .vector-inventory-table td[data-cell='player'] { grid-area: player; color: var(--muted); }
+  .vector-inventory-table td[data-cell='lot'] { grid-area: lot; color: var(--muted); }
+  .vector-inventory-table td[data-cell='private'] { grid-area: private; }
+  .vector-inventory-table td[data-cell='actions'] { grid-area: actions; display: flex; flex-wrap: wrap; gap: .5rem; }
+  .vector-inventory-table td button { min-height: 44px; }
+  .inventory-lot__label { display: inline; color: var(--muted); font-weight: 400; }
+  .vector-inventory-table form[data-inline-editor] input,
+  .vector-inventory-table form[data-inline-editor] select { width: 100%; max-width: none; }
 }

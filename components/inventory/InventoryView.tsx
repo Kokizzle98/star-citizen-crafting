@@ -117,28 +117,33 @@ function sessionStore(): StorageLike | null {
 function Lots({ rows, units, mode, editing }: { rows: InventoryRow[]; units: MaterialUnits; mode: UnitMode; editing: Editing }) {
   const own = editing.page === 'own'
   return <div className="vector-inventory-table" role="region" aria-label="Lots" tabIndex={0}>
-    <table>
-      <thead><tr><th scope="col">Lot</th><th scope="col">Spieler</th><th scope="col">Menge</th><th scope="col">Qualität</th><th scope="col">Location</th>{own && <th scope="col">Sichtbarkeit</th>}<th scope="col">Aktion</th></tr></thead>
-      <tbody>{rows.map((row) => {
+    {/* On small screens every lot is a card (CSS). The roles keep it a table for screen readers there. */}
+    <table role="table">
+      <thead role="rowgroup"><tr role="row">{['Lot', 'Spieler', 'Menge', 'Qualität', 'Lagerort', ...(own ? ['Sichtbarkeit'] : []), 'Aktion'].map((name) =>
+        <th key={name} scope="col" role="columnheader">{name}</th>)}</tr></thead>
+      <tbody role="rowgroup">{rows.map((row) => {
         const initial = inventoryEditInitialValue(row, materialKind(units, row.material))
         const canEdit = own && row.own && initial && editing.locations
         const canDelete = own && row.own
-        return <tr key={row.inventory_id} id={`lot-${row.inventory_id}`} className={editing.highlightLotId === row.inventory_id ? 'inventory-lot--highlight' : undefined}
+        const kind = materialKind(units, row.material)
+        const quantity = kind ? formatQuantity([row], kind, mode) : `${row.amount} (Einheit unbekannt)`
+        return <tr key={row.inventory_id} role="row" id={`lot-${row.inventory_id}`} className={editing.highlightLotId === row.inventory_id ? 'inventory-lot--highlight' : undefined}
           data-key-selected={editing.selectedKey === lotKey(row) ? 'true' : undefined}>
           {editing.editingLotId === row.inventory_id && canEdit && editing.locations
-            ? <td colSpan={own ? 7 : 6}><EditInventoryLotForm key={row.inventory_id} row={row} initial={initial} locations={editing.locations}
+            ? <td role="cell" data-cell="editor" colSpan={own ? 7 : 6}><EditInventoryLotForm key={row.inventory_id} row={row} initial={initial} locations={editing.locations}
                 pending={editing.pending} setPending={editing.setPending} onCancel={editing.cancel} onSuccess={editing.success} onReload={editing.reload} /></td>
             : <>
-              <td>#{row.inventory_id}</td><td>{row.player_name}</td>
-              <td>{materialKind(units, row.material) ? formatQuantity([row], materialKind(units, row.material), mode) : `${row.amount} (Einheit unbekannt)`}</td>
-              <td><QualityChip quality={row.quality} /></td><td>{row.location_name}</td>
-              {own && <td><button type="button" role="switch" className="inventory-private" aria-checked={row.is_private === true}
+              <td role="cell" data-cell="lot"><span className="inventory-lot__label" aria-hidden="true">Lot </span>#{row.inventory_id}</td><td role="cell" data-cell="player">{row.player_name}</td>
+              <td role="cell" data-cell="amount">{quantity}</td>
+              <td role="cell" data-cell="quality"><QualityChip quality={row.quality} /></td>
+              <td role="cell" data-cell="location"><span className="inventory-lot__label" aria-hidden="true">Lagerort: </span>{row.location_name}</td>
+              {own && <td role="cell" data-cell="private"><button type="button" role="switch" className="inventory-private" aria-checked={row.is_private === true}
                 aria-label={`Lot #${row.inventory_id} (${row.material}) privat`} aria-disabled={editing.pending || editing.refreshing || undefined}
                 title={visibilityText(row.is_private === true)}
                 onClick={() => editing.setPrivate(row, row.is_private !== true)}>{visibilityLabel(row.is_private === true)}</button></td>}
-              <td>{editing.deletingLotId === row.inventory_id && canDelete
+              <td role="cell" data-cell="actions" data-asking={editing.deletingLotId === row.inventory_id || undefined}>{editing.deletingLotId === row.inventory_id && canDelete
                 ? <div role="group" aria-labelledby={`delete-question-${row.inventory_id}`}>
-                    <p id={`delete-question-${row.inventory_id}`}>Lot #{row.inventory_id} ({row.material}) löschen?</p>
+                    <p id={`delete-question-${row.inventory_id}`}>Lot #{row.inventory_id} ({row.material}) löschen? {quantity}, Qualität {row.quality}, {row.location_name}</p>
                     <button type="button" ref={editing.deleteCancelRef} aria-describedby={`delete-question-${row.inventory_id}`} disabled={editing.pending} onClick={editing.cancelDelete}>Abbrechen</button>
                     <button type="button" aria-describedby={`delete-question-${row.inventory_id}`} disabled={editing.pending} onClick={() => editing.confirmDelete(row)}>Löschen</button>
                   </div>
@@ -184,6 +189,7 @@ export function InventoryView({ rows, units, metadataAvailable, page, player, lo
   const [qualityMin, setQualityMin] = useState('')
   const [qualityMax, setQualityMax] = useState('')
   const [sort, setSort] = useState<InventorySort>('MATERIAL_ASC')
+  const [filtersOpen, setFiltersOpen] = useState(false)
   const [editingLotId, setEditingLotId] = useState<string | null>(null)
   const [deletingLotId, setDeletingLotId] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
@@ -316,6 +322,10 @@ export function InventoryView({ rows, units, metadataAvailable, page, player, lo
     openGroups.has(`L:m:${group[0].material}`) &&
     locations(group).some((locationRows) => openGroups.has(`L:l:${group[0].material}|${locationRows[0].location_id}`)))
 
+  // Named on the folded filters, so a shortened list is never a surprise.
+  const activeFilters = [playerFilter, locationFilter, qualityMin, qualityMax, sort === 'MATERIAL_ASC' ? '' : sort]
+    .filter((value) => value !== '').length
+
   const resetFilters = () => {
     setQuery('')
     setPlayerFilter('')
@@ -437,23 +447,29 @@ export function InventoryView({ rows, units, metadataAvailable, page, player, lo
     {error && <div role="alert">{INVENTORY_ERROR_MESSAGES[error]}</div>}
     <div className="inventory-view__controls" role="group" aria-label="Inventar-Ansicht">
       <button type="button" disabled={pending} aria-pressed={view === 'GLOBAL'} onClick={() => { setEditingLotId(null); setReturnLotId(null); setDeletingLotId(null); setError(null); setView('GLOBAL') }}>GLOBAL</button>
-      <button type="button" disabled={pending} aria-pressed={view === 'LOCATION'} onClick={() => { setEditingLotId(null); setReturnLotId(null); setDeletingLotId(null); setError(null); setView('LOCATION') }}>LOCATION</button>
+      <button type="button" disabled={pending} aria-pressed={view === 'LOCATION'} onClick={() => { setEditingLotId(null); setReturnLotId(null); setDeletingLotId(null); setError(null); setView('LOCATION') }}>LAGERORT</button>
     </div>
     {!metadataAvailable && <p role="status">LIVE Materialdaten nicht verfügbar; Einheiten sind unbekannt.</p>}
     <InventoryKpiStrip rows={visibleRows} units={units} crew={page === 'crew'} />
     {page === 'crew' && <InventoryCrewOverview rows={visibleRows} units={units} />}
-    <div className="inventory-filter-controls" aria-label="Inventar durchsuchen, filtern und sortieren">
+    <div className="inventory-filter-controls" role="group" data-expanded={filtersOpen} aria-label="Inventar durchsuchen, filtern und sortieren">
       <div className="inventory-filter-controls__field inventory-filter-controls__search">
         <label htmlFor="inventory-search">Suche</label>
         <input
           id="inventory-search"
           type="search"
           value={query}
-          placeholder="Material, Spieler oder Location"
+          placeholder="Material, Spieler oder Lagerort"
           disabled={pending}
           onChange={(event) => setQuery(event.target.value)}
         />
       </div>
+
+      {/* Small screens only: everything but the search is folded away until asked for. */}
+      <button type="button" className="inventory-filter-controls__toggle" aria-expanded={filtersOpen}
+        onClick={() => setFiltersOpen((open) => !open)}>
+        Filter und Sortierung{activeFilters > 0 ? ` (${activeFilters} aktiv)` : ''}
+      </button>
 
       <div className="inventory-filter-controls__field">
         <label htmlFor="inventory-player-filter">Spieler</label>
@@ -469,14 +485,14 @@ export function InventoryView({ rows, units, metadataAvailable, page, player, lo
       </div>
 
       <div className="inventory-filter-controls__field">
-        <label htmlFor="inventory-location-filter">Location</label>
+        <label htmlFor="inventory-location-filter">Lagerort</label>
         <select
           id="inventory-location-filter"
           value={locationFilter}
           disabled={pending}
           onChange={(event) => setLocationFilter(event.target.value)}
         >
-          <option value="">Alle Locations</option>
+          <option value="">Alle Lagerorte</option>
           {filterLocations.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
         </select>
       </div>
@@ -517,8 +533,8 @@ export function InventoryView({ rows, units, metadataAvailable, page, player, lo
         >
           <option value="MATERIAL_ASC">Material A–Z</option>
           <option value="MATERIAL_DESC">Material Z–A</option>
-          <option value="LOCATION_ASC">Location A–Z</option>
-          <option value="LOCATION_DESC">Location Z–A</option>
+          <option value="LOCATION_ASC">Lagerort A–Z</option>
+          <option value="LOCATION_DESC">Lagerort Z–A</option>
           <option value="QUALITY_ASC">Qualität aufsteigend</option>
           <option value="QUALITY_DESC">Qualität absteigend</option>
           <option value="UPDATED_DESC">Zuletzt aktualisiert</option>
@@ -547,8 +563,8 @@ export function InventoryView({ rows, units, metadataAvailable, page, player, lo
 
     {view === 'LOCATION' && rows.length > 0 && rows.every((row) => row.location_name === 'Unbekannt') &&
       <p className="inventory-filter-empty" role="status">
-        Alle Lots liegen in „Unbekannt“, deshalb zeigt die Location-Ansicht nichts anderes als Global.
-        {page === 'own' && locationOptions ? ' Wähle bei deinen Lots über „Bearbeiten“ eine Location.' : ' Die Besitzer können die Location in „Mein Inventar“ ändern.'}
+        Alle Lots liegen in „Unbekannt“, deshalb zeigt die Ansicht „Lagerort“ nichts anderes als „Global“.
+        {page === 'own' && locationOptions ? ' Wähle bei deinen Lots über „Bearbeiten“ einen Lagerort.' : ' Die Besitzer können den Lagerort in „Mein Inventar“ ändern.'}
       </p>}
 
     {visibleRows.length > 0 && <p className="inventory-depth" role="status">{depthLabel(view, materialOpen, locationOpen)}</p>}

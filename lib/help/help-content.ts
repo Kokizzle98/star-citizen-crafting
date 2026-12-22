@@ -7,7 +7,7 @@ export type CrewStatus = 'active' | 'unselected' | 'none' | 'error'
 
 export type TermId =
   | 'player' | 'nickname' | 'crew' | 'lot' | 'private' | 'quality' | 'location'
-  | 'own' | 'available' | 'unknown' | 'craftable' | 'usable'
+  | 'live' | 'own' | 'available' | 'unknown' | 'unassigned' | 'craftable' | 'usable'
 
 export type Term = { title: string; text: string }
 
@@ -30,7 +30,7 @@ export function helpTerms(features: FeatureState): Record<TermId, Term> {
     },
     lot: {
       title: 'Lot',
-      text: 'Ein einzelner Posten im Lager: ein Material mit Menge, Qualität und Ort. Dasselbe Material in anderer Qualität oder an einem anderen Ort ist ein eigenes Lot.',
+      text: 'Ein einzelner Posten im Lager: ein Material mit Menge, Qualität und Lagerort. Dasselbe Material in anderer Qualität oder an einem anderen Lagerort ist ein eigenes Lot.',
     },
     private: {
       title: 'Privat',
@@ -43,8 +43,12 @@ export function helpTerms(features: FeatureState): Record<TermId, Term> {
       text: 'Ein Wert von 0 bis 1000. Die Stufennamen wie Bulk oder Prime sind eine Einteilung von VECTOR. „Ø“ ist der Durchschnitt, nach Menge gewichtet.',
     },
     location: {
-      title: 'Unbekannt',
-      text: 'Der Ort steht nicht sicher fest. VECTOR rät nicht. Bei deinen eigenen Lots kannst du den Ort über „Bearbeiten“ eintragen.',
+      title: 'Lagerort „Unbekannt“',
+      text: 'Der Lagerort steht nicht sicher fest. VECTOR rät nicht. Bei deinen eigenen Lots kannst du ihn über „Bearbeiten“ eintragen.',
+    },
+    live: {
+      title: 'LIVE und PTU',
+      text: 'LIVE ist das normale Spiel, PTU sind die Testserver. Inventar, Blueprints und Fabricator zeigen in dieser Version nur LIVE. PTU-Bestände kannst du nicht eintragen, und nichts davon zählt mit.',
     },
     own: features.playerBlueprints
       ? { title: 'Eigene', text: 'Diese Blueprints besitzt der gewählte Player selbst.' }
@@ -53,8 +57,12 @@ export function helpTerms(features: FeatureState): Record<TermId, Term> {
       ? { title: 'Verfügbar', text: 'Du besitzt den Blueprint nicht selbst, aber jemand anderes in deiner aktiven Crew. Der Name steht direkt dabei.' }
       : { title: 'Crew', text: 'Der Blueprint ist über deine aktive Crew verfügbar: Jemand anderes besitzt ihn. Der Name steht direkt dabei.' },
     unknown: features.playerBlueprints
-      ? { title: 'Nicht vorhanden', text: 'Niemand in der aktiven Crew besitzt den Blueprint. Das zeigt VECTOR nur, wenn alle Crew-Daten vollständig geladen sind, sonst steht dort „Nicht bekannt“.' }
+      ? { title: 'Unbekannt', text: 'Zu diesem Blueprint ist in deiner aktiven Crew kein Besitzer bekannt. Vielleicht hat ihn jemand nur nicht eingetragen. „Nicht vorhanden“ zeigt VECTOR erst, wenn der Bestand nachweislich vollständig ist. Das ist zurzeit nie der Fall.' }
       : { title: 'Nicht bekannt', text: 'Es liegt kein Eintrag vor. Das heißt nicht, dass der Blueprint fehlt.' },
+    unassigned: {
+      title: 'Nicht zugeordnet',
+      text: 'Einträge aus der Zeit, bevor du einen Player angelegt hattest. Nur du siehst sie. Du ordnest sie nach einer Vorschau selbst zu, VECTOR macht das nie von allein.',
+    },
     craftable: {
       title: 'Herstellbarkeit',
       text: 'Der Vergleich von Rezept und Material deiner aktiven Crew. Er sagt nichts darüber, wer den Blueprint besitzt.',
@@ -67,7 +75,7 @@ export function helpTerms(features: FeatureState): Record<TermId, Term> {
 }
 
 export const TERM_ORDER: readonly TermId[] = [
-  'player', 'nickname', 'crew', 'lot', 'private', 'quality', 'location', 'own', 'available', 'unknown', 'craftable', 'usable',
+  'player', 'nickname', 'crew', 'lot', 'private', 'quality', 'location', 'live', 'own', 'available', 'unknown', 'unassigned', 'craftable', 'usable',
 ]
 
 /** What a person can do next, depending on the crew state. */
@@ -116,6 +124,7 @@ const PAGE_HELP: readonly { path: string; exact?: boolean; title: string; steps:
       'Bei einer Einladung wählst du, welche deiner Player mitmachen. Fehlt dir ein Player, legst du ihn direkt dort an.',
       'Mit „Crew anlegen“ gründest du eine eigene Crew. Einladen kannst du danach auf ihrer Seite.',
       'Auf der Seite einer Crew stehen Mitglieder und Rollen. Dort kannst du sie auch verlassen.',
+      'Archivierte Crews stehen unter deinen Crews. Ändern lässt sich dort nichts mehr, verlassen kannst du sie weiterhin.',
     ],
   },
   {
@@ -130,9 +139,10 @@ const PAGE_HELP: readonly { path: string; exact?: boolean; title: string; steps:
     path: '/vector/inventory', title: 'Mein Inventar',
     steps: () => [
       'Hier steht das Inventar eines deiner Player. Bei mehreren wählst du oben, welches du siehst.',
-      'Mit „Lot hinzufügen“ trägst du Material, Menge, Qualität und Ort ein. Das Formular bleibt für den nächsten Eintrag offen.',
+      'Mit „Lot hinzufügen“ trägst du Material, Menge, Qualität und Lagerort ein. Das Formular bleibt für den nächsten Eintrag offen.',
       'Klicke auf ein Material, um seine Lots zu bearbeiten oder zu löschen.',
-      'Mit „Privat“ oder „Geteilt“ in der Spalte „Sichtbarkeit“ bestimmst du für jedes Lot, ob deine Crews es sehen.',
+      'Auf dem Handy öffnest du die Filter mit „Filter und Sortierung“.',
+      'Mit dem Schalter „Privat“ oder „Geteilt“ am Lot bestimmst du, ob deine Crews es sehen.',
     ],
   },
   {
@@ -142,6 +152,7 @@ const PAGE_HELP: readonly { path: string; exact?: boolean; title: string; steps:
           'Wähle zuerst deinen Player, wenn du mehrere hast.',
           'Suche nach dem Namen. In der Spalte „Besitz“ steht, wer den Blueprint hat.',
           'Mit „Besitze ich“ trägst du einen eigenen Blueprint ein.',
+          'Gibt es Einträge ohne Player, findest du sie neben deinen Playern unter „Nicht zugeordnet“.',
         ]
       : [
           'Suche nach dem Namen. In der Spalte „Besitz“ steht, wer den Blueprint hat.',
@@ -159,9 +170,9 @@ const PAGE_HELP: readonly { path: string; exact?: boolean; title: string; steps:
   {
     path: '/account', title: 'Account & Sicherheit',
     steps: () => [
-      'Unter „Spielkonten“ legst du deine Player an oder entfernst sie.',
-      'Die automatische Blueprint-Übernahme schaltest du hier ein oder aus.',
-      'Hier meldest du auch Vector Desktop oder alle Geräte ab.',
+      'Unter „Spielkonten“ legst du deine Player an oder entfernst sie. Vor dem Entfernen siehst du, wie viele Lots dadurch ausgeblendet werden.',
+      'Die automatische Blueprint-Übernahme schaltest du hier ein oder aus. Darunter steht, falls sie für den aktuellen Spielstand nicht freigegeben ist.',
+      'Unter „Anmeldungen“ meldest du Vector Desktop oder alle Geräte ab. „Abmelden“ im Kontomenü beendet nur diesen Browser.',
     ],
   },
 ]
@@ -197,6 +208,7 @@ export function guides(features: FeatureState): HelpSection[] {
       steps: [
         'Öffne „Blueprints“ und suche nach dem Namen.',
         `In der Spalte „Besitz“ steht „${features.playerBlueprints ? 'Eigener' : 'Du'}“, wenn du ihn selbst besitzt. Sonst stehen dort die Namen aus deiner aktiven Crew.`,
+        ...(features.playerBlueprints ? ['Steht dort „Unbekannt“, ist kein Besitzer eingetragen. Frag im Zweifel nach.'] : []),
       ],
     },
     {
@@ -218,11 +230,27 @@ export function guides(features: FeatureState): HelpSection[] {
     ...(features.privateLots ? [{
       title: 'Lot vor der Crew verbergen',
       steps: [
-        'Schalte beim Eintragen „Privat“ ein oder klicke später in der Spalte „Sichtbarkeit“ auf „Geteilt“.',
-        'Die Crew sieht das Lot ab ihrer nächsten Abfrage nicht mehr. Menge, Qualität und Ort bleiben gleich.',
+        'Schalte beim Eintragen „Privat“ ein oder klicke später am Lot auf „Geteilt“.',
+        'Die Crew sieht das Lot ab ihrer nächsten Abfrage nicht mehr. Menge, Qualität und Lagerort bleiben gleich.',
         'Ein geteiltes Lot sehen alle aktuellen und künftigen Crews dieses Players.',
       ],
     }] : []),
+    {
+      title: 'Blueprints von Vector Desktop übernehmen',
+      steps: [
+        'Verbinde Vector Desktop mit deinem Konto und schalte unter „Account & Sicherheit“ die automatische Übernahme ein.',
+        'Übernommen werden nur neue LIVE-Funde, und nur solange die Übernahme für den aktuellen Spielstand freigegeben ist.',
+        'Funde aus einer Pause werden später nicht nachgetragen. Von Hand kannst du Blueprints immer eintragen.',
+      ],
+    },
+    {
+      title: 'Einen Player entfernen',
+      steps: [
+        'Öffne „Account & Sicherheit“ und beim Player „Entfernen“. Dort steht, wie viele Lots betroffen sind.',
+        'Der Player verlässt alle Crews. Seine Lots und Blueprints werden ausgeblendet, auch für dich, und gehen an keinen anderen Player.',
+        'Das lässt sich nicht rückgängig machen. Ein neuer Player mit demselben Handle beginnt leer.',
+      ],
+    },
   ]
 }
 

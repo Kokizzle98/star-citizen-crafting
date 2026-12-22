@@ -114,7 +114,7 @@ test('texts promise nothing this build does not have, and use the new names once
   const all = features => JSON.stringify([
     ...CREW_STATES.flatMap(crew => [buildTour(crew, features), content.crewStatusText(crew, features)]),
     content.helpTerms(features), content.guides(features),
-    ...['/vector', '/vector/inventory', '/vector/inventory/crew', '/vector/blueprints', '/vector/fabricator', '/account/security']
+    ...['/vector', '/vector/inventory', '/vector/inventory/crew', '/vector/blueprints', '/vector/fabricator', '/vector/crews', '/account/security']
       .map(path => content.pageHelp(path, features)),
   ])
   const now = all(FEATURES)
@@ -125,7 +125,12 @@ test('texts promise nothing this build does not have, and use the new names once
   const merged = all(ALL_ON)
   assert.match(merged, /„Meine Crews“/)
   assert.doesNotMatch(merged, /in dieser Version noch nicht|Lots lassen sich noch nicht|noch nicht freigeschaltet|Private Lots gibt es noch nicht/)
-  assert.match(merged, /nur, wenn (die|alle) Crew-Daten vollständig/)
+  assert.match(merged, /„Nicht vorhanden“ zeigt VECTOR erst, wenn der Bestand nachweislich vollständig ist/)
+  assert.doesNotMatch(now, /Niemand in der aktiven Crew besitzt/, 'unknown is never sold as missing')
+  // The full state: removal, switch with release, sign-out ways, archived crews, unassigned entries, LIVE only.
+  for (const text of ['wie viele Lots', 'nicht freigegeben ist', 'beendet nur diesen Browser', 'Archivierte Crews', '„Nicht zugeordnet“', 'nur LIVE']) {
+    assert.ok(now.includes(text), text)
+  }
 })
 
 test('page help: the most specific page wins; unknown pages have none', () => {

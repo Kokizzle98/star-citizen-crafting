@@ -7,7 +7,7 @@ export const CREW_ENTRY_HREF: string | null = '/vector/crews'
 
 export type FeatureState = {
   crewEntryHref: string | null
-  /** Blueprint page with own / available / missing per player; before that "Du", "Crew", "Nicht bekannt". */
+  /** Blueprint page with own / available / unknown per player; before that "Du", "Crew", "Nicht bekannt". */
   playerBlueprints: boolean
   /** RSI profile confirmation can be started in the account. */
   rsiVerification: boolean

@@ -191,6 +191,6 @@ test('every key function keeps its Tab/Enter/Space path (buttons and summaries s
   assert.match(view, /<summary data-key-selected/)
   assert.match(view, /onClick=\{resetFilters\}/)
   assert.match(view, />GLOBAL<\/button>/)
-  assert.match(view, />LOCATION<\/button>/)
+  assert.match(view, />LAGERORT<\/button>/)
   assert.match(view, /id="inventory-search"/)
 })

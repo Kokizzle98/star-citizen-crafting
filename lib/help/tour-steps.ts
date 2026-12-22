@@ -47,13 +47,13 @@ export function buildTour(crew: CrewStatus, features: FeatureState): TourStep[] 
       targets: ['.blueprint-filter-controls'],
       title: 'Blueprints',
       text: features.playerBlueprints
-        ? 'Suche hier nach einem Namen. „Eigene“ besitzt du selbst. „Verfügbar“ besitzt jemand anderes in der aktiven Crew. „Nicht vorhanden“ erscheint nur, wenn die Crew-Daten vollständig sind.'
+        ? 'Suche hier nach einem Namen. „Eigene“ besitzt du selbst. „Verfügbar“ besitzt jemand anderes in der aktiven Crew. „Unbekannt“ heißt: Kein Besitzer ist eingetragen. Das heißt nicht, dass der Blueprint fehlt.'
         : 'Suche hier nach einem Namen. In der Spalte „Besitz“ heißt „Du“: Du besitzt ihn selbst. „Crew“ heißt: Jemand anderes in der aktiven Crew besitzt ihn. „Nicht bekannt“ heißt nicht, dass er fehlt.',
     },
     {
       id: 'inventory', route: '/vector/inventory', targets: ['.inventory-switch', '.inventory-add'],
       title: 'Inventar',
-      text: `„Mein Inventar“ gehört deinem Player, auch ohne Crew. Mit „Lot hinzufügen“ trägst du Material ein. „Crew-Inventar“ zeigt nur an. ${features.privateLots
+      text: `„Mein Inventar“ gehört deinem Player, auch ohne Crew. Mit „Lot hinzufügen“ trägst du Material ein. „Crew-Inventar“ zeigt nur an. Alles hier ist LIVE-Bestand. ${features.privateLots
         ? 'Neue Lots sehen alle Crews dieses Players. Mit „Privat“ siehst nur du das Lot. Die Tour selbst trägt nichts ein.'
         : 'Private Lots gibt es noch nicht: Deine aktive Crew sieht alle deine Lots.'}`,
     },
@@ -70,7 +70,7 @@ export function buildTour(crew: CrewStatus, features: FeatureState): TourStep[] 
     {
       id: 'account-help', route: null, targets: ['#vector-help-button', '.vector-account__trigger'],
       title: 'Konto und Hilfe',
-      text: `Rechts oben öffnest du dein Konto mit den Spielkonten. ${features.rsiVerification
+      text: `Rechts oben öffnest du dein Konto: Spielkonten, automatische Blueprint-Übernahme und Abmelden. ${features.rsiVerification
         ? 'Dort bestätigst du auch dein RSI-Profil.'
         : 'Die Bestätigung deines RSI-Profils ist noch nicht freigeschaltet.'} Unter „? Hilfe“ findest du Anleitungen, Begriffe, Hinweise zu Vector Desktop und diese Tour.`,
     },

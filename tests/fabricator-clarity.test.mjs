@@ -37,7 +37,7 @@ test('recipe and crew stock are collapsed and moved below stats and overall qual
   assert.match(summary, /Materialien gedeckt/)
   // The table, lots and multi-location note live inside the collapsed body.
   const body = recipe.slice(recipe.indexOf('</>}>', recipeAt))
-  for (const needle of ['Materialbedarf', 'LotList', 'Der nutzbare Bestand liegt an mehreren Locations', 'Herstellungszeit laut SCMDB']) {
+  for (const needle of ['Materialbedarf', 'LotList', 'Der nutzbare Bestand liegt an mehreren Lagerorten', 'Herstellungszeit laut SCMDB']) {
     assert.ok(body.includes(needle), needle)
   }
   assert.match(recipe, /recipe\.issues\.length > 0 && \(/, 'recipe warnings stay visible')

@@ -44,9 +44,9 @@
     'Die Qualität muss zwischen 0 und 1000 liegen.',
 
   LOCATION_REQUIRED:
-    'Bitte eine Location auswählen.',
+    'Bitte einen Lagerort auswählen.',
   LOCATION_INVALID:
-    'Die ausgewählte Location ist nicht mehr verfügbar. Bitte eine andere Location auswählen.',
+    'Der ausgewählte Lagerort ist nicht mehr verfügbar. Bitte einen anderen Lagerort auswählen.',
 
   AUTH_REQUIRED:
     'Deine Anmeldung ist nicht mehr gültig. Bitte melde dich erneut an.',

@@ -60,7 +60,7 @@ test('UI gates ownership, confirmation, mutual exclusion, announcements and pend
 
 test('delete confirmation labels controls and manages focus only on open and cancel', () => {
   assert.match(view, /role="group" aria-labelledby=\{`delete-question-\$\{row\.inventory_id\}`\}/)
-  assert.match(view, /<p id=\{`delete-question-\$\{row\.inventory_id\}`\}>Lot #\{row\.inventory_id\} \(\{row\.material\}\) löschen\?<\/p>/)
+  assert.match(view, /<p id=\{`delete-question-\$\{row\.inventory_id\}`\}>Lot #\{row\.inventory_id\} \(\{row\.material\}\) löschen\? \{quantity\}, Qualität \{row\.quality\}, \{row\.location_name\}<\/p>/)
   assert.match(view, /ref=\{editing\.deleteCancelRef\} aria-describedby=\{`delete-question-\$\{row\.inventory_id\}`\}/)
   assert.match(view, /<button type="button" aria-describedby=\{`delete-question-\$\{row\.inventory_id\}`\} disabled=\{editing\.pending\} onClick=\{\(\) => editing\.confirmDelete\(row\)\}/)
   assert.match(view, /useEffect\(\(\) => \{\s*if \(deletingLotId !== null\) \{\s*deleteCancelRef\.current\?\.focus\(\)/)

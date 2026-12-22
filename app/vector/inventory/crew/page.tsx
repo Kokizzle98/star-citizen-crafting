@@ -7,6 +7,7 @@ import { InventoryView } from '@/components/inventory/InventoryView'
 import { CrewStateHint } from '@/components/help/CrewStateHint'
 import { TermHelp } from '@/components/help/TermHelp'
 import { InventorySwitch } from '@/components/inventory/InventorySwitch'
+import { StockChannel } from '@/components/inventory/StockChannel'
 
 export const metadata = {
   title: 'Crew-Inventar',
@@ -36,6 +37,7 @@ export default async function CrewInventoryPage({ searchParams }: Props) {
       </header>
 
       <InventorySwitch active="crew" player={player} />
+      <StockChannel />
 
       <TermHelp ids={['lot', 'private', 'crew']} />
 

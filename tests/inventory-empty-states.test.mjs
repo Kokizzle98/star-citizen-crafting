@@ -15,11 +15,11 @@ test('case 2: crew inventory without lots names the next step', async () => {
   assert.match(page, /result\.rows\.length === 0[\s\S]*noch keine geteilten Lots[\s\S]*„Mein Inventar“ Lots eintragen/)
 })
 
-test('case 3: Location view explains when every lot is in Unbekannt', async () => {
+test('case 3: Lagerort view explains when every lot is in Unbekannt', async () => {
   const view = await read('components/inventory/InventoryView.tsx')
   assert.match(view, /view === 'LOCATION' && rows\.length > 0 && rows\.every\(\(row\) => row\.location_name === 'Unbekannt'\)/)
-  assert.match(view, /Alle Lots liegen in „Unbekannt“, deshalb zeigt die Location-Ansicht nichts anderes als Global/)
-  assert.match(view, /über „Bearbeiten“ eine Location/)
+  assert.match(view, /Alle Lots liegen in „Unbekannt“, deshalb zeigt die Ansicht „Lagerort“ nichts anderes als „Global“/)
+  assert.match(view, /über „Bearbeiten“ einen Lagerort/)
 })
 
 test('case 4: empty filter result names the reset action and its key', async () => {

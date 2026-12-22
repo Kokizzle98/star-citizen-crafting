@@ -96,10 +96,10 @@ export function EditInventoryLotForm({ row, initial, locations, pending, setPend
     <label htmlFor={id('quality')}>Qualität</label>
     <input id={id('quality')} name="quality" inputMode="numeric" defaultValue={row.quality} {...errorProps('quality')} />
     {fieldError('quality')}
-    <label htmlFor={id('location')}>Location</label>
+    <label htmlFor={id('location')}>Lagerort</label>
     <select id={id('location')} name="locationId" defaultValue={row.location_id} {...errorProps('locationId')}>
-      <option value="">Location auswählen</option>
-      {!currentLocationAvailable && <option value={row.location_id}>{row.location_name} (aktuelle Location, nicht verfügbar)</option>}
+      <option value="">Lagerort auswählen</option>
+      {!currentLocationAvailable && <option value={row.location_id}>{row.location_name} (aktueller Lagerort, nicht verfügbar)</option>}
       {locations.map((location) => <option key={location.id} value={location.id}>{location.canonical_name}</option>)}
     </select>
     {fieldError('locationId')}

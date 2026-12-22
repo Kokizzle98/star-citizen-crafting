@@ -133,9 +133,9 @@ export function AddInventoryLotForm({ player, units, locations, fallbackLocation
         {fieldError('quality')}
       </div>
       <div>
-        <label htmlFor="lot-location">Location</label>
+        <label htmlFor="lot-location">Lagerort</label>
         <select id="lot-location" name="locationId" defaultValue={fallbackLocationId} {...errorProps('locationId')}>
-          <option value="">Location auswählen</option>
+          <option value="">Lagerort auswählen</option>
           {locations.map((location) =>
             <option key={location.id} value={location.id}>{location.canonical_name}</option>)}
         </select>

@@ -267,3 +267,80 @@ test('the switch for the automatic takeover', async () => {
   await shot(page, '22-uebernahme-nicht-freigegeben')
   await stack.sql(openWindow)
 })
+
+test('"Nicht zugeordnet": preview and confirmation, the same after a reload and at a switch between two players', async () => {
+  const user = await account('nora')
+  const session = await d.login(user)
+  const [x, y] = await d.sql(`SELECT c.blueprint_id AS id FROM public.scmdb_blueprint_catalog c
+    JOIN public.scmdb_blueprint_datasets s ON s.id = c.dataset_id AND s.status = 'ACTIVE' ORDER BY 1 LIMIT 2`)
+  for (const { id } of [x, y]) await h.ok(session, 'set_blueprint_state_v1', await h.set(session, 'UNASSIGNED', id, 'OWNED'))
+  const one = await h.addPlayer(session, 'N-One')
+
+  // A single player: the entries still have their own choice, and nothing moved by itself.
+  const page = await signIn(user, mobile)
+  const own = async () => (await page.locator('.blueprint-counts div', { hasText: 'Eigene' }).locator('dd').innerText()).trim()
+  await page.goto(`${app}/vector/blueprints`)
+  assert.equal(await own(), '0')
+  await page.getByRole('link', { name: 'Nicht zugeordnet (2)' }).click()
+  await page.getByRole('heading', { name: 'Nicht zugeordnet' }).waitFor()
+  await shot(page, '23-mobil-nicht-zugeordnet')
+  await noOverflow(page, 'entries without a player on a phone')
+  await page.locator('.blueprint-assign__list input').first().check()
+  await page.locator('#blueprint-assign-player').selectOption({ label: 'N-One' })
+  await press(page, 'Vorschau anzeigen')
+  await page.getByRole('heading', { name: 'Vorschau: Zuordnung zu N-One' }).waitFor()
+  assert.equal((await h.state(session)).entries.filter(e => e.game_account_id === null).length, 2, 'the preview changes nothing')
+  await shot(page, '24-mobil-zuordnung-vorschau')
+  await press(page, 'Zuordnung bestätigen')
+  await says(page, '1 Blueprint wurde zugeordnet.')
+
+  const two = await h.addPlayer(session, 'N-Two')
+  for (let round = 0; round < 2; round++) {
+    await page.goto(`${app}/vector/blueprints?player=${one}`)
+    await page.reload()
+    assert.equal(await own(), '1')
+    await page.getByRole('link', { name: /N-Two/ }).click()
+    await page.waitForURL(new RegExp(two))
+    await page.locator('html:not([data-scope-change])').waitFor()
+    await page.waitForFunction(() => document.querySelector('.blueprint-counts dd')?.textContent.trim() === '0')
+    await page.getByRole('link', { name: 'Nicht zugeordnet (1)' }).waitFor()
+  }
+  const entries = (await h.state(session)).entries
+  assert.deepEqual(entries.map(e => e.game_account_id).sort(), [one, null].sort())
+})
+
+test('sign-out: this browser, all devices, and an answer that never came', async () => {
+  const user = await account('sina')
+  const [here, there] = [await signIn(user), await signIn(user, mobile)]
+  const session = await d.login(user)
+  const signOut = async page => {
+    await page.goto(`${app}/vector`)
+    await page.locator('.vector-account__trigger').click()
+    await page.locator('.vector-account__signout button').click()
+  }
+  const signedOut = async page => { await page.goto(`${app}/vector`); await page.waitForURL(/\/login/) }
+
+  // The service does not answer: the page says so and the session is still there.
+  stack.control.refuse = '/logout'
+  try {
+    await signOut(here)
+    await here.getByRole('heading', { name: 'Abmeldung nicht bestätigt' }).waitFor()
+    await shot(here, '25-abmeldung-nicht-bestaetigt')
+  } finally { stack.control.refuse = null }
+  await here.goto(`${app}/vector`)
+  await here.locator('.vector-account__trigger').waitFor()
+
+  await signOut(here)
+  await here.waitForURL(/\/login/)
+  await signedOut(here)
+  await there.reload()
+  await there.locator('.vector-account__trigger').waitFor()
+  await h.state(session)
+
+  await there.goto(`${app}/account/security`)
+  await shot(there, '26-mobil-account-sicherheit')
+  await press(there, 'Auf allen Geräten abmelden')
+  await there.waitForURL(/\/login/)
+  await signedOut(there)
+  await h.fails(session, 'get_blueprint_state_v1', { p_contract_version: 1 }, 'AUTH_REQUIRED', 'RELOGIN')
+})

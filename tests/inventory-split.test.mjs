@@ -44,7 +44,7 @@ test('write controls in the view only exist for own lots on Mein Inventar', () =
   assert.match(src, /const canDelete = own && row\.own/)
   assert.match(src, /Nur ansehen/)
   assert.match(src, /In Mein Inventar bearbeiten/)
-  assert.match(src, /\{own && <td><button type="button" role="switch"/)
+  assert.match(src, /\{own && <td role="cell" data-cell="private"><button type="button" role="switch"/)
   assert.match(src, /aria-label=\{label\}/)
   assert.doesNotMatch(src, /aria-label="Crew-Inventar"/)
 })

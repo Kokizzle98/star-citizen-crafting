@@ -363,9 +363,102 @@ test('phone: both views and the open entry at 320 and 375 pixels', async () => {
       assert.ok(box.x >= 0 && box.x + box.width <= width && box.height >= 40, JSON.stringify(box))
     }
     await shot(page, `06-mobil-${width}-mein-inventar`)
+
+    // Quantity, visibility and the actions of every lot are in the window, nothing scrolls sideways.
+    const reachable = async (locator, what) => {
+      const box = await locator.boundingBox()
+      assert.ok(box && box.width > 0 && box.x >= 0 && box.x + box.width <= width, `${what} at ${width}: ${JSON.stringify(box)}`)
+    }
+    const lots = page.locator('tr[id^="lot-"]')
+    assert.ok(await lots.count() >= 2)
+    for (const lot of await lots.all()) {
+      await reachable(lot.locator('[data-cell="amount"]'), 'quantity')
+      await reachable(lot.getByRole('switch'), 'visibility')
+      await reachable(lot.getByRole('button', { name: 'Bearbeiten' }), 'edit')
+      await reachable(lot.getByRole('button', { name: 'Löschen' }), 'delete')
+      assert.ok(await lot.getByRole('cell').count() >= 6, 'still a table for screen readers')
+    }
+    assert.ok(await page.locator('.vector-inventory-table').evaluateAll(all => all.every(el => el.scrollWidth <= el.clientWidth + 1)))
+    await lots.first().getByRole('button', { name: 'Bearbeiten' }).click()
+    const editor = page.locator('[data-inline-editor]')
+    for (const name of ['Menge', 'Qualität', 'Lagerort']) await reachable(editor.getByLabel(name, { exact: true }), name)
+    await reachable(editor.getByRole('button', { name: 'Speichern' }), 'save')
+    await noOverflow(page, `open editor at ${width}`)
+    await shot(page, `08-mobil-${width}-bearbeiten`)
+    await editor.getByRole('button', { name: 'Abbrechen' }).click()
+
+    // Filters are folded; an active one is named even when folded again.
+    const quality = page.getByLabel('Qualität von')
+    const folded = page.getByRole('button', { name: /^Filter und Sortierung/ })
+    assert.equal(await quality.isVisible(), false)
+    await page.getByLabel('Suche', { exact: true }).waitFor()
+    await folded.click()
+    await quality.fill('1000')
+    await says(page, 'Keine Treffer für diesen Filter.')
+    if (width === 320) await shot(page, '09-mobil-320-filter-offen')
+    await folded.click()
+    assert.equal(await quality.isVisible(), false)
+    await page.getByRole('button', { name: 'Filter und Sortierung (1 aktiv)' }).waitFor()
+    await press(page, 'Filter zurücksetzen')
+    await lots.first().waitFor({ state: 'attached' })
     await page.goto(CREW)
     await open(page)
     await noOverflow(page, `Crew-Inventar at ${width}`)
     await shot(page, `07-mobil-${width}-crew-inventar`)
+  }
+})
+
+test('removing a player: warned with the number of lots, hidden for everybody, nothing moves', async () => {
+  const c = crewHelpers(d, h)
+  const i = inventoryHelpers(d, h)
+  const [a, b] = [await h.account('Weg-One', 'Weg-Two'), await h.account('Weg-Mate')]
+  const [one, two] = a.players
+  const crew = await c.create(b.session, 'Abschied')
+  await h.join(b.session, crew, b.players[0])
+  await c.join(b, crew, a, one)
+  await i.activate(b, crew)
+  await i.add(a.session, one, 10)
+  await i.add(a.session, one, 4, true)
+  await i.add(a.session, two, 22)
+  const [page, mate] = [await signIn(a.user), await signIn(b.user)]
+  assert.equal(await total(mate, CREW), 10)
+
+  await page.goto(`${app}/account/security`)
+  await page.locator('summary[aria-label="Weg-One entfernen"]').click()
+  await says(page, '2 Lots werden ausgeblendet, auch für dich. Den Crews fehlt dann ein geteiltes Lot.')
+  await says(page, 'VECTOR verspricht keine Wiederherstellung.')
+  await shot(page, '10-desktop-player-entfernen')
+  // The number cannot be read: said, not shown as empty.
+  await stack.sql('REVOKE EXECUTE ON FUNCTION public.get_my_inventory_v1(jsonb, jsonb) FROM authenticated')
+  try {
+    await page.reload()
+    await page.locator('summary[aria-label="Weg-One entfernen"]').click()
+    await says(page, 'Der Umfang konnte gerade nicht geladen werden.')
+  } finally {
+    await stack.sql('GRANT EXECUTE ON FUNCTION public.get_my_inventory_v1(jsonb, jsonb) TO authenticated')
+  }
+  await page.setViewportSize(mobile)
+  await page.reload()
+  await page.locator('summary[aria-label="Weg-One entfernen"]').click()
+  await noOverflow(page, 'warning on a phone')
+  await shot(page, '11-mobil-player-entfernen')
+  await press(page, 'Weg-One endgültig entfernen')
+  await says(page, 'Der Player wurde entfernt.')
+
+  assert.equal(await total(page, OWN), 22, 'the other player keeps exactly its own stock')
+  await says(page, '2 Lots gehören zu einem Player, den du entfernt hast.')
+  assert.equal(await page.getByRole('heading', { name: 'Lots ohne Player' }).count(), 0, 'never offered as unassigned')
+  await mate.goto(CREW)
+  await says(mate, 'In dieser Crew gibt es noch keine geteilten Lots.')
+  assert.equal((await stack.sql('SELECT count(*)::int AS n FROM public.inventory WHERE game_account_id = $1', [one]))[0].n, 2, 'kept in the database')
+})
+
+test('both inventory pages say LIVE, also with PTU in the address', async () => {
+  const a = await h.account('Kanal-One')
+  await inventoryHelpers(d, h).add(a.session, a.players[0], 5)
+  const page = await signIn(a.user)
+  for (const url of [OWN, `${OWN}?channel=PTU`, CREW]) {
+    await page.goto(url)
+    await says(page, 'Material von Testservern (PTU) gehört nicht hierher')
   }
 })

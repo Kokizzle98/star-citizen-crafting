@@ -4,6 +4,7 @@ import { PlayerChoice } from '@/components/blueprints/PlayerChoice'
 import { AddInventoryLotForm } from '@/components/inventory/AddInventoryLotForm'
 import { AssignInventoryLots } from '@/components/inventory/AssignInventoryLots'
 import { InventorySwitch } from '@/components/inventory/InventorySwitch'
+import { StockChannel } from '@/components/inventory/StockChannel'
 import { InventoryView } from '@/components/inventory/InventoryView'
 import { TermHelp } from '@/components/help/TermHelp'
 import { getInventoryLocationOptions } from '@/lib/inventory/inventory-form-options'
@@ -41,6 +42,7 @@ export default async function InventoryPage({ searchParams }: Props) {
       </header>
 
       <InventorySwitch active="own" player={named} />
+      <StockChannel />
 
       <TermHelp ids={['player', 'lot', 'private']} />
 
@@ -66,7 +68,7 @@ export default async function InventoryPage({ searchParams }: Props) {
         <div data-crew-data key={player.id}>
           {metadata.available && locations.ok
             ? <AddInventoryLotForm player={player} units={metadata.units} locations={locations.locations} fallbackLocationId={locations.fallbackLocationId} />
-            : <p role="status">Materialien oder Locations konnten nicht geladen werden. Lot hinzufügen ist gerade nicht verfügbar. Lade die Seite neu.</p>}
+            : <p role="status">Materialien oder Lagerorte konnten nicht geladen werden. Lot hinzufügen ist gerade nicht verfügbar. Lade die Seite neu.</p>}
           <AssignInventoryLots rows={own.unassigned} player={player} units={metadata.units} />
           {own.rows.length === 0
             ? <p>{player.handle} hat noch kein Material im Inventar. Lege mit „Lot hinzufügen“ das erste an.</p>

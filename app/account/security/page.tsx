@@ -2,7 +2,9 @@ import Link from 'next/link'
 import { requireUser } from '@/lib/auth/authorization'
 import { RsiVerificationDialog } from '@/components/account/RsiVerificationDialog'
 import { LinkRSIButton } from '@/components/account/LinkRSIButton'
+import { getOwnInventory } from '@/lib/inventory/inventory-read'
 import { confirmationText, parseAccountState, playerErrorText } from '@/lib/players/player-state'
+import { removalInventoryText, type RemovalLots } from '@/lib/players/player-removal'
 import { VERIFICATION_HELP_PATH, parseDisputes, verificationText } from '@/lib/players/rsi-verification'
 import { uuid7 } from '@/lib/uuid7'
 import { addPlayer, disconnectDesktop, revokePlayer, setBlueprintSync } from './actions'
@@ -12,7 +14,7 @@ export const metadata = { title: 'Account & Sicherheit | VECTOR' }
 
 const SUCCESS: Record<string, string> = {
   angelegt: 'Der Player wurde angelegt.',
-  entfernt: 'Der Player wurde entfernt. Seine Blueprints bleiben gespeichert, sind aber für keine Crew mehr sichtbar.',
+  entfernt: 'Der Player wurde entfernt. Seine Blueprints und Lots bleiben gespeichert, sind aber für niemanden mehr sichtbar.',
   'sync-an': 'Die automatische Übernahme ist eingeschaltet. Sie gilt für Funde ab jetzt.',
   'sync-aus': 'Die automatische Übernahme ist ausgeschaltet. Dein Bestand bleibt unverändert.',
   getrennt: 'Vector Desktop wurde auf allen Geräten abgemeldet. Blueprint-Sync und Player sind dort sofort gesperrt.',
@@ -36,6 +38,12 @@ export default async function AccountSecurityPage({ searchParams }: Props) {
   const account = state.error ? null : parseAccountState(state.data)
   const active = account?.players.filter((player) => player.active) ?? []
   const revoked = account?.players.filter((player) => !player.active) ?? []
+  // What removing a player would hide. A failed count is said, never shown as 0.
+  const lots = new Map<string, RemovalLots>(await Promise.all(active.map(async (player) => {
+    const own = await getOwnInventory(player.id)
+    return [player.id, own.status === 'success' && own.player?.id === player.id
+      ? { total: own.rows.length, shared: own.rows.filter((row) => !row.is_private).length } : null] as const
+  })))
   const details = new Map(accounts.data?.map((row) => [row.id as string, row]))
   const verification = process.env.RSI_VERIFICATION_ENABLED === 'true'
   // Reading this list also counts as informing the owner about a dispute.
@@ -80,7 +88,10 @@ export default async function AccountSecurityPage({ searchParams }: Props) {
                 <p>
                   Das lässt sich nicht rückgängig machen. Der Player verlässt alle Crews und bekommt keine neuen
                   Blueprints mehr. Legst du denselben Handle später neu an, beginnt er leer.
-                  {details.get(player.id)?.is_primary && ' Das ist dein Hauptplayer: Ohne ihn kannst du keine Materialien im Lager eintragen.'}
+                </p>
+                <p className="account-security__warning">
+                  <strong>Inventar von {player.handle}:</strong> {removalInventoryText(lots.get(player.id) ?? null)}{' '}
+                  {lots.get(player.id)?.total !== 0 && <Link href={`/vector/inventory?player=${player.id}`}>Inventar vorher ansehen</Link>}
                 </p>
                 <form action={revokePlayer}>
                   <input type="hidden" name="operation" value={uuid7()} />
