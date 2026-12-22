@@ -44,11 +44,12 @@ export function parseAccountState(data: unknown): AccountState | null {
 
 /**
  * The player a page works with. One player needs no choice, several players are
- * never guessed: without a valid choice the result is null.
+ * never guessed: without a valid choice the result is null. Entries without a
+ * player stay reachable as a choice of their own for as long as there are any.
  */
-export function selectTarget(players: Player[], requested: unknown): PlayerTarget | null {
+export function selectTarget(players: Player[], requested: unknown, hasUnassigned: boolean): PlayerTarget | null {
   const active = players.filter((player) => player.active)
-  if (active.length === 0) return UNASSIGNED
+  if (active.length === 0 || (requested === UNASSIGNED && hasUnassigned)) return UNASSIGNED
   if (active.length === 1) return active[0].id
   return active.find((player) => player.id === requested)?.id ?? null
 }
@@ -56,10 +57,17 @@ export function selectTarget(players: Player[], requested: unknown): PlayerTarge
 /** Always shown next to a handle. It never decides about crew or blueprints. */
 export const confirmationText = (confirmed: boolean) => confirmed ? 'bestätigt' : 'unbestätigt'
 
-/** Holders per blueprint id, without the selected player. Null unless complete. */
-export function parseCrewView(data: unknown, datasetVersion: string): Record<string, string[]> | null {
-  if (!object(data) || data.contract_version !== 1 || data.complete !== true || !Array.isArray(data.blueprints) ||
-    !object(data.catalog) || data.catalog.dataset !== datasetVersion) return null
+/**
+ * Known holders per blueprint id, without the selected player. `complete` is
+ * true only when the server vouches for complete holdings and answers for the
+ * catalog shown; blueprint ids stay valid across catalogs, so known holders
+ * count either way.
+ */
+export function parseCrewView(
+  data: unknown, datasetVersion: string,
+): { holders: Record<string, string[]>; complete: boolean } | null {
+  if (!object(data) || data.contract_version !== 1 || typeof data.complete !== 'boolean' ||
+    !Array.isArray(data.blueprints)) return null
   const holders: Record<string, string[]> = {}
   for (const b of data.blueprints) {
     if (!object(b) || !uuid(b.blueprint_id) || !Array.isArray(b.holders)) return null
@@ -71,7 +79,8 @@ export function parseCrewView(data: unknown, datasetVersion: string): Record<str
     }
     if (names.length > 0) holders[b.blueprint_id] = names
   }
-  return holders
+  const complete = data.complete && object(data.catalog) && data.catalog.dataset === datasetVersion
+  return { holders, complete }
 }
 
 const MESSAGES: Record<string, string> = {

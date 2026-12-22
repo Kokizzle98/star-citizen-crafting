@@ -13,7 +13,7 @@ export const metadata = { title: 'Account & Sicherheit | VECTOR' }
 const SUCCESS: Record<string, string> = {
   angelegt: 'Der Player wurde angelegt.',
   entfernt: 'Der Player wurde entfernt. Seine Blueprints bleiben gespeichert, sind aber für keine Crew mehr sichtbar.',
-  getrennt: 'Vector Desktop wurde abgemeldet und verliert den Zugriff auf dein Konto.',
+  getrennt: 'Vector Desktop wurde auf allen Geräten abgemeldet. Blueprint-Sync und Player sind dort sofort gesperrt.',
 }
 
 const verifiedOn = (value: unknown) => typeof value === 'string'
@@ -27,7 +27,7 @@ export default async function AccountSecurityPage({ searchParams }: Props) {
     supabase.from('user_identities').select('provider_code,handle,verification_status').eq('user_id', user.id),
     supabase.rpc('get_blueprint_state_v1', { p_contract_version: 1 }),
     supabase.from('game_accounts').select('id,is_primary,last_verified_at').eq('user_id', user.id).is('revoked_at', null),
-    supabase.auth.oauth.listGrants().catch(() => ({ data: null })),
+    supabase.auth.oauth.listGrants().catch(() => ({ data: null, error: true })),
     supabase.rpc('get_player_disputes_v1', { p_contract_version: 1 }),
   ])
   const citizen = identities.data?.find((i) => i.provider_code === 'CITIZEN_ID' && i.verification_status === 'VERIFIED')
@@ -106,16 +106,25 @@ export default async function AccountSecurityPage({ searchParams }: Props) {
       {!citizen && <LinkRSIButton enabled={process.env.CITIZEN_ID_ENABLED === 'true'} />}
 
       <h2>Anmeldungen</h2>
+      <p>
+        Eine Abmeldung beendet die Sitzung. Seiten von VECTOR, Player und Blueprint-Sync sind danach sofort gesperrt. Ein
+        schon ausgestellter Zugriffsschlüssel kann andere Funktionen deines Kontos noch nutzen, bis er abläuft. Das
+        dauert in der Regel höchstens eine Stunde.
+      </p>
+      {grants.error && <p role="alert">Ob Vector Desktop angemeldet ist, konnte nicht geladen werden.</p>}
       {(grants.data ?? []).map((grant) => (
         <form action={disconnectDesktop} key={grant.client.id}>
           <input type="hidden" name="client" value={grant.client.id} />
-          <p>{grant.client.name} hat Zugriff auf dein Konto.</p>
+          <p>
+            {grant.client.name} hat Zugriff auf dein Konto. Hier meldest du es auf allen Geräten ab, deine Browser bleiben
+            angemeldet. Ein einzelnes Gerät meldest du in {grant.client.name} auf diesem Gerät ab.
+          </p>
           <button type="submit">{grant.client.name} abmelden</button>
         </form>
       ))}
       <form action="/auth/signout" method="post">
         <input type="hidden" name="scope" value="global" />
-        <p>Beendet die Anmeldung in jedem Browser und in Vector Desktop.</p>
+        <p>Beendet die Anmeldung in jedem Browser und in Vector Desktop. „Abmelden“ im Kontomenü beendet nur diesen Browser.</p>
         <button type="submit">Auf allen Geräten abmelden</button>
       </form>
     </section>

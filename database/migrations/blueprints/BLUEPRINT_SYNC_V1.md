@@ -2,17 +2,21 @@
 
 Contract of `002_player_blueprint_sync_v1.sql`. Status: repository migration, **not applied to any hosted
 database**. The shared draft it implements (`AUTH_BLUEPRINT_SYNC` v0.6 with G1, G2 and G3) is PROPOSED;
-this file does not freeze it. The web pages and the migration belong together: deploy neither alone.
+this file does not freeze it. The web pages and the migration belong together; order and way back: `README.md`.
 
 ## Rules
 
 - One state per account, player and blueprint: `OWNED` or `REMOVED_BY_USER`. No entry means *not known*.
-- The new state starts empty. `user_blueprint_ownership` is neither read, migrated, changed nor deleted.
+- The new state starts empty. The rows of `user_blueprint_ownership` are neither migrated, changed nor deleted, and
+  after the switch no application role can read or write them.
 - Players are rows of `game_accounts`. A name typed by the user never confirms anything, and nothing here
   asks for a confirmation (see `../identity/README.md`).
 - A crew sees every owned blueprint of each player that joined it. Joining is decided per player by its
   owner and needs the user's membership of the crew. Leaving, or revoking a player, ends it at once.
-- *Missing* is only stated when the crew view says `complete: true` for the catalog shown.
+- An entry without a player stays the user's own and reachable for as long as it exists. Only the user moves it, on
+  purpose, to one own active player. No crew sees it before that.
+- Known owners always count. *Missing* is only stated when the crew view says `complete: true` for the catalog shown;
+  otherwise the blueprint is *unknown*.
 - A removed blueprint never comes back by itself; only the web user can add it again on purpose.
 - All tables are closed to application roles. The caller always comes from the session, never from a parameter.
 
@@ -25,10 +29,11 @@ this file does not freeze it. The web pages and the migration belong together: d
 | `commit_blueprint_import_v1` | yes | yes | one automatic LIVE acquisition |
 | `get_crew_blueprint_view_v1` | yes | yes | holders in one crew, seen as one own player |
 | `end_desktop_session_v1` | yes | no | sign-out of the desktop client |
-| `set_blueprint_state_v1`, `set_player_crew_membership_v1`, `create_player_v1`, `revoke_player_v1` | no | yes | explicit changes by the user |
+| `set_blueprint_state_v1`, `set_player_crew_membership_v1`, `create_player_v1`, `revoke_player_v1`, `move_blueprint_state_v1` | no | yes | explicit changes by the user |
 
-`mark_blueprint_owned`, `unmark_blueprint_owned` and `get_active_crew_blueprint_status` keep their signature
-and use the new state.
+`mark_blueprint_owned`, `unmark_blueprint_owned` and `get_active_crew_blueprint_status` keep their signature and
+always answer `CLIENT_UPGRADE_REQUIRED`. A web version from before the switch reads the previous table directly, so
+it would confirm changes that it can never show.
 
 Call: `POST /rest/v1/rpc/<name>` with the publishable key as `apikey` and the user's access token as bearer.
 
@@ -119,6 +124,24 @@ one user can have several players in different crews. This is an addition to G2 
 `confirmed` is derived from the current check of the RSI profile. It is a label: it never adds or removes a
 holder. Unknown, archived and foreign crews and foreign players all answer `CREW_ACCESS_DENIED`.
 
+`complete` is always `false` in this version. Nothing records whether a player has entered everything, so an empty
+list of holders means *no known holder*, not *nobody has it*. An active catalog says nothing about that. The field
+stays in the contract; a later version may set it once there is a reliable source.
+
+### Assign entries without a player (web only)
+
+```json
+{ "p_contract_version": 1, "p_operation_id": "01a29b91-7c62-7de2-98ea-978bc11ce309", "p_expected_revision": 3,
+  "p_from_game_account_id": "UNASSIGNED", "p_to_game_account_id": "a7053f50-956b-4b52-8f4e-300a90c1d63c",
+  "p_blueprint_ids": ["989d4eac-81af-4992-9414-fd0e1415cc42"] }
+```
+
+The answer has the form of *Commit*, with one result per blueprint: `ACCEPTED` / `MOVED`, or `REJECTED` with
+`TARGET_STATE_EXISTS` (the player has an entry already, also a removed one; both stay as they are) or `NOT_FOUND` (no
+owned entry without a player). An accepted entry is moved, not copied, and keeps its origin. At most 2000 per call. Any
+other source than `UNASSIGNED` is `TARGET_NOT_ALLOWED`; a foreign or revoked player is `LINK_NOT_ALLOWED` or
+`LINK_REVOKED`. Repetition works as in *Commit*. There is no way back to `UNASSIGNED` and no move between players.
+
 ## Errors
 
 HTTP 400, or 403 for `AUTH_REQUIRED` (401 without any token), with `message` = code, `hint` = action and
@@ -143,8 +166,19 @@ next call, not when the access token expires. A session from an OAuth client cou
 `private.blueprint_desktop_client`. That table starts empty, so no desktop session works before it is filled.
 The device link for assets is no Supabase session and never reaches these functions.
 
-A desktop token remains an ordinary user token for everything outside this contract, under the existing row
-policies, until it expires. The desktop client must sign out with `end_desktop_session_v1` and then delete its
+An access token remains an ordinary user token for everything outside this contract, under the existing row
+policies, until it expires (one hour by default), also after sign-out. What ends what:
+
+| Action | Ends |
+| --- | --- |
+| "Abmelden" | this browser session |
+| "Auf allen Geräten abmelden" | every browser and every desktop session of the account |
+| "Vector Desktop abmelden" on the security page | the consent, and with it the desktop on **every** device; browsers stay |
+| `end_desktop_session_v1` | the one desktop session that calls it |
+| Withdrawing a device link | asset access of that device only |
+
+The web shows a sign-out as done only after Supabase Auth confirmed it. Without an answer the browser keeps its session
+and offers a repetition. If this session had already ended, "all devices" is reported as not done. The desktop client must sign out with `end_desktop_session_v1` and then delete its
 tokens.
 
 ## Alignment with draft v0.6
@@ -155,7 +189,9 @@ tokens.
 | BS-CLI-02 (§16) | the client prepares per acquisition, not per display or rescan |
 | AS-38 | commit without a pin of an own prepare call stays refused |
 | Payload | no fields of the dropped transition for old data; one entry; `p_readd_refs` empty |
-| G2 §7.1 | request with player, holders with `confirmed`, `complete` and `catalog` added |
+| G2 §7.1 | request with player, holders with `confirmed`, `complete` (always `false` for now) and `catalog` added |
+| §7.6 | `move_blueprint_state_v1` with source `UNASSIGNED` only |
+| BS-CUT-01 | **deviates**: no previous row is taken over and the previous functions refuse instead of using the new state, because the previous web also reads the table directly |
 
 ## Not included
 

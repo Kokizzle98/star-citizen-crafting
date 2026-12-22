@@ -6,15 +6,15 @@ import { fetchRsiProfile } from '@/lib/players/rsi-profile'
 import { verificationResult, type VerificationCode, type VerificationResult } from '@/lib/players/rsi-verification'
 
 // The clear code travels only in the answer of startVerification. It is never
-// put into an address, a log or an error. The switch RSI_VERIFICATION_ENABLED
-// is off by default.
+// put into an address, a log or an error. RSI_VERIFICATION_ENABLED only saves
+// calls: the database has its own switch and refuses every step while it is off.
 
 const enabled = () => process.env.RSI_VERIFICATION_ENABLED === 'true'
 
 export async function startVerification(
   player: string,
 ): Promise<{ code: VerificationCode } | { error: VerificationResult }> {
-  if (!enabled()) return { error: 'DISABLED' }
+  if (!enabled()) return { error: 'VERIFICATION_DISABLED' }
   const { data, error } = await createSupabaseServerClient().rpc('start_player_verification_v1', {
     p_contract_version: 1, p_game_account_id: player,
   })
@@ -34,6 +34,7 @@ export async function cancelVerification(requestId: string): Promise<void> {
 }
 
 export async function requestManualVerification(requestId: string): Promise<VerificationResult | 'REQUESTED'> {
+  if (!enabled()) return 'VERIFICATION_DISABLED'
   const { error } = await createSupabaseServerClient().rpc('request_manual_verification_v1', {
     p_contract_version: 1, p_request_id: requestId,
   })
@@ -42,7 +43,7 @@ export async function requestManualVerification(requestId: string): Promise<Veri
 
 /** One click, one read of the public profile. The database decides. */
 export async function checkVerification(requestId: string): Promise<VerificationResult> {
-  if (!enabled()) return 'DISABLED'
+  if (!enabled()) return 'VERIFICATION_DISABLED'
   try {
     const supabase = createSupabaseServerClient()
     const { data: { user } } = await supabase.auth.getUser() // verifies the access token

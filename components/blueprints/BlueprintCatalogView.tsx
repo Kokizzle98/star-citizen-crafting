@@ -22,6 +22,7 @@ import {
   blueprintGearLabel,
   blueprintSuggestedNameMessage,
   blueprintTypeLabel,
+  blueprintUnknownNotice,
 } from '@/lib/blueprints/blueprint-messages'
 import {
   BLUEPRINT_DISPLAY_STEP,
@@ -97,7 +98,7 @@ function StatusCell({ status, nicknames, available, complete }: {
       <span className="blueprint-status__crew">{nicknames.join(', ')}</span>
     </>
   }
-  return <span className="blueprint-status blueprint-status--unknown"><span aria-hidden="true">○</span> {complete ? 'Nicht vorhanden' : 'Nicht bekannt'}</span>
+  return <span className="blueprint-status blueprint-status--unknown"><span aria-hidden="true">○</span> {complete ? 'Nicht vorhanden' : 'Unbekannt'}</span>
 }
 
 function ReviewNote({ row }: { row: BlueprintListRow }) {
@@ -116,14 +117,16 @@ function ReviewNote({ row }: { row: BlueprintListRow }) {
 export function BlueprintCatalogView({ rows, own, crew, currentUserId, loadedAt }: {
   rows: BlueprintCatalogRow[]
   /** null when no player is selected or the own state could not be read. */
-  own: { target: string; states: BlueprintStates; revision: number } | null
+  own: { target: string; states: BlueprintStates; revision: number; addable: boolean } | null
   crew: CrewBlueprintResult
   currentUserId: string
   loadedAt: number
 }) {
   const ownershipAvailable = own !== null
-  // Only a complete crew view allows a statement about missing blueprints.
-  const crewComplete = ownershipAvailable && crew.status === 'success'
+  // Known holders always count. Only a complete crew view allows a statement
+  // about missing blueprints; without it they are unknown.
+  const crewKnown = ownershipAvailable && crew.status === 'success'
+  const crewComplete = crewKnown && crew.complete
   const [states, setStates] = useState(() => own
     ? initialStates(own.states, currentUserId, own.target, loadedAt)
     : new Map<string, BlueprintStates[string]>())
@@ -179,9 +182,13 @@ export function BlueprintCatalogView({ rows, own, crew, currentUserId, loadedAt 
     setLimit(BLUEPRINT_DISPLAY_STEP)
   }
 
+  function changeable(id: string) {
+    return own !== null && (own.addable || states.get(id) === 'OWNED')
+  }
+
   async function toggleOwnership(row: BlueprintListRow) {
     const id = row.blueprint_id
-    if (!own || pendingRef.current.has(id)) return
+    if (!own || pendingRef.current.has(id) || !changeable(id)) return
     pendingRef.current.add(id)
     setPendingIds(new Set(pendingRef.current))
     setAnnouncement(null)
@@ -231,9 +238,11 @@ export function BlueprintCatalogView({ rows, own, crew, currentUserId, loadedAt 
 
     <dl className="blueprint-counts">
       <div><dt>Eigene</dt><dd>{ownershipAvailable ? counts.SELF : BLUEPRINT_COUNT_UNAVAILABLE}</dd></div>
-      <div><dt>Verfügbare</dt><dd>{crewComplete ? counts.CREW : BLUEPRINT_COUNT_UNAVAILABLE}</dd></div>
-      <div><dt>Nicht vorhanden</dt><dd>{crewComplete ? counts.UNKNOWN : BLUEPRINT_COUNT_UNAVAILABLE}</dd></div>
+      <div><dt>Verfügbare</dt><dd>{crewKnown ? counts.CREW : BLUEPRINT_COUNT_UNAVAILABLE}</dd></div>
+      <div><dt>Nicht vorhanden</dt><dd>{crewComplete || (crewKnown && counts.UNKNOWN === 0) ? counts.UNKNOWN : BLUEPRINT_COUNT_UNAVAILABLE}</dd></div>
     </dl>
+    {crewKnown && !crewComplete && counts.UNKNOWN > 0 &&
+      <p className="blueprint-notice">{blueprintUnknownNotice(counts.UNKNOWN)}</p>}
 
     <div className="inventory-filter-controls blueprint-filter-controls" role="group" aria-label="Blueprints durchsuchen, filtern und sortieren">
       <div className="inventory-filter-controls__field inventory-filter-controls__search">
@@ -273,8 +282,8 @@ export function BlueprintCatalogView({ rows, own, crew, currentUserId, loadedAt 
           onChange={(event) => updateFilters({ ownership: event.target.value as BlueprintFilters['ownership'] })}>
           <option value="">Alle</option>
           <option value="SELF">Eigene</option>
-          {crewComplete && <option value="CREW">Verfügbare</option>}
-          <option value="UNKNOWN">{crewComplete ? 'Nicht vorhanden' : 'Nicht bekannt'}</option>
+          {crewKnown && <option value="CREW">Verfügbare</option>}
+          <option value="UNKNOWN">{crewComplete ? 'Nicht vorhanden' : 'Unbekannt'}</option>
         </select>
       </div>
 
@@ -350,7 +359,7 @@ export function BlueprintCatalogView({ rows, own, crew, currentUserId, loadedAt 
                     aria-label={`${removed ? 'Wieder aufnehmen' : 'Besitze ich'}: ${row.displayName}`}
                     aria-busy={pending || undefined}
                     aria-disabled={pending || undefined}
-                    disabled={!ownershipAvailable}
+                    disabled={!changeable(row.blueprint_id)}
                     onClick={() => { void toggleOwnership(row) }}>
                     {pending
                       ? 'Speichert…'

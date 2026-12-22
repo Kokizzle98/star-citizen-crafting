@@ -4,7 +4,7 @@ import test from 'node:test'
 import ts from 'typescript'
 import { createSyncDriver } from './blueprint-sync-fixture.mjs'
 import { helpers } from './blueprint-sync-scenarios.mjs'
-import { verificationHelpers, verificationScenarios } from './rsi-verification-scenarios.mjs'
+import { LONG_ON, verificationHelpers, verificationScenarios } from './rsi-verification-scenarios.mjs'
 
 const read = path => readFile(new URL(`../${path}`, import.meta.url), 'utf8')
 
@@ -13,6 +13,11 @@ test('RSI profile check: database contract', async t => {
   t.after(() => d.close())
   const h = helpers(d)
   const v = verificationHelpers(d, h)
+  await t.test('the migration leaves the check switched off', async () => {
+    assert.deepEqual(await d.sql('SELECT enabled_since, response_period FROM private.player_verification_settings'),
+      [{ enabled_since: null, response_period: null }])
+  })
+  await v.since(LONG_ON)
   for (const [name, run] of Object.entries(verificationScenarios)) await t.test(name, () => run(d, h, v))
 
   // The existing inventory function is taken unchanged from its migration. With

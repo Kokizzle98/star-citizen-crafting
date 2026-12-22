@@ -62,6 +62,7 @@ There is no scheduler. Without new requests, expired rows stay longer.
 | `RECHECK`, `PROOF_RECORDED`, `CLARIFICATION`, `CONFLICT` | see disputes | see disputes |
 | `VERIFICATION_CLOSED`, `VERIFICATION_EXPIRED` | code no longer valid | new code |
 | `RATE_LIMITED` | too many attempts | wait |
+| `VERIFICATION_DISABLED` | switched off | nothing; not needed for blueprints or crews |
 
 A lost answer is harmless: the page shows the stored status, otherwise the user requests a new code.
 
@@ -92,11 +93,33 @@ reviewer's own players uses. Removing the row works at the next call.
 
 A changed handle or a revoked player ends an open request at once. A new handle is a new player.
 
-## Switch off
+## Switches
 
-`RSI_VERIFICATION_ENABLED` is off unless it is exactly `true`. Without it no code is issued and no profile is
-read; existing confirmations stay. When RSI changes its page, checks answer `UNREADABLE` and nobody is
-confirmed by mistake: switch off, adapt `lib/players/rsi-profile.ts` and its tests, switch on.
+Two switches, both off by default. Both must be on; the one in the database decides.
+
+| Switch | Effect while off |
+| --- | --- |
+| `private.player_verification_settings.enabled_since` (empty, in the future, or no row) | the database refuses with `VERIFICATION_DISABLED`, whoever calls |
+| `RSI_VERIFICATION_ENABLED` is not exactly `true` | the web offers no check and no reviewer page, and reads no profile |
+
+Refused while the database switch is off: requesting a code, starting and finishing a check, asking for a manual check,
+listing and deciding manual checks, and the one inner function that sets `VERIFIED`. Periods of disputes do not run and
+settle nothing. Application roles have no write access to the player table or to the switch.
+
+Still possible, because it only protects or removes: cancelling a request, reading disputes, revoking a player. Existing
+confirmations stay valid, and so does `player_sale_check`. Sign-in, blueprints, sync and crews need no confirmation.
+
+- Switch on (own approval per environment): `UPDATE private.player_verification_settings SET enabled_since = now();`
+- Switch off: `UPDATE private.player_verification_settings SET enabled_since = NULL;` A check that is running finishes
+  before or is refused.
+- Codes from before the last switch-on are void, and dispute periods start again at that time.
+
+The switch does not bind someone who may write to the tables directly as database owner.
+
+When RSI changes its page, checks answer `UNREADABLE` and nobody is confirmed by mistake: switch off, adapt
+`lib/players/rsi-profile.ts` and its tests, switch on.
+
+There is no way back script for this migration. While it is switched off it changes nothing for users.
 
 ## Before public use
 

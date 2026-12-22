@@ -39,8 +39,60 @@ test('consent needs a decision, is never cached or framed, and signs nobody out 
   assert.match(page, /action=\{denyDesktop\}/)
   assert.match(actions, /isDesktopCallback/)
   for (const header of [/no-store/, /no-referrer|same-origin/, /DENY/, /frame-ancestors 'none'/]) assert.match(config, header)
-  assert.match(signout, /'global'/)
-  assert.match(signout, /'local'/)
+  assert.match(signout, /=== 'global' \? 'global' : 'local'/)
+})
+
+const { signOut } = await load(transpile(await read('lib/auth/sign-out.ts')))
+
+test('a sign-out counts only once the server confirmed it', async () => {
+  const run = async (scope, answers) => {
+    const calls = []
+    const answer = async (name, value) => {
+      calls.push(name)
+      if (value instanceof Error) throw value
+      return value
+    }
+    const session = { access_token: 'synthetic' }
+    const result = await signOut({ auth: {
+      getSession: () => answer('read', answers.read ?? { data: { session }, error: null }),
+      admin: { signOut: (token, asked) => answer(`server ${token} ${asked}`, answers.server ?? { data: null, error: null }) },
+      signOut: options => answer(`cookies ${options.scope}`, { error: null }),
+    } }, scope)
+    return [result, calls]
+  }
+  const gone = code => ({ data: { session: null }, error: code && { code } })
+  for (const scope of ['local', 'global']) {
+    const ended = scope === 'global' ? 'ENDED' : 'DONE'
+    const server = `server synthetic ${scope}`
+    assert.deepEqual(await run(scope, {}), ['DONE', ['read', server, 'cookies local']])
+    // Nothing confirmed: no success, and the browser keeps its session for a retry.
+    for (const failure of [new Error('network'), ...['unexpected_failure', 'over_request_rate_limit', 'bad_jwt', undefined]
+      .map(code => ({ data: null, error: { code, message: 'internal detail' } }))]) {
+      assert.deepEqual(await run(scope, { server: failure }), ['FAILED', ['read', server]])
+    }
+    assert.deepEqual(await run(scope, { read: new Error('network') }), ['FAILED', ['read']])
+    assert.deepEqual(await run(scope, { read: gone('unexpected_failure') }), ['FAILED', ['read']])
+    // This session was over before: enough here, but no proof for other devices.
+    assert.deepEqual(await run(scope, { server: { data: null, error: { name: 'AuthSessionMissingError' } } }),
+      [ended, ['read', server, 'cookies local']])
+    for (const code of [null, 'refresh_token_not_found']) {
+      assert.deepEqual(await run(scope, { read: gone(code) }), [ended, ['read']])
+    }
+  }
+})
+
+test('the pages say what a sign-out reaches, and an unconfirmed one can be repeated', async () => {
+  const [route, failed, security] = await Promise.all(
+    ['app/auth/signout/route.ts', 'app/abmeldung/page.tsx', 'app/account/security/page.tsx'].map(read))
+  assert.match(route, /result === 'DONE' \? '\/login'/)
+  assert.doesNotMatch(route, /message/, 'no technical detail reaches the browser')
+  assert.match(failed, /nicht bestätigt/)
+  assert.match(failed, /action="\/auth\/signout"/)
+  assert.match(failed, /name="scope" value="global"/)
+  assert.doesNotMatch(failed, /requireUser|supabase/i, 'works while the sign-in service does not answer')
+  assert.match(security, /höchstens eine Stunde/)
+  assert.match(security, /auf allen Geräten ab/)
+  assert.doesNotMatch(security, /verliert den Zugriff/)
 })
 
 test('the RSI check carries its instructions, limits and help in the dialog', async () => {

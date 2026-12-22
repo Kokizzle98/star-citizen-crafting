@@ -16,7 +16,9 @@ node --test tests/integration/blueprint-sync/run.mjs
 - `VECTOR_AUTH_DIR`: directory with the program `auth` and its `migrations`, from the releases of
   `supabase/auth` (used: 2.200.0).
 
-`stack.mjs` can also be imported to run the web app against it.
+The last test makes the switch from the previous version live behind PostgREST, with writes running during it.
+
+`stack.mjs` can also be imported to run the web app against it; `previous: true` starts it before migration 002.
 
 What it does not show: the behaviour of a hosted project, its settings and its Auth version. The public RSI
 profile is always simulated.

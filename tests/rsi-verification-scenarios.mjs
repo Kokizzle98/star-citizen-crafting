@@ -13,6 +13,8 @@ export function verificationHelpers(d, h) {
   const caller = (account, request) => ({
     p_user_id: account.user.id, p_session_id: account.session.sessionId, p_request_id: request.request_id })
   const v = {
+    /** The operator's switch; tests with a proof turn it on first. */
+    since: at => d.sql('UPDATE private.player_verification_settings SET enabled_since = $1::timestamptz', [at]),
     start: (session, player) => h.ok(session, 'start_player_verification_v1', { ...v1, p_game_account_id: player }),
     begin: (account, request) => d.serverRpc('begin_rsi_profile_check_v1', caller(account, request)),
     finish: (account, request, handle, lines, outcome = 'PROFILE') => d.serverRpc('finish_rsi_profile_check_v1', {
@@ -63,7 +65,75 @@ export function verificationHelpers(d, h) {
 const unverified = { status: 'UNVERIFIED', method: 'NONE', is_primary: false, dated: false }
 const verified = { status: 'VERIFIED', method: 'RSI_PROFILE_VERIFICATION', is_primary: false, dated: true }
 
+export const LONG_ON = '2000-01-01T00:00:00Z'
+
 export const verificationScenarios = {
+  async 'switched off, nobody gets confirmed, whoever calls which function'(d, h, v) {
+    const [open, manual] = [await h.account('Synth-Off-Open'), await h.account('Synth-Off-Manual')]
+    const [ro, rm] = [await v.start(open.session, open.players[0]), await v.start(manual.session, manual.players[0])]
+    await v.technical(open, ro)
+    await v.technical(manual, rm)
+    await h.ok(manual.session, 'request_manual_verification_v1', { ...v1, p_request_id: rm.request_id })
+    const reviewer = await v.reviewer()
+    const { a: confirmed, b: rival } = await v.rivals('Synth-Off-Rivals')
+    const kept = await h.account('Synth-Off-Kept')
+    assert.equal(await v.prove(kept), 'VERIFIED')
+    assert.equal(await v.prove(rival), 'RECHECK')
+    assert.equal(await v.prove(confirmed), 'PROOF_RECORDED')
+    await d.sql(`UPDATE public.player_verification_dispute_parties SET informed_at = now() - interval '1 year'
+      WHERE game_account_id = $1`, [rival.players[0]])
+
+    const everything = () => d.sql('SELECT id, verification_status, verified_at FROM public.game_accounts ORDER BY id')
+    const events = async () => (await d.sql('SELECT count(*)::int AS n FROM public.player_verification_events'))[0].n
+    const [rows, count] = [await everything(), await events()]
+    const off = 'VERIFICATION_DISABLED'
+    try {
+      for (const setting of [null, '2999-01-01T00:00:00Z', 'no row']) {
+        if (setting === 'no row') await d.sql('DELETE FROM private.player_verification_settings')
+        else await v.since(setting)
+        const fresh = await h.account(`Synth-Off-New-${String(setting).slice(0, 4).replace(' ', '')}`)
+        await h.fails(fresh.session, 'start_player_verification_v1', { ...v1, p_game_account_id: fresh.players[0] }, off, 'NONE')
+        await h.fails(open.session, 'request_manual_verification_v1', { ...v1, p_request_id: ro.request_id }, off)
+        await v.waitForNextAttempt(ro)
+        assert.equal((await v.begin(open, ro)).error.code, off)
+        for (const outcome of ['PROFILE', 'UNREADABLE', 'BLOCKED']) {
+          assert.equal((await v.finish(open, ro, 'Synth-Off-Open', [ro.code], outcome)).error.code, off)
+        }
+        await h.fails(reviewer.session, 'list_manual_verifications_v1', v1, off)
+        await h.fails(reviewer.session, 'decide_manual_verification_v1', {
+          ...v1, p_request_id: rm.request_id, p_profile_handle: 'Synth-Off-Manual', p_line: rm.code }, off)
+        // Opening the account page settles disputes: not while it is off.
+        if (setting !== 'no row') await d.sql(`UPDATE private.player_verification_settings SET response_period = interval '7 days'`)
+        for (const row of await v.disputes(confirmed)) assert.equal(row.respond_until, null)
+        // No role reaches the inner functions directly.
+        for (const session of [open.session, reviewer.session]) {
+          assert.ok((await d.rpc(session, 'verification_set_verified', {})).error)
+        }
+        assert.deepEqual((await everything()).filter(r => rows.some(o => o.id === r.id)), rows, 'nobody confirmed, nobody devalued')
+        assert.equal(await events(), count)
+
+        // Everything that needs no confirmation goes on, and so does protection.
+        assert.equal((await h.commit(fresh.session, fresh.players[0])).results[0].effect, 'ADDED')
+        await h.revoke(fresh.session, fresh.players[0])
+        assert.equal((await h.state(kept.session)).players[0].verification_status, 'VERIFIED')
+      }
+      await h.ok(open.session, 'cancel_player_verification_v1', { ...v1, p_request_id: ro.request_id })
+      assert.equal((await v.request(ro)).close_reason, 'CANCELLED')
+    } finally {
+      await d.sql(`INSERT INTO private.player_verification_settings (enabled_since) VALUES (now())
+        ON CONFLICT (singleton) DO UPDATE SET enabled_since = now(), response_period = interval '7 days'`)
+    }
+    // Switched on again: codes from before are void, periods start again.
+    await h.fails(reviewer.session, 'decide_manual_verification_v1', {
+      ...v1, p_request_id: rm.request_id, p_profile_handle: 'Synth-Off-Manual', p_line: rm.code }, 'VERIFICATION_CLOSED')
+    await d.sql(`UPDATE private.player_verification_settings SET response_period = interval '7 days'`)
+    await v.disputes(confirmed)
+    assert.equal((await v.row(confirmed.players[0])).status, 'CONFLICT')
+    await d.sql('UPDATE private.player_verification_settings SET response_period = NULL')
+    await v.since(LONG_ON)
+    assert.equal(await v.prove(manual), 'VERIFIED')
+  },
+
   async 'each player has its own code and its own status'(d, h, v) {
     const a = await h.account('Synth-Alpha', 'Synth-Beta')
     const [alpha, beta] = a.players
@@ -299,7 +369,7 @@ export const verificationScenarios = {
         has_function_privilege('service_role', p.oid, 'EXECUTE') AS server
       FROM pg_proc p WHERE p.proname LIKE '%verification%' OR p.proname LIKE '%rsi_profile_check%'
         OR p.proname IN ('get_player_disputes_v1', 'player_sale_check')`)
-    assert.equal(rights.length, 19)
+    assert.equal(rights.length, 21)
     for (const { name, anon, signed_in: signedIn, server } of rights) {
       const expected = /rsi_profile_check/.test(name) ? [false, false, true] : [false, /_v1$/.test(name), false]
       assert.deepEqual([anon, signedIn, server], expected, name)
