@@ -10,7 +10,7 @@ const display = await loadLibModule('lib/inventory/inventory-display')
 const tiers = await loadLibModule('lib/quality/tiers')
 
 const row = (id, material, microScu, quality, extra = {}) => ({
-  inventory_id: String(id), owner_user_id: 'u1', player_name: 'Kokizzle', material,
+  inventory_id: String(id), player_id: 'u1', player_name: 'Kokizzle', material,
   amount: String(microScu / 1_000_000), amount_micro_scu: String(microScu), input_unit: 'SCU',
   quality, location_id: 'loc-a', location_name: 'Lorville',
   created_at: '2026-11-01T10:00:00Z', updated_at: '2026-11-01T10:00:00Z', ...extra,
@@ -145,7 +145,7 @@ test('key figure strip: five tiles in order, on the filtered rows, display only'
   assert.match(src, /formatQuantity\(kpis\.countRows, 'count', mode\)/)
   assert.doesNotMatch(src, /weightedQuality|materialAverageQuality|Ø/, 'no overall average across materials')
   const src2 = code(view)
-  assert.match(src2, /<InventoryKpiStrip rows=\{visibleRows\} units=\{units\} crew=\{crewViewerUserId !== undefined\} \/>/)
+  assert.match(src2, /<InventoryKpiStrip rows=\{visibleRows\} units=\{units\} crew=\{page === 'crew'\} \/>/)
   assert.ok(src2.indexOf('<InventoryKpiStrip') < src2.indexOf('id="inventory-search"'), 'strip sits above the filters')
 })
 
@@ -162,5 +162,5 @@ test('anchor jump opens the material (and in LOCATION the place), scrolls and hi
 test('Crew-Inventar still has no write controls (strip is display only)', async () => {
   const crew = code(await readText('app/vector/inventory/crew/page.tsx'))
   assert.doesNotMatch(crew, /AddInventoryLotForm|inventory-write|inventory-update-write|inventory-delete-write/)
-  assert.match(crew, /currentUserId=\{null\}/)
+  assert.match(crew, /page="crew"/)
 })

@@ -1,36 +1,38 @@
+import Link from 'next/link'
 import { requireUser } from '@/lib/auth/authorization'
-import { CrewScope } from '@/components/crews/CrewScope'
-import { getActiveGroupInventory } from '@/lib/inventory/inventory-read'
-import { getLiveMaterialUnits } from '@/lib/inventory/material-units'
-import { InventoryView } from '@/components/inventory/InventoryView'
-import { CrewStateHint } from '@/components/help/CrewStateHint'
-import { TermHelp } from '@/components/help/TermHelp'
-import { InventorySwitch } from '@/components/inventory/InventorySwitch'
+import { PlayerChoice } from '@/components/blueprints/PlayerChoice'
 import { AddInventoryLotForm } from '@/components/inventory/AddInventoryLotForm'
+import { AssignInventoryLots } from '@/components/inventory/AssignInventoryLots'
+import { InventorySwitch } from '@/components/inventory/InventorySwitch'
+import { InventoryView } from '@/components/inventory/InventoryView'
+import { TermHelp } from '@/components/help/TermHelp'
 import { getInventoryLocationOptions } from '@/lib/inventory/inventory-form-options'
-import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { getOwnInventory } from '@/lib/inventory/inventory-read'
+import { playerParam } from '@/lib/inventory/inventory-return-state'
+import { getLiveMaterialUnits } from '@/lib/inventory/material-units'
+import { confirmationText } from '@/lib/players/player-state'
 
 export const metadata = {
   title: 'Mein Inventar',
 }
 
-// Mein Inventar: management page, shows only the signed-in user's own lots.
-// The filter is presentation; authorization stays in RLS/RPC (INVENTORY_UX_V1_1 16).
-export default async function InventoryPage() {
-  const result = await getActiveGroupInventory()
-  // Without a login the read fails; send visitors to the login like Blueprints and Fabricator do, not to an error text.
-  if (result.status !== 'success') await requireUser()
-  const [metadata, locations, auth] = result.status === 'success'
-    ? await Promise.all([getLiveMaterialUnits(), getInventoryLocationOptions(), createSupabaseServerClient().auth.getUser()])
-    : [null, null, null]
-  const currentUserId = auth && !auth.error ? auth.data.user?.id ?? null : null
-  const ownRows = result.status === 'success' && currentUserId !== null
-    ? result.rows.filter(row => row.owner_user_id === currentUserId)
-    : []
+type Props = { searchParams?: { player?: string | string[] } }
+
+// Mein Inventar: the stock of one own player. Needs no crew, no main player and
+// no RSI confirmation. With several players the address names the chosen one;
+// none is ever preselected. Authorization stays in the database functions.
+export default async function InventoryPage({ searchParams }: Props) {
+  await requireUser()
+  const [result, metadata, locations] = await Promise.all([
+    getOwnInventory(playerParam(searchParams?.player)), getLiveMaterialUnits(), getInventoryLocationOptions(),
+  ])
+  const own = result.status === 'success' ? result : null
+  const player = own?.player ?? null
+  // With a single player the address stays short.
+  const named = own && own.players.length > 1 ? player?.id ?? null : null
 
   return (
     <div className="vector-dashboard">
-      <CrewScope />
       <header className="vector-page-header">
         <div>
           <p className="eyebrow">VECTOR · USABLE ALPHA</p>
@@ -38,25 +40,42 @@ export default async function InventoryPage() {
         </div>
       </header>
 
-      <InventorySwitch active="own" />
+      <InventorySwitch active="own" player={named} />
 
-      <TermHelp ids={['lot', 'private']} />
+      <TermHelp ids={['player', 'lot', 'private']} />
 
-      {result.status === 'success' && currentUserId !== null && metadata?.available && locations?.ok &&
-        <AddInventoryLotForm units={metadata.units} locations={locations.locations} fallbackLocationId={locations.fallbackLocationId} />}
-      {result.status === 'success' && (!metadata?.available || !locations?.ok) &&
-        <p role="status">Materialien oder Locations konnten nicht geladen werden. Lot hinzufügen ist gerade nicht verfügbar. Lade die Seite neu.</p>}
-      {result.status === 'success' && currentUserId === null && <p role="alert">Dein Konto konnte nicht zugeordnet werden. Lade die Seite neu.</p>}
-      {result.status === 'success' && currentUserId !== null && (
-        ownRows.length === 0 ? (
-          <p>Du hast noch kein Material im Inventar. Lege mit „Lot hinzufügen“ das erste an.</p>
-        ) : (
-          <InventoryView rows={ownRows} units={metadata?.units ?? {}} metadataAvailable={metadata?.available ?? false}
-            currentUserId={currentUserId} locations={locations?.ok ? locations.locations : null} label="Mein Inventar" />
-        )
+      {own && (
+        <section className="inventory-player" aria-label="Player">
+          {own.players.length === 0 && (
+            <p>Du hast noch keinen Player angelegt. Jedes Inventar gehört zu einem Player, erkennbar am RSI-Handle. Eine Bestätigung oder Crew brauchst du nicht.{' '}
+              <Link href="/account/security#spielkonten">Player anlegen</Link></p>
+          )}
+          {own.players.length === 1 && <p>Player: <strong>{own.players[0].handle}</strong> ({confirmationText(own.players[0].verified)})</p>}
+          {own.players.length > 1 && <PlayerChoice path="/vector/inventory" players={own.players} selected={player?.id ?? null} />}
+          {own.players.length > 1 && !player && <p role="status">Wähle zuerst den Player, dessen Inventar du sehen möchtest.</p>}
+          {!player && own.unassigned.length > 0 && (
+            <p role="status">Es gibt {own.unassigned.length === 1 ? 'ein Lot, das' : `${own.unassigned.length} Lots, die`} noch keinem Player zugeordnet {own.unassigned.length === 1 ? 'ist' : 'sind'}. Nur du kannst {own.unassigned.length === 1 ? 'es' : 'sie'} sehen. {own.players.length > 0 ? 'Wähle' : 'Lege'} zuerst einen Player {own.players.length > 0 ? 'aus' : 'an'}, dann kannst du {own.unassigned.length === 1 ? 'es' : 'sie'} zuordnen.</p>
+          )}
+          {own.removedPlayerLots > 0 && (
+            <p role="status">{own.removedPlayerLots === 1 ? 'Ein Lot gehört' : `${own.removedPlayerLots} Lots gehören`} zu einem Player, den du entfernt hast. Niemand sieht {own.removedPlayerLots === 1 ? 'es' : 'sie'}, und VECTOR verschiebt nichts von selbst.</p>
+          )}
+        </section>
       )}
-      {result.status === 'no_active_crew' && <CrewStateHint />}
-      {result.status === 'unauthorized' && <p role="alert">Das Inventar ist gerade nicht verfügbar. Melde dich ab und wieder an oder wähle oben deine Crew neu.</p>}
+
+      {own && player && (
+        <div data-crew-data key={player.id}>
+          {metadata.available && locations.ok
+            ? <AddInventoryLotForm player={player} units={metadata.units} locations={locations.locations} fallbackLocationId={locations.fallbackLocationId} />
+            : <p role="status">Materialien oder Locations konnten nicht geladen werden. Lot hinzufügen ist gerade nicht verfügbar. Lade die Seite neu.</p>}
+          <AssignInventoryLots rows={own.unassigned} player={player} units={metadata.units} />
+          {own.rows.length === 0
+            ? <p>{player.handle} hat noch kein Material im Inventar. Lege mit „Lot hinzufügen“ das erste an.</p>
+            : <InventoryView rows={own.rows} units={metadata.units} metadataAvailable={metadata.available}
+                page="own" player={named} locations={locations.ok ? locations.locations : null} label="Mein Inventar" />}
+        </div>
+      )}
+      {result.status === 'player_not_allowed' && <p role="alert">Dieser Player gehört nicht zu deinem Konto oder wurde entfernt. <Link href="/vector/inventory">Mein Inventar neu öffnen</Link></p>}
+      {result.status === 'unauthorized' && <p role="alert">Das Inventar ist gerade nicht verfügbar. Melde dich ab und wieder an.</p>}
       {result.status === 'read_error' && <p role="alert">Das Inventar konnte nicht geladen werden. Lade die Seite neu. Das heißt nicht, dass Lots fehlen.</p>}
     </div>
   )

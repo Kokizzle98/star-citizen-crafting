@@ -132,7 +132,7 @@ test('wiring: B calls the same start function as the button; no key deletes; no 
   const view = await readText('components/inventory/InventoryView.tsx')
   assert.match(view, /editing\.start\(id\)/)
   assert.match(view, /onClick=\{\(\) => editing\.start\(row\.inventory_id\)\}/)
-  assert.match(view, /row\.owner_user_id !== currentUserId/)
+  assert.match(view, /!row\?\.own/)
   assert.match(view, /ownLotSelected=\{editableLotId\(selectedKey\) !== null\}/)
   const hook = await readText('components/inventory/useInventoryKeys.ts')
   assert.match(hook, /case 'edit':/)

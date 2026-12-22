@@ -45,10 +45,8 @@ if (file) {
     const player = await h.addPlayer(session, 'Demo-One')
     const { group_id: group } = await h.ok(session, 'create_crew_v1', { ...v1(), p_name: 'Demo-Crew' })
     await h.join(session, group, player)
-    await stack.sql(`UPDATE public.game_accounts SET verification_status = 'VERIFIED', verification_method = 'MANUAL_ADMIN',
-      verified_at = now(), is_primary = true WHERE id = $1`, [player])
-    await stack.sql(`INSERT INTO public.inventory (user_id, player_name, material, amount, amount_micro_scu, input_unit, quality, location_id, updated_at)
-      SELECT $1, 'Demo-One', 'Agricium', 12.5, 12500000, 'SCU', 740, id, '2025-11-28T18:47:00Z' FROM public.inventory_locations`, [demo.id])
+    await stack.sql(`INSERT INTO public.inventory (user_id, game_account_id, is_private, player_name, material, amount, amount_micro_scu, input_unit, quality, location_id, updated_at)
+      SELECT $1, $2, false, 'Demo-One', 'Agricium', 12.5, 12500000, 'SCU', 740, id, '2025-11-28T18:47:00Z' FROM public.inventory_locations`, [demo.id, player])
 
     const clientId = await desktopAuth(stack, admin).register('VECTOR Desktop', desktopCallbacks)
     await stack.sql('INSERT INTO private.blueprint_desktop_client (client_id) VALUES ($1)', [clientId])

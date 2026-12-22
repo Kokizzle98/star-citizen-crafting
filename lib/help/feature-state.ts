@@ -22,5 +22,5 @@ export const FEATURES: Readonly<FeatureState> = {
   playerBlueprints: true,
   rsiVerification: false,
   rsiHelpHref: '/hilfe/rsi-verifizierung',
-  privateLots: false,
+  privateLots: true,
 }

@@ -114,14 +114,14 @@ test('hint bar: "öffnen, dann B bearbeiten" for a material or location row on M
 
 test('wiring: symbol only for own lots on Crew, navigation only; Crew gets no editor or write control', async () => {
   const view = await readText('components/inventory/InventoryView.tsx')
-  assert.match(view, /row\.owner_user_id === editing\.crewViewerUserId\s*\n?\s*\? <Link className="inventory-edit-link" href=\{editLinkHref\(row\.inventory_id\)\} aria-label="In Mein Inventar bearbeiten"/)
+  assert.match(view, /!own && \(row\.own\s*\n?\s*\? <Link className="inventory-edit-link" href=\{editLinkHref\(row\.inventory_id, row\.player_id\)\} aria-label="In Mein Inventar bearbeiten"/)
   assert.match(view, /: <span>Nur ansehen<\/span>/)
   assert.match(view, /onClick=\{\(\) => editing\.rememberPosition\(row\.inventory_id\)\}/)
   // Crew page is unchanged: no user, no locations, so no editor and no write control can render.
   const crew = await readText('app/vector/inventory/crew/page.tsx')
-  assert.match(crew, /currentUserId=\{null\}/)
+  assert.match(crew, /page="crew"/)
   assert.match(crew, /locations=\{null\}/)
-  assert.match(view, /const canEdit = editing\.currentUserId !== null && row\.owner_user_id === editing\.currentUserId/)
+  assert.match(view, /const canEdit = own && row\.own/)
 })
 
 test('wiring: jump and return rules', async () => {
@@ -133,10 +133,10 @@ test('wiring: jump and return rules', async () => {
   assert.match(view, /startDelete: \(id\) => \{[^}]*setReturnLotId\(null\)/)
   // the marker is evaluated only once, only for Mein Inventar, and only an own editable lot opens
   assert.equal([...view.matchAll(/parseEditMarker\(/g)].length, 1)
-  assert.match(view, /if \(currentUserId !== null\) \{[\s\S]*parseEditMarker\([\s\S]*editableLotId\(lotKey\(row\)\) !== null[\s\S]*editing\.startFromCrew\(lotId\)/)
+  assert.match(view, /if \(page === 'own'\) \{[\s\S]*parseEditMarker\([\s\S]*editableLotId\(lotKey\(row\)\) !== null[\s\S]*editing\.startFromCrew\(lotId\)/)
   assert.match(view, /if \(mounted\.current\) return/)
   // way back: only when the edit of that very lot ends (cancel or success), then forgotten
-  assert.match(view, /previous !== null && editingLotId === null && returnLotId === previous\) \{\s*setReturnLotId\(null\)\s*router\.replace\(returnHref\(previous\)\)/)
+  assert.match(view, /previous !== null && editingLotId === null && returnLotId === previous\) \{\s*setReturnLotId\(null\)\s*router\.replace\(returnHref\(previous, player\)\)/)
   assert.equal([...view.matchAll(/router\.replace\(returnHref/g)].length, 1)
   // the saved position is read once and removed
   assert.match(view, /takeReturnState\(sessionStore\(\)/)

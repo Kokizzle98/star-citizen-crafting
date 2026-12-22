@@ -58,11 +58,16 @@ export function AddInventoryLotForm({ player, units, locations, fallbackLocation
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (pending || sending.current) return
+    if (known === null) {
+      setResult({ ok: false, code: material.trim() ? 'MATERIAL_UNKNOWN' : 'MATERIAL_REQUIRED' })
+      materialRef.current?.focus()
+      return
+    }
     sending.current = true
     const data = new FormData(event.currentTarget)
     const submitter = (event.nativeEvent as SubmitEvent).submitter
     data.set('player', player.id)
-    data.set('material', known ?? material)
+    data.set('material', known)
     data.set('private', String(isPrivate))
     data.set('separate', String(submitter?.getAttribute('name') === 'separate'))
     data.set('operation', operations.idFor(JSON.stringify([...data.entries()])))

@@ -43,6 +43,11 @@ export function isLotId(value: unknown): value is string {
   return typeof value === 'string' && /^[1-9]\d{0,17}$/.test(value)
 }
 
+/** Player named in the address. Whether it is an own one is decided by the database. */
+export function playerParam(value: string | string[] | undefined): string | null {
+  return typeof value === 'string' && value !== '' ? value : null
+}
+
 /** `path`, keeping the player chosen on Mein Inventar. */
 export function withPlayer(path: string, player: string | null): string {
   return player ? `${path}?player=${encodeURIComponent(player)}` : path

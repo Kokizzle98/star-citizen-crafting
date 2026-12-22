@@ -49,7 +49,12 @@ export async function signIn(user, viewport = { width: 1280, height: 900 }, { ke
   if (!keepOffer) await press(page, 'Überspringen')
   return page
 }
-export const shot = async (page, name, fullPage = true) => { if (shots) await page.screenshot({ path: path.join(shots, `${name}.png`), fullPage }) }
+export const shot = async (page, name, fullPage = true) => {
+  if (!shots) return
+  // The header sticks to the window: from further down it would cover a part of the full page.
+  if (fullPage) await page.evaluate(() => window.scrollTo(0, 0))
+  await page.screenshot({ path: path.join(shots, `${name}.png`), fullPage })
+}
 export const press = (page, name) => page.getByRole('button', { name, exact: true }).click()
 export const says = (page, text) => page.getByText(text).filter({ visible: true }).first().waitFor()
 export const entry = page => page.locator('[data-tour="meine-crews"]')

@@ -83,8 +83,7 @@ export default function RsiVerificationHelpPage() {
         Verkauf über einen Drittanbieter brauchst du zusätzlich dessen Freigabe.
       </p>
       <p>
-        Auch dein eigenes Inventar soll ohne Bestätigung nutzbar sein. Zurzeit verlangt das Lager zum Eintragen noch
-        einen bestätigten Hauptplayer. Diese Einschränkung wird mit dem Umbau des Inventars entfernt.
+        Auch dein eigenes Inventar führst du ohne Bestätigung, für jeden deiner Player getrennt.
       </p>
 
       <h2>Kann ich ohne Bestätigung mit meiner Crew spielen?</h2>

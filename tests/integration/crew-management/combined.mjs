@@ -106,7 +106,7 @@ test('from an empty page to the invitation; the help explains the way', async ()
     { p_contract_version: 1, p_operation_id: uuid7(), p_name: 'Wegweiser' })
   const page = await signIn(await account('wanda'), mobile)
   assert.match(await page.locator('.vector-topbar__player').innerText(), /Kein Player/)
-  await page.goto(`${app}/vector/inventory`)
+  await page.goto(`${app}/vector/inventory/crew`)
   await says(page, 'VECTOR-Spitzname:')
   await shot(page, '12-mobil-ohne-crew')
   await page.getByRole('link', { name: 'Meine Crews öffnen' }).first().click()
@@ -202,12 +202,11 @@ test('inventory: the full date and no sideways scrolling at 320 and 375 pixels',
   assert.equal((await d.rpc(session, 'set_my_nickname_v1',
     { p_contract_version: 1, p_operation_id: uuid7(), p_nickname: 'ina_i' })).error, undefined)
   const player = await h.addPlayer(session, 'I-One')
-  assert.equal((await d.rpc(session, 'create_crew_v1', { p_contract_version: 1, p_operation_id: uuid7(), p_name: 'Lager' })).error, undefined)
-  // Synthetic: the inventory still asks for a confirmed main player.
-  await stack.sql(`UPDATE public.game_accounts SET verification_status = 'VERIFIED', verification_method = 'MANUAL_ADMIN',
-    verified_at = now(), is_primary = true WHERE id = $1`, [player])
-  await stack.sql(`INSERT INTO public.inventory (user_id, player_name, material, amount, amount_micro_scu, input_unit, quality, location_id, created_at, updated_at)
-    SELECT $1, 'I-One', 'Agricium', 12.5, 12500000, 'SCU', 740, id, '2025-11-28T18:47:00Z', '2025-11-28T18:47:00Z' FROM public.inventory_locations`, [user.id])
+  const crew = await d.rpc(session, 'create_crew_v1', { p_contract_version: 1, p_operation_id: uuid7(), p_name: 'Lager' })
+  assert.equal(crew.error, undefined)
+  await h.join(session, crew.data.group_id, player)
+  await stack.sql(`INSERT INTO public.inventory (user_id, game_account_id, is_private, player_name, material, amount, amount_micro_scu, input_unit, quality, location_id, created_at, updated_at)
+    SELECT $1, $2, false, 'I-One', 'Agricium', 12.5, 12500000, 'SCU', 740, id, '2025-11-28T18:47:00Z', '2025-11-28T18:47:00Z' FROM public.inventory_locations`, [user.id, player])
 
   const page = await signIn(user, mobile)
   for (const width of [320, 375]) {
@@ -240,11 +239,11 @@ test('inventory: the full date and no sideways scrolling at 320 and 375 pixels',
   // A real entry through the form, then the total.
   await page.goto(`${app}/vector/inventory`)
   await press(page, 'Lot hinzufügen')
-  await page.getByLabel('Material', { exact: true }).selectOption('Agricium')
+  await page.getByLabel('Material', { exact: true }).fill('Agricium')
   await page.getByLabel('Menge', { exact: true }).fill('2')
   await page.getByLabel('Qualität', { exact: true }).first().fill('800')
   await page.locator('.inventory-add form').getByRole('button', { name: 'Speichern' }).click()
-  await page.locator('.inventory-add form').waitFor({ state: 'detached' })
+  await says(page, 'Lot wurde zum Inventar hinzugefügt.')
   assert.equal((await stack.sql('SELECT count(*)::int AS n FROM public.inventory WHERE user_id = $1', [user.id]))[0].n, 3)
 })
 

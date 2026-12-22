@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState, type MutableRefObject, type RefObject } from 'react'
+import { useEffect, useRef, useState, useTransition, type MutableRefObject, type RefObject } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { submitInventoryLotDelete, submitInventoryLotPrivate } from '@/app/vector/inventory/actions'
@@ -90,6 +90,7 @@ type Editing = {
   /** Entry selected with the keys W / S (section 13.1); a lot key is `lot:<id>`. */
   selectedKey: string | null
   pending: boolean
+  refreshing: boolean
   setPending: (pending: boolean) => void
   start: (id: string) => void
   /** The editor was opened through the edit symbol on Crew-Inventar: saving or cancelling it leads back to Crew-Inventar. */
@@ -132,7 +133,7 @@ function Lots({ rows, units, mode, editing }: { rows: InventoryRow[]; units: Mat
               <td>{materialKind(units, row.material) ? formatQuantity([row], materialKind(units, row.material), mode) : `${row.amount} (Einheit unbekannt)`}</td>
               <td><QualityChip quality={row.quality} /></td><td>{row.location_name}</td>
               {own && <td><button type="button" role="switch" className="inventory-private" aria-checked={row.is_private === true}
-                aria-label={`Lot #${row.inventory_id} (${row.material}) privat`} aria-disabled={editing.pending || undefined}
+                aria-label={`Lot #${row.inventory_id} (${row.material}) privat`} aria-disabled={editing.pending || editing.refreshing || undefined}
                 title={visibilityText(row.is_private === true)}
                 onClick={() => editing.setPrivate(row, row.is_private !== true)}>{visibilityLabel(row.is_private === true)}</button></td>}
               <td>{editing.deletingLotId === row.inventory_id && canDelete
@@ -195,6 +196,8 @@ export function InventoryView({ rows, units, metadataAvailable, page, player, lo
   const [error, setError] = useState<InventoryErrorCode | null>(null)
   const changePending = useRef(false)
   const [operations] = useState(() => createOperationMemory())
+  // Until the changed list is on screen the switch still shows the old visibility and must not be used.
+  const [refreshing, startRefresh] = useTransition()
   const deleteCancelRef = useRef<HTMLButtonElement>(null)
   const editTriggerRefs = useRef(new Map<string, HTMLButtonElement>())
   const restoreEditFocusId = useRef<string | null>(null)
@@ -230,7 +233,7 @@ export function InventoryView({ rows, units, metadataAvailable, page, player, lo
     row: InventoryRow, fields: Record<string, string>, failed: InventoryErrorCode,
     send: (data: FormData) => Promise<{ ok: true; code: InventorySuccessCode } | { ok: false; code: InventoryErrorCode }>,
   ) {
-    if (pending || changePending.current) return
+    if (pending || refreshing || changePending.current) return
     changePending.current = true
     setPending(true)
     setSuccess(null)
@@ -253,7 +256,7 @@ export function InventoryView({ rows, units, metadataAvailable, page, player, lo
       changePending.current = false
       setPending(false)
     }
-    router.refresh()
+    startRefresh(() => router.refresh())
   }
   const confirmDelete = (row: InventoryRow) => {
     if (deletingLotId === row.inventory_id) void change(row, {}, 'DELETE_FAILED', submitInventoryLotDelete)
@@ -360,7 +363,7 @@ export function InventoryView({ rows, units, metadataAvailable, page, player, lo
   })
 
   const editing: Editing = {
-    page, locations: locationOptions, highlightLotId, selectedKey, editingLotId, deletingLotId, deleteCancelRef, editTriggerRefs, deleteTriggerRefs, pending, setPending,
+    page, locations: locationOptions, highlightLotId, selectedKey, editingLotId, deletingLotId, deleteCancelRef, editTriggerRefs, deleteTriggerRefs, pending, refreshing, setPending,
     start: (id) => { setSuccess(null); setError(null); setDeletingLotId(null); setReturnLotId(null); setEditingLotId(id) },
     startFromCrew: (id) => { editing.start(id); setReturnLotId(id) },
     rememberPosition: (lotId) => {

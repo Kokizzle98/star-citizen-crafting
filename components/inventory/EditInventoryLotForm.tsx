@@ -106,7 +106,7 @@ export function EditInventoryLotForm({ row, initial, locations, pending, setPend
     <button type="submit" disabled={pending}>{changed ? 'Trotzdem speichern' : 'Speichern'}</button>
     {ambiguous && <button type="submit" name="separate" disabled={pending}>Als eigenes Lot behalten</button>}
     <button type="button" disabled={pending} onClick={onCancel}>Abbrechen</button>
-    {result && !result.ok && <div role="alert">{message}</div>}
+    {result && !result.ok && !(changed && result.code === 'LOT_CHANGED') && <div role="alert">{message}</div>}
     <div role="status">{pending ? 'Speichern …' : null}</div>
   </form>
 }

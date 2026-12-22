@@ -45,7 +45,7 @@ test('Inventory (Mein and Crew) sends visitors to the login instead of showing a
   for (const file of ['app/vector/inventory/page.tsx', 'app/vector/inventory/crew/page.tsx']) {
     const page = await read(file)
     assert.match(page, /import \{ requireUser \} from '@\/lib\/auth\/authorization'/, file)
-    assert.match(page, /if \(result\.status !== 'success'\) await requireUser\(\)/, file)
+    assert.match(page, /await requireUser\(\)\n  const \[result/, file)
     assert.ok(page.indexOf('requireUser()') < page.indexOf("result.status === 'read_error'"), `${file}: redirect comes before the error text`)
   }
 })

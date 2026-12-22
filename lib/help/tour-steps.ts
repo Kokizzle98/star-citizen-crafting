@@ -53,10 +53,8 @@ export function buildTour(crew: CrewStatus, features: FeatureState): TourStep[] 
     {
       id: 'inventory', route: '/vector/inventory', targets: ['.inventory-switch', '.inventory-add'],
       title: 'Inventar',
-      text: `Hier wechselst du zwischen „Mein Inventar“ und „Crew-Inventar“. ${crew === 'active'
-        ? 'Mit „Lot hinzufügen“ trägst du eigenes Material ein.'
-        : 'Material kannst du eintragen, sobald du eine aktive Crew hast.'} ${features.privateLots
-        ? 'Private Lots sind für andere in allen Crews verborgen.'
+      text: `„Mein Inventar“ gehört deinem Player, auch ohne Crew. Mit „Lot hinzufügen“ trägst du Material ein. „Crew-Inventar“ zeigt nur an. ${features.privateLots
+        ? 'Neue Lots sehen alle Crews dieses Players. Mit „Privat“ siehst nur du das Lot. Die Tour selbst trägt nichts ein.'
         : 'Private Lots gibt es noch nicht: Deine aktive Crew sieht alle deine Lots.'}`,
     },
     {

@@ -1,8 +1,9 @@
 import 'server-only'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
+import type { MaterialUnits } from './material-search'
 
-export type MaterialUnits = Record<string, 'count' | 'volume'>
+export type { MaterialUnits } from './material-search'
 
 export async function getLiveMaterialUnits(): Promise<{ units: MaterialUnits; available: boolean }> {
   try {

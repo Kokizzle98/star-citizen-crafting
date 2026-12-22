@@ -23,6 +23,7 @@ function StateText({ status }: { status: Exclude<CrewStatus, 'active'> }) {
       {status === 'none' && (
         <p>
           {WITHOUT_CREW_TEXT}{' '}
+          <Link href="/vector/inventory">Mein Inventar öffnen</Link> ·{' '}
           <Link href="/vector/blueprints">Blueprints öffnen</Link> ·{' '}
           <Link href="/vector/fabricator">Fabricator öffnen</Link>
         </p>

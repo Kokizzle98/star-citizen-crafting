@@ -18,7 +18,7 @@ export function helpTerms(features: FeatureState): Record<TermId, Term> {
   return {
     player: {
       title: 'Player',
-      text: 'Dein Spielcharakter in Star Citizen, erkennbar am RSI-Handle. Oben steht dein Player, bei mehreren dein Hauptplayer oder ihre Anzahl. „Unbestätigt“ schränkt Blueprints und Crews nicht ein.',
+      text: 'Dein Spielcharakter in Star Citizen, erkennbar am RSI-Handle. Jeder Player hat sein eigenes Inventar. Oben steht dein Player, bei mehreren dein Hauptplayer oder ihre Anzahl. „Unbestätigt“ schränkt Blueprints, Inventar und Crews nicht ein.',
     },
     nickname: {
       title: 'VECTOR-Spitzname',
@@ -35,7 +35,7 @@ export function helpTerms(features: FeatureState): Record<TermId, Term> {
     private: {
       title: 'Privat',
       text: features.privateLots
-        ? 'Ein privates Lot siehst nur du. Es ist für andere in allen Crews verborgen.'
+        ? 'Ein privates Lot siehst nur du. Es fehlt in jedem Crew-Inventar und in allen Crew-Summen, auch wenn du sie selbst ansiehst. Neue Lots sind geteilt, wenn du nichts änderst.'
         : 'Lots lassen sich noch nicht auf privat stellen. Zurzeit sieht die aktive Crew alle Lots ihrer Mitglieder, auch deine.',
     },
     quality: {
@@ -96,7 +96,7 @@ export function crewStatusText(status: CrewStatus, features: FeatureState): { ti
 }
 
 export const WITHOUT_CREW_TEXT =
-  'Auch ohne Crew kannst du den Blueprint-Katalog durchsuchen, deinen Besitz markieren und im Fabricator Rezepte ansehen. Für das Inventar brauchst du zurzeit eine aktive Crew.'
+  'Auch ohne Crew kannst du dein eigenes Inventar führen, den Blueprint-Katalog durchsuchen, deinen Besitz markieren und im Fabricator Rezepte ansehen.'
 
 export type HelpSection = { title: string; steps: string[] }
 
@@ -121,18 +121,18 @@ const PAGE_HELP: readonly { path: string; exact?: boolean; title: string; steps:
   {
     path: '/vector/inventory/crew', title: 'Crew-Inventar',
     steps: () => [
-      'Hier siehst du die Lots aller Mitglieder deiner aktiven Crew.',
-      'Klicke auf ein Material, um die einzelnen Lots und ihre Besitzer zu sehen.',
-      'Ändern kannst du nur eigene Lots. Das Stift-Symbol führt dich dafür zu „Mein Inventar“.',
+      'Hier siehst du die geteilten Lots aller Mitglieder deiner aktiven Crew. Private Lots fehlen, auch deine eigenen.',
+      'Klicke auf ein Material, um die einzelnen Lots und ihre Player zu sehen.',
+      'Ändern kannst du hier nichts. Bei eigenen Lots führt dich das Stift-Symbol zum richtigen Player in „Mein Inventar“.',
     ],
   },
   {
     path: '/vector/inventory', title: 'Mein Inventar',
     steps: () => [
-      'Hier stehen nur deine eigenen Lots.',
-      'Mit „Lot hinzufügen“ trägst du Material, Menge, Qualität und Ort ein.',
-      'Klicke auf ein Material, um seine Lots zu öffnen, zu bearbeiten oder zu löschen.',
-      '„Crew-Inventar“ zeigt den gemeinsamen Bestand deiner aktiven Crew.',
+      'Hier steht das Inventar eines deiner Player. Bei mehreren wählst du oben, welches du siehst.',
+      'Mit „Lot hinzufügen“ trägst du Material, Menge, Qualität und Ort ein. Das Formular bleibt für den nächsten Eintrag offen.',
+      'Klicke auf ein Material, um seine Lots zu bearbeiten oder zu löschen.',
+      'Mit „Privat“ oder „Geteilt“ in der Spalte „Sichtbarkeit“ bestimmst du für jedes Lot, ob deine Crews es sehen.',
     ],
   },
   {
@@ -204,9 +204,25 @@ export function guides(features: FeatureState): HelpSection[] {
       steps: [
         'Öffne „Inventar“ und bleibe auf „Mein Inventar“.',
         'Wähle „Lot hinzufügen“, fülle die Felder aus und speichere.',
-        'Zum Speichern braucht VECTOR zurzeit eine aktive Crew und einen bestätigten Hauptplayer.',
+        'Du brauchst dafür nur einen Player, keine Crew und keine RSI-Bestätigung.',
       ],
     },
+    {
+      title: 'Menge korrigieren',
+      steps: [
+        'Öffne in „Mein Inventar“ das Material und wähle beim Lot „Bearbeiten“.',
+        'Trage die neue Gesamtmenge ein, nicht den Unterschied, und speichere.',
+        'Hat sich das Lot inzwischen anderswo geändert, zeigt VECTOR dir zuerst den aktuellen Stand.',
+      ],
+    },
+    ...(features.privateLots ? [{
+      title: 'Lot vor der Crew verbergen',
+      steps: [
+        'Schalte beim Eintragen „Privat“ ein oder klicke später in der Spalte „Sichtbarkeit“ auf „Geteilt“.',
+        'Die Crew sieht das Lot ab ihrer nächsten Abfrage nicht mehr. Menge, Qualität und Ort bleiben gleich.',
+        'Ein geteiltes Lot sehen alle aktuellen und künftigen Crews dieses Players.',
+      ],
+    }] : []),
   ]
 }
 

@@ -13,15 +13,16 @@ const [own, crew, sw, view, sidebar] = await Promise.all([
 ])
 const code = source => source.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '')
 
-test('Mein Inventar filters to the signed-in user and keeps the write controls', () => {
+test('Mein Inventar shows one own player and keeps the write controls, without any crew', () => {
   const src = code(own)
-  assert.match(src, /row\.owner_user_id === currentUserId/)
+  assert.match(src, /getOwnInventory\(playerParam\(searchParams\?\.player\)\)/)
+  assert.doesNotMatch(src, /getCrewContext|getCrewInventory|CrewStateHint|CrewScope|activeGroup/)
   assert.match(src, /<AddInventoryLotForm/)
-  assert.match(src, /currentUserId !== null && metadata\?\.available && locations\?\.ok &&\s*<AddInventoryLotForm/, 'form only renders with a signed-in user')
-  assert.match(src, /currentUserId=\{currentUserId\}/)
+  assert.match(src, /\{own && player && \([\s\S]*<AddInventoryLotForm player=\{player\}/, 'form only renders for a chosen player')
+  assert.match(src, /page="own"/)
   assert.match(src, /<h1>Mein Inventar<\/h1>/)
   assert.match(src, /label="Mein Inventar"/)
-  assert.match(src, /Du hast noch kein Material im Inventar\. Lege mit „Lot hinzufügen“ das erste an\./)
+  assert.match(src, /\{player\.handle\} hat noch kein Material im Inventar\. Lege mit „Lot hinzufügen“ das erste an\./)
   assert.match(src, /<InventorySwitch active="own"/)
 })
 
@@ -29,7 +30,7 @@ test('Crew-Inventar is read-only: no Quick Add, no editing, no deleting', () => 
   const src = code(crew)
   assert.doesNotMatch(src, /AddInventoryLotForm/)
   assert.doesNotMatch(src, /EditInventoryLotForm|submitInventoryLot|inventory-write|inventory-update-write|inventory-delete-write/)
-  assert.match(src, /currentUserId=\{null\}/)
+  assert.match(src, /page="crew"/)
   assert.match(src, /locations=\{null\}/)
   assert.match(src, /<h1>Crew-Inventar<\/h1>/)
   assert.match(src, /label="Crew-Inventar"/)
@@ -37,20 +38,20 @@ test('Crew-Inventar is read-only: no Quick Add, no editing, no deleting', () => 
   assert.doesNotMatch(src, /rows\.filter/, 'all crew lots are shown')
 })
 
-test('write controls in the view only exist for the current user, never for null', () => {
+test('write controls in the view only exist for own lots on Mein Inventar', () => {
   const src = code(view)
-  assert.match(src, /const canEdit = editing\.currentUserId !== null && row\.owner_user_id === editing\.currentUserId/)
-  assert.match(src, /const canDelete = editing\.currentUserId !== null && row\.owner_user_id === editing\.currentUserId/)
+  assert.match(src, /const canEdit = own && row\.own/)
+  assert.match(src, /const canDelete = own && row\.own/)
   assert.match(src, /Nur ansehen/)
   assert.match(src, /In Mein Inventar bearbeiten/)
-  assert.match(src, /crewViewerUserId !== undefined/)
+  assert.match(src, /\{own && <td><button type="button" role="switch"/)
   assert.match(src, /aria-label=\{label\}/)
   assert.doesNotMatch(src, /aria-label="Crew-Inventar"/)
 })
 
 test('switch has two links and marks the active page', () => {
-  assert.match(sw, /href="\/vector\/inventory" aria-current=\{active === 'own' \? 'page' : undefined\}>Mein Inventar</)
-  assert.match(sw, /href="\/vector\/inventory\/crew" aria-current=\{active === 'crew' \? 'page' : undefined\}>Crew-Inventar</)
+  assert.match(sw, /href=\{withPlayer\(OWN_PATH, player\)\} aria-current=\{active === 'own' \? 'page' : undefined\}>Mein Inventar</)
+  assert.match(sw, /href=\{withPlayer\(CREW_PATH, player\)\} aria-current=\{active === 'crew' \? 'page' : undefined\}>Crew-Inventar</)
 })
 
 test('sidebar: Inventory is active on both routes, Dashboard stays exact', () => {

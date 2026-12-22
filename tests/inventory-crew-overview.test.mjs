@@ -8,7 +8,7 @@ import { loadLibModule, readText } from './fabricator-fixture.mjs'
 const overview = await loadLibModule('lib/inventory/inventory-crew-overview')
 
 const row = (id, material, microScu, quality, extra = {}) => ({
-  inventory_id: String(id), owner_user_id: 'u1', player_name: 'Kokizzle', material,
+  inventory_id: String(id), player_id: 'u1', own: false, player_name: 'Kokizzle', material,
   amount: String(microScu / 1_000_000), amount_micro_scu: String(microScu), input_unit: 'SCU',
   quality, location_id: 'loc-a', location_name: 'Lorville',
   created_at: '2026-11-01T10:00:00Z', updated_at: '2026-11-01T10:00:00Z', ...extra,
@@ -17,8 +17,8 @@ const piece = (id, material, amount, quality, extra = {}) => ({ ...row(id, mater
 const units = { Copper: 'volume', Iron: 'volume', Gold: 'volume', Pistol: 'count' }
 const tierCount = (distribution, id) => distribution.tiers.find(entry => entry.tier.id === id).materials
 
-test('player count per material: distinct owners, one owner counts once', () => {
-  const two = [row(1, 'Copper', 1, 900, { owner_user_id: 'u1' }), row(2, 'Copper', 1, 800, { owner_user_id: 'u2', player_name: 'Anna' })]
+test('player count per material: distinct players, one player counts once', () => {
+  const two = [row(1, 'Copper', 1, 900, { player_id: 'u1' }), row(2, 'Copper', 1, 800, { player_id: 'u2', player_name: 'Anna' })]
   assert.equal(overview.materialPlayerCount(two), 2)
   const one = [row(1, 'Copper', 1, 900), row(2, 'Copper', 1, 800, { location_id: 'loc-b' })]
   assert.equal(overview.materialPlayerCount(one), 1)
@@ -26,8 +26,8 @@ test('player count per material: distinct owners, one owner counts once', () => 
   assert.equal(overview.playerCountLabel(2), '2 Spieler')
 })
 
-test('player count counts owners by id, not by name', () => {
-  const rows = [row(1, 'Copper', 1, 900, { owner_user_id: 'u1', player_name: 'Max' }), row(2, 'Copper', 1, 900, { owner_user_id: 'u2', player_name: 'Max' })]
+test('player count counts players by id, not by name', () => {
+  const rows = [row(1, 'Copper', 1, 900, { player_id: 'u1', player_name: 'Max' }), row(2, 'Copper', 1, 900, { player_id: 'u2', player_name: 'Max' })]
   assert.equal(overview.materialPlayerCount(rows), 2)
 })
 
@@ -58,16 +58,16 @@ test('quality distribution leaves out COUNT and unknown-unit materials and says 
   assert.equal(tierCount(distribution, 'SCRAP'), 0, 'low-quality piece / unknown lots do not leak into a tier')
 })
 
-test('player overview groups by owner_user_id: same name stays two entries', () => {
+test('player overview groups by player_id: same name stays two entries', () => {
   const rows = [
-    row(1, 'Copper', 1, 900, { owner_user_id: 'u1', player_name: 'Max' }),
-    row(2, 'Iron', 1, 900, { owner_user_id: 'u1', player_name: 'Max' }),
-    row(3, 'Iron', 1, 900, { owner_user_id: 'u1', player_name: 'Max', location_id: 'loc-b' }),
-    row(4, 'Copper', 1, 900, { owner_user_id: 'u2', player_name: 'Max' }),
+    row(1, 'Copper', 1, 900, { player_id: 'u1', player_name: 'Max' }),
+    row(2, 'Iron', 1, 900, { player_id: 'u1', player_name: 'Max' }),
+    row(3, 'Iron', 1, 900, { player_id: 'u1', player_name: 'Max', location_id: 'loc-b' }),
+    row(4, 'Copper', 1, 900, { player_id: 'u2', player_name: 'Max' }),
   ]
   const players = overview.playerOverview(rows)
   assert.equal(players.length, 2)
-  assert.deepEqual(players.map(p => [p.ownerUserId, p.playerName, p.lots, p.materials]), [['u1', 'Max', 3, 2], ['u2', 'Max', 1, 1]])
+  assert.deepEqual(players.map(p => [p.playerId, p.playerName, p.lots, p.materials]), [['u1', 'Max', 3, 2], ['u2', 'Max', 1, 1]])
 })
 
 test('empty input gives empty results, nothing is invented', () => {
@@ -84,8 +84,8 @@ const view = code(await readText('components/inventory/InventoryView.tsx'))
 const component = code(await readText('components/inventory/InventoryCrewOverview.tsx'))
 
 test('crew page shows overview and player count; Mein Inventar shows neither', () => {
-  assert.match(view, /crewViewerUserId !== undefined && <InventoryCrewOverview rows=\{visibleRows\} units=\{units\} \/>/)
-  assert.match(view, /showPlayers=\{crewViewerUserId !== undefined\}/)
+  assert.match(view, /page === 'crew' && <InventoryCrewOverview rows=\{visibleRows\} units=\{units\} \/>/)
+  assert.match(view, /showPlayers=\{page === 'crew'\}/)
   assert.match(view, /showPlayers = false/, 'default is off, so Mein Inventar is unchanged')
   assert.match(view, /showPlayers && <span>\{playerCountLabel\(materialPlayerCount\(rows\)\)\}<\/span>/)
   // order in the material row: quantity, average, range, players, lots
@@ -108,7 +108,7 @@ test('overview is display only: no controls, no filter effect, no write code', (
 })
 
 test('tree structure unchanged: still no player level', () => {
-  assert.doesNotMatch(view, /groupBy\(entries, \(row\) => row\.owner_user_id\)|G:p:|L:p:/)
+  assert.doesNotMatch(view, /groupBy\(entries, \(row\) => row\.player_id\)|G:p:|L:p:/)
   assert.match(view, /id=\{`G:m:/)
   assert.match(view, /`L:l:\$\{materialRows\[0\]\.material\}\|\$\{locationRows\[0\]\.location_id\}`/)
 })
@@ -116,7 +116,7 @@ test('tree structure unchanged: still no player level', () => {
 test('Crew page still has no write controls', async () => {
   const crew = code(await readText('app/vector/inventory/crew/page.tsx'))
   assert.doesNotMatch(crew, /AddInventoryLotForm|inventory-write|inventory-update-write|inventory-delete-write/)
-  assert.match(crew, /currentUserId=\{null\}/)
+  assert.match(crew, /page="crew"/)
 })
 
 test('empty state still lists all six tiers with 0 and adds the hint, the list is not replaced', () => {
