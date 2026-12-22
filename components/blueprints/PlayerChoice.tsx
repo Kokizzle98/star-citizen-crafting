@@ -6,7 +6,9 @@ import { useTransition } from 'react'
 import { useScopeChange } from '@/components/layout/useScopeChange'
 import { confirmationText } from '@/lib/players/player-state'
 
-export function PlayerChoice({ players, selected }: {
+export function PlayerChoice({ path, players, selected }: {
+  /** Page the choice belongs to; the player is always named in the address. */
+  path: '/vector/blueprints' | '/vector/inventory'
   players: { id: string; handle: string; verified: boolean }[]
   selected: string | null
 }) {
@@ -17,7 +19,7 @@ export function PlayerChoice({ players, selected }: {
     <>
       <nav className="blueprint-player__choice" aria-label="Player auswählen">
         {players.map((player) => {
-          const href = `/vector/blueprints?player=${player.id}`
+          const href = `${path}?player=${player.id}`
           return <Link key={player.id} href={href} prefetch={false}
             aria-current={player.id === selected ? 'page' : undefined}
             onClick={(event) => {

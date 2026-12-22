@@ -3,19 +3,19 @@
 // shows (after filtering); nothing is read or written here. There is no
 // player level in the tree: the player stays a column and a filter.
 //
-// - Player count per material: distinct `owner_user_id` of its lots.
+// - Player count per material: distinct `player_id` of its lots.
 // - Quality distribution: how many materials sit in which tier, by the
 //   rounded weighted average of the material. Only VOLUME materials count;
 //   COUNT and unknown-unit materials are reported separately and never mixed.
-// - Player overview: one entry per `owner_user_id` (never grouped by name).
+// - Player overview: one entry per `player_id` (never grouped by name).
 
 import type { InventoryRow } from './inventory-result'
 import { materialAverageQuality, materialKindOf, type MaterialUnitsLike } from './inventory-summary'
 import { QUALITY_TIERS, tierFor, type QualityTier } from '../quality/tiers'
 
-/** Number of distinct owners among the lots of one material. */
+/** Number of distinct players among the lots of one material. */
 export function materialPlayerCount(rows: readonly InventoryRow[]): number {
-  return new Set(rows.map(row => row.owner_user_id)).size
+  return new Set(rows.map(row => row.player_id)).size
 }
 
 /** "1 Spieler" / "n Spieler". */
@@ -67,25 +67,25 @@ export function qualityDistribution(rows: readonly InventoryRow[], units: Materi
 }
 
 export type PlayerOverviewEntry = {
-  ownerUserId: string
+  playerId: string | null
   playerName: string
   lots: number
   materials: number
 }
 
-/** One entry per owner (`owner_user_id`), sorted by name, then by id. */
+/** One entry per player (`player_id`), sorted by name, then by id. */
 export function playerOverview(rows: readonly InventoryRow[]): PlayerOverviewEntry[] {
-  const owners = new Map<string, { name: string; lots: number; materials: Set<string> }>()
+  const players = new Map<string | null, { name: string; lots: number; materials: Set<string> }>()
   for (const row of rows) {
-    const owner = owners.get(row.owner_user_id)
-    if (owner) {
-      owner.lots += 1
-      owner.materials.add(row.material)
+    const entry = players.get(row.player_id)
+    if (entry) {
+      entry.lots += 1
+      entry.materials.add(row.material)
     } else {
-      owners.set(row.owner_user_id, { name: row.player_name, lots: 1, materials: new Set([row.material]) })
+      players.set(row.player_id, { name: row.player_name, lots: 1, materials: new Set([row.material]) })
     }
   }
-  return [...owners.entries()]
-    .map(([ownerUserId, owner]) => ({ ownerUserId, playerName: owner.name, lots: owner.lots, materials: owner.materials.size }))
-    .sort((a, b) => a.playerName.localeCompare(b.playerName, 'de', { sensitivity: 'base' }) || a.ownerUserId.localeCompare(b.ownerUserId))
+  return [...players.entries()]
+    .map(([playerId, entry]) => ({ playerId, playerName: entry.name, lots: entry.lots, materials: entry.materials.size }))
+    .sort((a, b) => a.playerName.localeCompare(b.playerName, 'de', { sensitivity: 'base' }) || String(a.playerId).localeCompare(String(b.playerId)))
 }

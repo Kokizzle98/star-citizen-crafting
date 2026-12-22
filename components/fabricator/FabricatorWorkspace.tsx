@@ -55,6 +55,7 @@ import { FabricatorVisual } from './FabricatorVisual'
 
 const CREW_NOTICES: Record<Exclude<FabricatorCrewResult['status'], 'success'>, string> = {
   no_active_crew: 'Keine aktive Crew ausgewählt. Rezepte bleiben sichtbar, der Crew-Bestand wird nicht verglichen.',
+  player_not_in_crew: 'Keiner deiner Player nimmt an der aktiven Crew teil. Rezepte bleiben sichtbar, der Crew-Bestand wird nicht verglichen.',
   unauthorized: 'Der Crew-Kontext ist nicht verfügbar. Rezepte bleiben sichtbar, der Crew-Bestand wird nicht verglichen.',
   read_error: 'Der Crew-Bestand konnte nicht geladen werden. Rezepte bleiben sichtbar.',
 }

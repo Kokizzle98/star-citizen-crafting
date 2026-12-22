@@ -37,7 +37,7 @@ export function InventoryCrewOverview({ rows, units }: { rows: InventoryRow[]; u
       {players.length === 0
         ? <p className="inventory-crew-overview__empty">Keine Lots.</p>
         : <ul className="inventory-crew-overview__players">
-            {players.map(player => <li key={player.ownerUserId}>
+            {players.map(player => <li key={player.playerId}>
               <span>{player.playerName}</span>
               <span>{player.lots} {player.lots === 1 ? 'Lot' : 'Lots'}</span>
               <span>{player.materials} {player.materials === 1 ? 'Material' : 'Materialien'}</span>

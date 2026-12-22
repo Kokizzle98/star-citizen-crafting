@@ -1,16 +1,25 @@
 import 'server-only'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
-import { inventoryReadResult, type InventoryReadResult } from './inventory-result'
+import { crewInventoryResult, ownInventoryResult, type CrewInventoryResult, type OwnInventoryResult } from './inventory-result'
 
-export type { InventoryReadResult, InventoryRow } from './inventory-result'
+export type { CrewInventoryResult, InventoryRow, OwnInventoryResult, OwnInventoryRow } from './inventory-result'
 
-export async function getActiveGroupInventory(): Promise<InventoryReadResult> {
+/** Own stock of one own player, private lots included. Independent of any crew. */
+export async function getOwnInventory(player: string | null): Promise<OwnInventoryResult> {
   try {
-    const supabase = createSupabaseServerClient()
-    const { data, error } = await supabase.rpc('get_active_group_inventory').select(
-      'inventory_id::text,owner_user_id,player_name,material,amount::text,amount_micro_scu::text,input_unit,quality,location_id,location_name,created_at,updated_at',
-    )
-    return inventoryReadResult(data, error)
+    const { data, error } = await createSupabaseServerClient().rpc('get_my_inventory_v1',
+      { p_contract_version: 1, p_game_account_id: player })
+    return ownInventoryResult(data, error)
+  } catch {
+    return { status: 'read_error' }
+  }
+}
+
+/** Shared lots of the active crew. The database leaves private lots out before anything is added up. */
+export async function getCrewInventory(): Promise<CrewInventoryResult> {
+  try {
+    const { data, error } = await createSupabaseServerClient().rpc('get_crew_inventory_v1', { p_contract_version: 1 })
+    return crewInventoryResult(data, error)
   } catch {
     return { status: 'read_error' }
   }

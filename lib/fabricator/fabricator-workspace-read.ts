@@ -1,5 +1,5 @@
 import 'server-only'
-import { getActiveGroupInventory } from '@/lib/inventory/inventory-read'
+import { getCrewInventory } from '@/lib/inventory/inventory-read'
 import { buildFabricatorCatalog, type FabricatorCatalog } from './fabricator-catalog'
 import type { FabricatorCrewLot } from './fabricator-craftability'
 import { getFabricatorLiveSource } from './fabricator-live-source-read'
@@ -9,14 +9,15 @@ import type { FabricatorDatasetGuardResult } from './fabricator-dataset-guard'
 // Server read boundary of /vector/fabricator (F2). Read-only:
 // - the guarded LIVE mirror from F1 (version must equal the ACTIVE LIVE
 //   database dataset, otherwise fail closed; no PTU, no fallback);
-// - the active crew's lots through the existing get_active_group_inventory()
-//   RPC (its AUTH_REQUIRED / ACTIVE_GROUP_REQUIRED / ACTIVE_GROUP_NOT_ALLOWED
-//   semantics are kept; no crew is chosen silently).
+// - the shared lots of the active crew through get_crew_inventory_v1. Private
+//   lots never arrive here, the person's own included; no crew is chosen
+//   silently.
 // Nothing is reserved, consumed, moved or written.
 
 export type FabricatorCrewResult =
   | { status: 'success'; lots: FabricatorCrewLot[] }
   | { status: 'no_active_crew' }
+  | { status: 'player_not_in_crew' }
   | { status: 'unauthorized' }
   | { status: 'read_error' }
 
@@ -39,7 +40,7 @@ function catalogFor(prepared: FabricatorPreparedSource): FabricatorCatalog {
 }
 
 export async function getFabricatorWorkspaceData(): Promise<FabricatorWorkspaceData> {
-  const [source, inventory] = await Promise.all([getFabricatorLiveSource(), getActiveGroupInventory()])
+  const [source, inventory] = await Promise.all([getFabricatorLiveSource(), getCrewInventory()])
   if (source.status === 'guard_failed') return { status: 'guard_failed', guard: source.guard }
   if (source.status !== 'ready') return { status: 'read_error' }
 
@@ -47,7 +48,7 @@ export async function getFabricatorWorkspaceData(): Promise<FabricatorWorkspaceD
   if (inventory.status === 'success') {
     crew = {
       status: 'success',
-      // Only what the workspace shows; owner ids and timestamps stay on the server.
+      // Only what the workspace shows; player ids and timestamps stay on the server.
       lots: inventory.rows.map(row => ({
         id: row.inventory_id,
         playerName: row.player_name,

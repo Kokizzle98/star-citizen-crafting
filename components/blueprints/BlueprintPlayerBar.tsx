@@ -26,7 +26,7 @@ export function BlueprintPlayerBar({ own, crew, currentUserId, loadedAt }: {
       )}
       {own.players.length === 1 && <p>Player: <strong>{own.players[0].handle}</strong> ({confirmationText(own.players[0].verified)})</p>}
       {own.players.length > 1 && (
-        <PlayerChoice players={own.players} selected={own.target} />
+        <PlayerChoice path="/vector/blueprints" players={own.players} selected={own.target} />
       )}
       {own.target === null && <p role="status" className="blueprint-notice">Wähle zuerst einen Player, um seinen Bestand zu sehen.</p>}
 
