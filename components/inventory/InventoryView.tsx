@@ -90,9 +90,9 @@ type Editing = {
   pending: boolean
   setPending: (pending: boolean) => void
   start: (id: string) => void
-  /** The editor was opened through the edit symbol on Crew Inventory: saving or cancelling it leads back to Crew Inventory. */
+  /** The editor was opened through the edit symbol on Crew-Inventar: saving or cancelling it leads back to Crew-Inventar. */
   startFromCrew: (id: string) => void
-  /** Crew page only: remember the position before the jump to Mein Inventory. */
+  /** Crew page only: remember the position before the jump to Mein Inventar. */
   rememberPosition: (lotId: string) => void
   cancel: () => void
   success: (code: 'LOT_UPDATED' | 'LOT_MERGED') => void
@@ -141,7 +141,7 @@ function Lots({ rows, units, mode, editing }: { rows: InventoryRow[]; units: Mat
                       else editing.deleteTriggerRefs.current.delete(row.inventory_id)
                     }} disabled={editing.pending} onClick={() => editing.startDelete(row.inventory_id)}>Löschen</button>}
                     {editing.crewViewerUserId !== undefined && (row.owner_user_id === editing.crewViewerUserId
-? <Link className="inventory-edit-link" href={editLinkHref(row.inventory_id)} aria-label="In Mein Inventory bearbeiten" title="In Mein Inventory bearbeiten"
+? <Link className="inventory-edit-link" href={editLinkHref(row.inventory_id)} aria-label="In Mein Inventar bearbeiten" title="In Mein Inventar bearbeiten"
                           onClick={() => editing.rememberPosition(row.inventory_id)}
                           onKeyDown={(event) => { if (event.key === ' ') event.preventDefault() }}
                           onKeyUp={(event) => { if (event.key === ' ') event.currentTarget.click() }}><span aria-hidden="true">✎</span></Link>
@@ -160,7 +160,7 @@ export function InventoryView({ rows, units, metadataAvailable, currentUserId, l
   metadataAvailable: boolean
   currentUserId: string | null
   locations: InventoryLocationOption[] | null
-  /** Accessible name of the page section ("Mein Inventory" / "Crew Inventory"). */
+  /** Accessible name of the page section ("Mein Inventar" / "Crew-Inventar"). */
   label: string
   /** Crew page only: read-only mode. Pass `currentUserId={null}`; this id only marks own lots with a link. */
   crewViewerUserId?: string | null
@@ -177,7 +177,7 @@ export function InventoryView({ rows, units, metadataAvailable, currentUserId, l
   const [pending, setPending] = useState(false)
   const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(new Set())
   const [highlightLotId, setHighlightLotId] = useState<string | null>(null)
-  // Lot whose editor was opened through the Crew edit symbol; saving or cancelling it leads back to Crew Inventory.
+  // Lot whose editor was opened through the Crew edit symbol; saving or cancelling it leads back to Crew-Inventar.
   const [returnLotId, setReturnLotId] = useState<string | null>(null)
   const [pendingScroll, setPendingScroll] = useState<number | null>(null)
   const [success, setSuccess] = useState<'LOT_UPDATED' | 'LOT_MERGED' | 'LOT_DELETED' | null>(null)
@@ -345,7 +345,7 @@ export function InventoryView({ rows, units, metadataAvailable, currentUserId, l
   useEffect(() => {
     onMount.current = () => {
       if (currentUserId !== null) {
-        // Mein Inventory, opened through the Crew symbol: select the lot and open its editor (same start as the button).
+        // Mein Inventar, opened through the Crew symbol: select the lot and open its editor (same start as the button).
         // Only with the marker and an own, editable lot; otherwise nothing opens.
         const lotId = parseEditMarker(window.location.search, window.location.hash)
         const row = lotId === null ? undefined : rows.find((candidate) => candidate.inventory_id === lotId)
@@ -355,7 +355,7 @@ export function InventoryView({ rows, units, metadataAvailable, currentUserId, l
         }
       }
       if (crewViewerUserId !== undefined) {
-        // Crew Inventory, coming back: restore open groups, selection and scroll once; then forget the saved position.
+        // Crew-Inventar, coming back: restore open groups, selection and scroll once; then forget the saved position.
         const lotId = parseReturnMarker(window.location.search)
         if (lotId === null) return
         try { window.history.replaceState(window.history.state, '', window.location.pathname) } catch { /* the marker may stay in the URL */ }
@@ -375,7 +375,7 @@ export function InventoryView({ rows, units, metadataAvailable, currentUserId, l
     onMount.current()
   }, [])
   // Way back: the editor opened through the Crew symbol ends by saving or cancelling (every other way to end an
-  // edit clears `returnLotId` first). Then Crew Inventory restores the saved position (once, see above).
+  // edit clears `returnLotId` first). Then Crew-Inventar restores the saved position (once, see above).
   const previousEditingLotId = useRef<string | null>(null)
   useEffect(() => {
     const previous = previousEditingLotId.current
@@ -395,14 +395,14 @@ export function InventoryView({ rows, units, metadataAvailable, currentUserId, l
   return <section className="inventory-view" aria-label={label}>
     <div role="status">{success ? INVENTORY_SUCCESS_MESSAGES[success] : null}</div>
     {error && <div role="alert">{INVENTORY_ERROR_MESSAGES[error]}</div>}
-    <div className="inventory-view__controls" role="group" aria-label="Inventory Ansicht">
+    <div className="inventory-view__controls" role="group" aria-label="Inventar-Ansicht">
       <button type="button" disabled={pending} aria-pressed={view === 'GLOBAL'} onClick={() => { setEditingLotId(null); setReturnLotId(null); setDeletingLotId(null); setError(null); setView('GLOBAL') }}>GLOBAL</button>
       <button type="button" disabled={pending} aria-pressed={view === 'LOCATION'} onClick={() => { setEditingLotId(null); setReturnLotId(null); setDeletingLotId(null); setError(null); setView('LOCATION') }}>LOCATION</button>
     </div>
     {!metadataAvailable && <p role="status">LIVE Materialdaten nicht verfügbar; Einheiten sind unbekannt.</p>}
     <InventoryKpiStrip rows={visibleRows} units={units} crew={crewViewerUserId !== undefined} />
     {crewViewerUserId !== undefined && <InventoryCrewOverview rows={visibleRows} units={units} />}
-    <div className="inventory-filter-controls" aria-label="Inventory durchsuchen, filtern und sortieren">
+    <div className="inventory-filter-controls" aria-label="Inventar durchsuchen, filtern und sortieren">
       <div className="inventory-filter-controls__field inventory-filter-controls__search">
         <label htmlFor="inventory-search">Suche</label>
         <input
@@ -508,7 +508,7 @@ export function InventoryView({ rows, units, metadataAvailable, currentUserId, l
     {view === 'LOCATION' && rows.length > 0 && rows.every((row) => row.location_name === 'Unbekannt') &&
       <p className="inventory-filter-empty" role="status">
         Alle Lots liegen in „Unbekannt“, deshalb zeigt die Location-Ansicht nichts anderes als Global.
-        {currentUserId !== null && locationOptions ? ' Wähle bei deinen Lots über „Bearbeiten“ eine Location.' : ' Die Besitzer können die Location in „Mein Inventory“ ändern.'}
+        {currentUserId !== null && locationOptions ? ' Wähle bei deinen Lots über „Bearbeiten“ eine Location.' : ' Die Besitzer können die Location in „Mein Inventar“ ändern.'}
       </p>}
 
     {visibleRows.length > 0 && <p className="inventory-depth" role="status">{depthLabel(view, materialOpen, locationOpen)}</p>}

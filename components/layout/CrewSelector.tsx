@@ -7,11 +7,14 @@ import { useScopeChange } from '@/components/layout/useScopeChange'
 import { setActiveCrew } from '@/lib/groups/set-active-crew'
 
 type Props = {
+  /** `null` when no crew is stored as active yet: the person has to choose one. */
   activeGroupId: string | null
+  /** The crews could not be read; not the same as having none. */
+  failed?: boolean
   availableGroups: AvailableGroup[]
 }
 
-export function CrewSelector({ activeGroupId, availableGroups }: Props) {
+export function CrewSelector({ activeGroupId, availableGroups, failed: readFailed = false }: Props) {
   const router = useRouter()
   const [selectedId, setSelectedId] = useState(activeGroupId)
   const [saving, setSaving] = useState(false)
@@ -53,17 +56,18 @@ export function CrewSelector({ activeGroupId, availableGroups }: Props) {
   }
 
   return (
-    <div className="vector-topbar__control vector-topbar__crew">
-      {availableGroups.length > 0 && selectedId ? (
+    <div className="vector-topbar__control vector-topbar__crew vector-topbar__crew-choice">
+      {availableGroups.length > 0 ? (
         <>
-          <label htmlFor="active-crew">CREW</label>
+          <label htmlFor="active-crew">AKTIVE CREW</label>
           <select
             id="active-crew"
-            value={selectedId}
-            disabled={saving || refreshing || availableGroups.length < 2}
+            value={selectedId ?? ''}
+            disabled={saving || refreshing || (availableGroups.length < 2 && selectedId !== null)}
             onChange={(event) => void changeCrew(event.target.value)}
             aria-describedby="active-crew-status"
           >
+            {selectedId === null && <option value="" disabled>Bitte wählen</option>}
             {availableGroups.map((group) => (
               <option key={group.id} value={group.id}>{group.name}</option>
             ))}
@@ -71,8 +75,8 @@ export function CrewSelector({ activeGroupId, availableGroups }: Props) {
         </>
       ) : (
         <>
-          <span>CREW</span>
-          <strong>Keine Crew verfügbar</strong>
+          <span>AKTIVE CREW</span>
+          <strong>{readFailed ? 'Nicht geladen' : 'Noch keine Crew'}</strong>
         </>
       )}
       <span

@@ -118,7 +118,7 @@ test('key B is blocked like every letter: fields, inline editor, Strg/Alt/Meta, 
   for (const modifier of ['ctrlKey', 'altKey', 'metaKey']) assert.equal(keys.resolveKey({ key: 'b', [modifier]: true }, idle), null, modifier)
 })
 
-test('hint bar shows "B bearbeiten" only on Mein Inventory with an own lot selected', () => {
+test('hint bar shows "B bearbeiten" only on Mein Inventar with an own lot selected', () => {
   const own = { page: 'own', inlineEditorActive: false, deleteConfirmOpen: false }
   assert.ok(!ids(own).includes('edit'))
   assert.ok(!ids({ ...own, ownLotSelected: false }).includes('edit'))

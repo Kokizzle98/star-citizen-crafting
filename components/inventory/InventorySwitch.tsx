@@ -7,7 +7,7 @@ import { useKeySet } from '@/components/layout/useKeySet'
 const PAGES = ['/vector/inventory', '/vector/inventory/crew'] as const
 
 // Switch between the two inventory pages (INVENTORY_UX_V1_1 section 2).
-// Keys Q / E (section 13.1): Q = Mein Inventory, E = Crew Inventory.
+// Keys Q / E (section 13.1): Q = Mein Inventar, E = Crew-Inventar.
 export function InventorySwitch({ active }: { active: 'own' | 'crew' }) {
   const router = useRouter()
   useKeySet((event) => {
@@ -19,9 +19,9 @@ export function InventorySwitch({ active }: { active: 'own' | 'crew' }) {
   })
 
   return (
-    <nav className="inventory-switch" aria-label="Inventory-Seiten">
-      <Link href="/vector/inventory" aria-current={active === 'own' ? 'page' : undefined}>Mein Inventory</Link>
-      <Link href="/vector/inventory/crew" aria-current={active === 'crew' ? 'page' : undefined}>Crew Inventory</Link>
+    <nav className="inventory-switch" aria-label="Inventar-Seiten">
+      <Link href="/vector/inventory" aria-current={active === 'own' ? 'page' : undefined}>Mein Inventar</Link>
+      <Link href="/vector/inventory/crew" aria-current={active === 'crew' ? 'page' : undefined}>Crew-Inventar</Link>
     </nav>
   )
 }

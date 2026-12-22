@@ -29,11 +29,11 @@ export type KeyHelpEntry = {
   hintIn: readonly HintState[]
   /** Number keys of areas that are not built yet ("BALD"): no effect. */
   soon?: boolean
-  /** The hint bar shows this entry only on Mein Inventory while an own, editable lot is selected. */
+  /** The hint bar shows this entry only on Mein Inventar while an own, editable lot is selected. */
   needsOwnLot?: boolean
 }
 
-/** Hint for D / F while a material or location row is selected on Mein Inventory. */
+/** Hint for D / F while a material or location row is selected on Mein Inventar. */
 export const OPEN_THEN_EDIT_HINT = 'öffnen, dann B bearbeiten'
 
 export const KEY_HELP: readonly KeyHelpEntry[] = [
@@ -46,13 +46,13 @@ export const KEY_HELP: readonly KeyHelpEntry[] = [
   { id: 'edit', label: 'B', keys: ['b'], action: 'edit', context: 'inventory', needsOwnLot: true,
     text: 'Gewähltes eigenes Lot bearbeiten', short: 'bearbeiten', hintIn: ['normal'] },
   { id: 'view', label: 'Q / E', keys: ['q', 'e'], action: 'view-prev', context: 'mein-crew',
-    text: 'Q = Mein Inventory, E = Crew Inventory', short: 'Mein/Crew', hintIn: ['normal'] },
+    text: 'Q = Mein Inventar, E = Crew-Inventar', short: 'Mein/Crew', hintIn: ['normal'] },
   { id: 'search', label: 'T', keys: ['t'], action: 'focus-search', context: 'inventory',
     text: 'Zur Suche springen', short: 'Suche', hintIn: ['normal'] },
   { id: 'reset', label: 'R', keys: ['r'], action: 'reset-filters', context: 'inventory',
     text: 'Filter zurücksetzen', short: 'Filter zurücksetzen', hintIn: ['normal'] },
   { id: 'areas', label: '1 – 4', keys: ['1', '2', '3', '4'], action: 'goto', context: 'global',
-    text: 'Bereich öffnen: 1 Dashboard, 2 Inventory, 3 Blueprints, 4 Fabricator', short: 'Bereich', hintIn: [] },
+    text: 'Bereich öffnen: 1 Übersicht, 2 Inventar, 3 Blueprints, 4 Fabricator', short: 'Bereich', hintIn: [] },
   { id: 'areas-soon', label: '5 / 6', keys: ['5', '6'], action: 'goto', context: 'global', soon: true,
     text: '5 Fleet und 6 Trading: BALD, noch ohne Wirkung', short: 'BALD', hintIn: [] },
   { id: 'esc-back', label: 'Esc', keys: ['Escape'], action: 'escape', context: 'inventory',
@@ -65,7 +65,7 @@ export const KEY_HELP: readonly KeyHelpEntry[] = [
 
 export const KEY_HELP_CONTEXT_TITLES: Readonly<Record<KeyHelpContext, string>> = {
   global: 'Überall',
-  inventory: 'Im Inventory',
+  inventory: 'Im Inventar',
   'mein-crew': 'Mein / Crew',
   'inline-editor': 'Beim Bearbeiten eines Lots',
   'delete-confirm': 'Bei der Löschen-Rückfrage',
@@ -95,7 +95,7 @@ export function hintEntries(state: {
   inlineEditorActive: boolean
   deleteConfirmOpen: boolean
   ownLotSelected?: boolean
-  /** Mein Inventory: a material or location row is selected (no lot yet) and own lots can be edited. */
+  /** Mein Inventar: a material or location row is selected (no lot yet) and own lots can be edited. */
   groupSelected?: boolean
 }): KeyHelpEntry[] {
   const current = hintState(state)

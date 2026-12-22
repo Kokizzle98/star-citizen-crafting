@@ -129,7 +129,7 @@ test('UI gates ownership, confirmation, mutual exclusion, announcements and pend
   assert.match(view, /INVENTORY_SUCCESS_MESSAGES\[success\]/)
   assert.match(view, /setSuccess\(result\.code\)[\s\S]*?router\.refresh\(\)/)
   assert.doesNotMatch(view, /window\.(?:confirm|alert)/)
-  assert.match(messages, /LOT_DELETED: 'Lot wurde aus dem Inventory gelöscht\.'/)
+  assert.match(messages, /LOT_DELETED: 'Lot wurde aus dem Inventar gelöscht\.'/)
 })
 
 test('delete confirmation labels controls and manages focus only on open and cancel', () => {

@@ -1,8 +1,9 @@
 ﻿import Link from 'next/link'
 import { requireUser } from '@/lib/auth/authorization'
+import { GettingStartedHint } from '@/components/help/CrewStateHint'
 
 export const metadata = {
-  title: 'Dashboard',
+  title: 'Übersicht',
 }
 
 export default async function VectorPage() {
@@ -16,10 +17,10 @@ export default async function VectorPage() {
             VECTOR · USABLE ALPHA
           </p>
 
-          <h1>Dashboard</h1>
+          <h1>Übersicht</h1>
 
           <p className="vector-page-header__description">
-            Crew-, Inventory-, Blueprint- und Crafting-Übersicht.
+            Crew-, Inventar-, Blueprint- und Crafting-Übersicht.
           </p>
         </div>
 
@@ -40,7 +41,7 @@ export default async function VectorPage() {
             <span aria-hidden="true">✓</span> VERFÜGBAR
           </span>
 
-          <h2>Inventory</h2>
+          <h2>Inventar</h2>
 
           <p>
             Persönliche und für die Crew verfügbare Bestände,
@@ -93,16 +94,12 @@ export default async function VectorPage() {
         </Link>
       </section>
 
-      <p className="vector-dashboard__hint">
-        Neu hier? Du brauchst zuerst eine Crew-Mitgliedschaft: Lass dich von deiner Crew einladen.
-        Wähle dann oben deine Crew und lege in{' '}
-        <Link href="/vector/inventory">Mein Inventory</Link> dein erstes Lot an.
-      </p>
+      <GettingStartedHint />
 
       <section className="vector-dashboard__status" aria-label="Projektstand">
         <div>
           <span>AKTUELLER STAND</span>
-          <strong>Inventory · SCMDB Locations · Blueprints · Fabricator</strong>
+          <strong>Inventar · SCMDB Locations · Blueprints · Fabricator</strong>
         </div>
 
         <div>

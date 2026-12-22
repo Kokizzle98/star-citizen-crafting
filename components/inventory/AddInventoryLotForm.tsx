@@ -60,7 +60,7 @@ export function AddInventoryLotForm({ units, locations, fallbackLocationId }: {
     }
   }
 
-  return <section aria-label="Inventory Lot hinzufügen">
+  return <section className="inventory-add" aria-label="Lot zum Inventar hinzufügen">
     {!open && <button type="button" ref={addTriggerRef} onClick={() => {
       setResult(null)
       setOpen(true)

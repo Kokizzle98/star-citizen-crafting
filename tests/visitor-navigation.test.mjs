@@ -22,7 +22,7 @@ test('visitor navigation has exactly Start and Anmelden, no area and no BALD ent
 
 test('signed-in navigation stays as it was (six entries, order, BALD for Fleet and Trading)', () => {
   const entries = [...nav.matchAll(/\{ number: '(\d\d)', label: '([^']+)', icon: '[^']+', href: ([^,]+), soon: (true|false) \}/g)]
-  assert.deepEqual(entries.map(e => `${e[1]} ${e[2]}`), ['01 Dashboard', '02 Inventory', '03 Blueprints', '04 Fabricator', '05 Fleet', '06 Trading'])
+  assert.deepEqual(entries.map(e => `${e[1]} ${e[2]}`), ['01 Übersicht', '02 Inventar', '03 Blueprints', '04 Fabricator', '05 Fleet', '06 Trading'])
   assert.match(sidebar, /\{!visitor && NAVIGATION\.map/)
   assert.match(sidebar, />BALD</)
 })
