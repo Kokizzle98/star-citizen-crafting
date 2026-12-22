@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { loadLiveCatalog } from '../blueprint-sync/live-catalog.mjs'
-import { openWindow, uuid7 } from '../../blueprint-sync-fixture.mjs'
+import { openRelease, uuid7 } from '../../blueprint-sync-fixture.mjs'
 import {
   account, admin, app, createCrew, d, entry, h, invite, mobile, newcomer, noOverflow, press, says, shot, signIn, stack,
 } from './app.mjs'
@@ -265,7 +265,7 @@ test('the switch for the automatic takeover', async () => {
   await page.goto(`${app}/account/security`)
   await says(page, 'noch nicht freigegeben oder gerade beendet')
   await shot(page, '22-uebernahme-nicht-freigegeben')
-  await stack.sql(openWindow)
+  await openRelease(stack.sql)
 })
 
 test('"Nicht zugeordnet": preview and confirmation, the same after a reload and at a switch between two players', async () => {

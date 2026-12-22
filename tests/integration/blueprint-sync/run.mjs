@@ -9,7 +9,7 @@ import { after, before, test } from 'node:test'
 import { createClient } from '@supabase/supabase-js'
 import ts from 'typescript'
 import {
-  acquisition, guids, liveVersion, openWindow, syncMigration, syncRollback, uuid7,
+  acquisition, guids, liveVersion, openRelease, openWindow, syncMigration, syncRollback, uuid7,
 } from '../../blueprint-sync-fixture.mjs'
 import { helpers, scenarios } from '../../blueprint-sync-scenarios.mjs'
 import { LONG_ON, verificationHelpers, verificationScenarios } from '../../rsi-verification-scenarios.mjs'
@@ -112,7 +112,7 @@ test('parallel requests, lost answers and hard aborts', async t => {
     await change.end('COMMIT')
     assert.equal((await waiting).error.code, 'ACQUISITION_WINDOW_CLOSED')
     await stack.sql(`UPDATE public.scmdb_blueprint_datasets SET status = 'ACTIVE' WHERE status = 'SUPERSEDED'`)
-    await stack.sql(openWindow)
+    await openRelease(stack.sql)
     assert.equal((await h.counts(a.user)).states, 0)
   })
 
@@ -125,7 +125,7 @@ test('parallel requests, lost answers and hard aborts', async t => {
       await new Promise(r => setTimeout(r, 300))
       await open.end('COMMIT')
       assert.deepEqual([(await waiting).error.code, (await waiting).error.hint], [code, 'DISCARD'])
-      await stack.sql(openWindow)
+      await openRelease(stack.sql)
     }
     assert.equal((await h.counts(a.user)).states, 0)
   })
@@ -139,7 +139,7 @@ test('parallel requests, lost answers and hard aborts', async t => {
       const before = await Promise.all(accounts.map(a => h.counts(a.user)))
       const [results] = await Promise.all([
         Promise.all(accounts.map((a, i) => d.rpc(a.desktop, 'commit_blueprint_import_v1', requests[i]))),
-        stack.sql('SELECT private.blueprint_window_close()').then(() => stack.sql(openWindow)),
+        stack.sql('SELECT private.blueprint_window_close()').then(() => openRelease(stack.sql)),
       ])
       for (const [i, r] of results.entries()) {
         if (r.error) assert.ok(allowed.includes(r.error.code), JSON.stringify(r.error))
@@ -359,7 +359,7 @@ test('desktop sign-in with OAuth 2.1 and PKCE', async t => {
       await h.fails(desktop, 'commit_blueprint_import_v1', acquisition(await h.pin(desktop), a.players[0]), 'ACQUISITION_WINDOW_CLOSED', 'DISCARD')
       assert.equal((await h.counts(a.user)).states, 0)
     } finally {
-      await stack.sql(openWindow)
+      await openRelease(stack.sql)
     }
   })
 
@@ -418,7 +418,8 @@ test('desktop sign-in with OAuth 2.1 and PKCE', async t => {
     await status(liveVersion, 'ACTIVE')
 
     for (const released of [true, false]) {
-      await stack.sql(released ? openWindow : 'DELETE FROM private.blueprint_release_windows')
+      if (released) await openRelease(stack.sql)
+      else await stack.sql('DELETE FROM private.blueprint_release_windows')
       const before = await h.ok(desktop, 'prepare_blueprint_sync_v1', v1)
       const stored = await releases()
       await status(liveVersion, 'SUPERSEDED')
@@ -430,7 +431,7 @@ test('desktop sign-in with OAuth 2.1 and PKCE', async t => {
       assert.ok(after.sync_generation > before.sync_generation, `released: ${released}`)
       if (!released) assert.deepEqual(await releases(), stored)
       assert.equal(after.acquisition_window?.status, released ? 'REVOKED' : undefined)
-      await stack.sql(openWindow)
+      await openRelease(stack.sql)
       await h.fails(desktop, 'commit_blueprint_import_v1', acquisition(before.read_pin, a.players[0]), 'SYNC_GENERATION_CHANGED', 'DISCARD')
     }
     assert.equal((await h.counts(a.user)).states, 0)

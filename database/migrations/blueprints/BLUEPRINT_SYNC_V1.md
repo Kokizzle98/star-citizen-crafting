@@ -150,6 +150,9 @@ Migration 004. The answers of *Read* and *Prepare* both carry, from the same tra
 - A pin is bound to the counter and the open release. Commit answers in this order: stored answer, unknown or used
   pin, `SYNC_AREA_DISABLED`, `ACQUISITION_WINDOW_CLOSED`, `SYNC_GENERATION_CHANGED`, then `PIN_EXPIRED`,
   `OPERATION_ID_STALE`, `REVISION_CONFLICT` and the rest.
+- A release begins at the next full millisecond, so it can answer `PENDING` for a moment right after it was entered.
+  The change to `OPEN` does not raise the counter, and a pin issued before it never becomes valid. Prepare only after
+  an answer with `OPEN`, and check `status` in the answer of prepare as well.
 - `DISCARD` means: read the state again, drop the old find, never prepare it again. This differs from `RELOAD`.
 
 A release is entered by the database owner, never by the app; no application role may call these functions:

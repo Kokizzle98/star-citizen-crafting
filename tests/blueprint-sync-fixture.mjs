@@ -106,6 +106,28 @@ export const liveVersion = '9.9.9-live.1'
 export const openWindow = `SELECT private.blueprint_window_open((SELECT version FROM public.scmdb_blueprint_datasets
   WHERE channel = 'LIVE' AND status = 'ACTIVE'), now() + interval '1 day', 'synthetic-test') AS status`
 /**
+ * Waits until the database itself reports this status for the current release.
+ * A release begins at the next full millisecond, so for up to one millisecond
+ * it is still PENDING, and a pin from that moment never becomes valid. Only the
+ * status that comes before the expected one is waited for, and not for long.
+ */
+export async function releaseIs(sql, expected, limit = 5000) {
+  const before = { OPEN: 'PENDING', EXPIRED: 'OPEN' }[expected]
+  const deadline = performance.now() + limit
+  for (;;) {
+    const [{ status }] = await sql(`SELECT private.blueprint_window_status(
+      private.blueprint_current_window(), clock_timestamp()) AS status`)
+    if (status === expected) return
+    if (status !== before || performance.now() > deadline) throw new Error(`release is ${status}, not ${expected}`)
+    await new Promise(resolve => setTimeout(resolve, 1))
+  }
+}
+/** Opens the synthetic release and returns once it has begun. */
+export async function openRelease(sql) {
+  await sql(openWindow)
+  await releaseIs(sql, 'OPEN')
+}
+/**
  * Materials of the synthetic LIVE catalog: two in volume, one in pieces, and one
  * that is used in both ways and therefore has no clear unit.
  */
@@ -168,10 +190,11 @@ export async function createSyncDriver(migrations = [syncMigration, syncSwitchMi
   await db.exec(authSessionFixture + identityContractFixture)
   for (const migration of migrations) await db.exec(migration)
   await db.exec(catalogSeed)
-  if (migrations.includes(syncWindowMigration)) await db.exec(openWindow)
+  const sql = async (text, params) => (await db.query(text, params)).rows
+  if (migrations.includes(syncWindowMigration)) await openRelease(sql)
   return {
     db,
-    sql: async (text, params) => (await db.query(text, params)).rows,
+    sql,
     async createUser(nickname) {
       const id = crypto.randomUUID()
       await db.query('INSERT INTO auth.users (id) VALUES ($1)', [id])
