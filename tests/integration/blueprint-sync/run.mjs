@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { after, before, test } from 'node:test'
-import { acquisition, guids, uuid7 } from '../../blueprint-sync-fixture.mjs'
+import { acquisition, guids, openWindow, uuid7 } from '../../blueprint-sync-fixture.mjs'
 import { helpers, scenarios } from '../../blueprint-sync-scenarios.mjs'
 import { verificationHelpers, verificationScenarios } from '../../rsi-verification-scenarios.mjs'
 import { callback, desktopAuth, desktopCallbacks } from './desktop.mjs'
@@ -82,9 +82,54 @@ test('parallel requests, lost answers and hard aborts', async t => {
     const waiting = d.rpc(a.session, 'commit_blueprint_import_v1', request)
     await new Promise(r => setTimeout(r, 300))
     await change.end('COMMIT')
-    assert.equal((await waiting).error.code, 'CATALOG_MISMATCH')
+    assert.equal((await waiting).error.code, 'ACQUISITION_WINDOW_CLOSED')
     await stack.sql(`UPDATE public.scmdb_blueprint_datasets SET status = 'ACTIVE' WHERE status = 'SUPERSEDED'`)
+    await stack.sql(openWindow)
     assert.equal((await h.counts(a.user)).states, 0)
+  })
+
+  await t.test('a withdrawn or replaced release that overtakes a waiting commit is noticed', async () => {
+    const a = await h.account('A-One')
+    for (const [change, code] of [['SELECT private.blueprint_window_close()', 'ACQUISITION_WINDOW_CLOSED'], [openWindow, 'SYNC_GENERATION_CHANGED']]) {
+      const request = acquisition(await h.pin(a.session), a.players[0])
+      const open = await stack.transaction(change)
+      const waiting = d.rpc(a.session, 'commit_blueprint_import_v1', request)
+      await new Promise(r => setTimeout(r, 300))
+      await open.end('COMMIT')
+      assert.deepEqual([(await waiting).error.code, (await waiting).error.hint], [code, 'DISCARD'])
+      await stack.sql(openWindow)
+    }
+    assert.equal((await h.counts(a.user)).states, 0)
+  })
+
+  await t.test('many commits while the release changes: every one is booked or refused, none hangs', async () => {
+    const accounts = []
+    for (let i = 0; i < 8; i++) accounts.push(await h.account('A-One'))
+    const allowed = ['ACQUISITION_WINDOW_CLOSED', 'SYNC_GENERATION_CHANGED']
+    for (const guid of Object.values(guids)) {
+      const requests = await Promise.all(accounts.map(async a => acquisition(await h.pin(a.session), a.players[0], guid)))
+      const before = await Promise.all(accounts.map(a => h.counts(a.user)))
+      const [results] = await Promise.all([
+        Promise.all(accounts.map((a, i) => d.rpc(a.session, 'commit_blueprint_import_v1', requests[i]))),
+        stack.sql('SELECT private.blueprint_window_close()').then(() => stack.sql(openWindow)),
+      ])
+      for (const [i, r] of results.entries()) {
+        if (r.error) assert.ok(allowed.includes(r.error.code), JSON.stringify(r.error))
+        assert.equal((await h.counts(accounts[i].user)).states, before[i].states + (r.error ? 0 : 1))
+      }
+    }
+  })
+
+  await t.test('an answer lost before the pause is repeated after it, and nothing is booked twice', async () => {
+    const a = await h.account('A-One')
+    const request = acquisition(await h.pin(a.session), a.players[0])
+    stack.control.dropNext = 'commit_blueprint_import_v1'
+    await assert.rejects(d.rpc(a.session, 'commit_blueprint_import_v1', request))
+    const stored = await h.counts(a.user)
+    for (const enabled of [false, true]) await h.ok(a.session, 'set_blueprint_sync_v1', { ...v1, p_operation_id: uuid7(), p_enabled: enabled })
+    assert.equal((await h.ok(a.session, 'commit_blueprint_import_v1', request)).results[0].effect, 'ADDED')
+    const after = await h.counts(a.user)
+    assert.deepEqual([after.states, after.events], [stored.states, stored.events])
   })
 
   await t.test('switching off and a commit at the same time end in one clear order', async () => {
@@ -276,7 +321,8 @@ test('desktop sign-in with OAuth 2.1 and PKCE', async t => {
     await h.fails(desktop, 'commit_blueprint_import_v1', request, 'SYNC_AREA_DISABLED', 'ENABLE_SYNC')
     assert.equal((await h.state(desktop)).sync_areas.BLUEPRINTS, false)
     await toggle(true)
-    await h.fails(desktop, 'commit_blueprint_import_v1', request, 'REVISION_CONFLICT', 'RELOAD')
+    await h.fails(desktop, 'commit_blueprint_import_v1', request, 'SYNC_GENERATION_CHANGED', 'DISCARD')
+    assert.equal((await h.state(desktop)).sync_generation, prepared.sync_generation + 2)
     assert.equal((await h.counts(a.user)).states, 0)
     assert.equal((await h.commit(desktop, a.players[0], guids.Y)).results[0].effect, 'ADDED')
   })

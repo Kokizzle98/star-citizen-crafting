@@ -19,6 +19,11 @@ export const syncSwitchMigration = await readFile(
   'utf8',
 )
 
+export const syncWindowMigration = await readFile(
+  new URL('../database/migrations/blueprints/004_blueprint_sync_window_v1.sql', import.meta.url),
+  'utf8',
+)
+
 export const verificationMigration = await readFile(
   new URL('../database/migrations/identity/001_rsi_profile_verification.sql', import.meta.url),
   'utf8',
@@ -86,7 +91,10 @@ export const guids = {
   Y: 'abcdef01-0000-4000-8000-000000000002',
   Z: 'abcdef01-0000-4000-8000-000000000003',
 }
-const liveVersion = '9.9.9-live.1'
+export const liveVersion = '9.9.9-live.1'
+/** What an operator does to allow the automatic takeover; here for synthetic data only. */
+export const openWindow = `SELECT private.blueprint_window_open((SELECT version FROM public.scmdb_blueprint_datasets
+  WHERE channel = 'LIVE' AND status = 'ACTIVE'), now() + interval '1 day', 'synthetic-test') AS status`
 export const catalogSeed = `
   INSERT INTO public.blueprints (source, source_guid) VALUES
     ${Object.values(guids).map(guid => `('SCMDB', '${guid}')`).join(', ')};
@@ -101,6 +109,7 @@ export const catalogSeed = `
   SELECT d.id, b.id, 'synthetic', 'synthetic', 'Synthetic ' || right(b.source_guid, 1), 'Weapon', '{}', false, false,
     'VALID', '{}'
   FROM d, public.blueprints b;
+  ${openWindow};
 `
 
 /** UUIDv7 whose time is `offsetMs` away from now. */
@@ -136,6 +145,7 @@ export async function createSyncDriver() {
   await db.exec(authSessionFixture + identityContractFixture)
   await db.exec(syncMigration)
   await db.exec(syncSwitchMigration)
+  await db.exec(syncWindowMigration)
   await db.exec(verificationMigration)
   await db.exec(catalogSeed)
   return {

@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { loadLiveCatalog } from '../blueprint-sync/live-catalog.mjs'
-import { uuid7 } from '../../blueprint-sync-fixture.mjs'
+import { openWindow, uuid7 } from '../../blueprint-sync-fixture.mjs'
 import {
   account, admin, app, createCrew, d, entry, h, invite, mobile, newcomer, noOverflow, press, says, shot, signIn, stack,
 } from './app.mjs'
@@ -260,4 +260,10 @@ test('the switch for the automatic takeover', async () => {
   await press(page, 'Automatische Übernahme einschalten')
   await says(page, 'Sie gilt für Funde ab jetzt.')
   assert.equal(await enabled(), true)
+  assert.equal(await page.getByText('noch nicht freigegeben').count(), 0)
+  await stack.sql('SELECT private.blueprint_window_close()')
+  await page.goto(`${app}/account/security`)
+  await says(page, 'noch nicht freigegeben oder gerade beendet')
+  await shot(page, '22-uebernahme-nicht-freigegeben')
+  await stack.sql(openWindow)
 })

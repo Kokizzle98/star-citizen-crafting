@@ -115,9 +115,44 @@ The desktop reads the value from `sync_areas.BLUEPRINTS` in the answers of state
 
 - Off: a commit is refused with `SYNC_AREA_DISABLED`, also one that was prepared before. Existing entries and
   changes by hand are not affected.
-- On again: the account revision rises, so every pin from before or during the pause ends in `REVISION_CONFLICT`.
+- On again: every pin from before or during the pause ends in `SYNC_GENERATION_CHANGED`.
 - The server cannot know when a find was made. The desktop must therefore drop every find it could not send
   because of `SYNC_AREA_DISABLED`, and every find made while the value was `false`. It must not prepare again for them.
+  The counter below shows a pause that lies between two reads.
+
+### Counter and window
+
+Migration 004. The answers of *Read* and *Prepare* both carry, from the same transaction as `sync_areas` and `read_pin`:
+
+```json
+{ "sync_generation": 7,
+  "acquisition_window": { "area": "BLUEPRINTS", "channel": "LIVE", "dataset": "9.9.9-live.1",
+    "opened_at": "2026-01-01T00:00:00.000Z", "valid_until": "2026-01-02T00:00:00.000Z",
+    "source": "synthetic-test", "status": "OPEN" } }
+```
+
+- `sync_generation` starts at 0, only rises and is compared for equality only. It rises when the switch goes off or
+  on, when a release is opened, replaced or withdrawn, and when the active LIVE dataset changes, also there and back.
+  A call without effect and a pure extension of `valid_until` do not change it. A release running out does not change
+  it either; `valid_until` and `status` show that.
+- `acquisition_window` is `null` without a release for the active LIVE dataset. `status` is `OPEN`, `PENDING`,
+  `EXPIRED` or `REVOKED`. Only `OPEN` allows the takeover; missing fields and unknown values block.
+- A find belongs to the release when `opened_at` <= event < `valid_until`. The server does not learn the time of the
+  event, so the desktop checks this against the time in the answers.
+- A release never begins before it is entered. A dataset that stops being active loses its release, and a catalog
+  change never opens one, not even when the same dataset comes back.
+- A pin is bound to the counter and the open release. Commit answers in this order: stored answer, unknown or used
+  pin, `SYNC_AREA_DISABLED`, `ACQUISITION_WINDOW_CLOSED`, `SYNC_GENERATION_CHANGED`, then `PIN_EXPIRED`,
+  `OPERATION_ID_STALE`, `REVISION_CONFLICT` and the rest.
+- `DISCARD` means: read the state again, drop the old find, never prepare it again. This differs from `RELOAD`.
+
+A release is entered by the database owner, never by the app; no application role may call these functions:
+
+```sql
+SELECT private.blueprint_window_open('<active LIVE dataset>', '<end, UTC>', '<source>' [, '<begin, now or later>']);
+SELECT private.blueprint_window_extend('<later end, UTC>');
+SELECT private.blueprint_window_close();
+```
 
 ### Crew view
 
@@ -141,6 +176,7 @@ HTTP 400, or 403 for `AUTH_REQUIRED` (401 without any token), with `message` = c
 | --- | --- |
 | `RELOGIN` | `AUTH_REQUIRED` |
 | `RELOAD` | `PIN_INVALID`, `PIN_EXPIRED`, `REVISION_CONFLICT`, `CATALOG_MISMATCH`, `OPERATION_ID_STALE`, `IDEMPOTENCY_CONFLICT`, `LINK_NOT_ALLOWED`, `LINK_REVOKED`, `TARGET_NOT_ALLOWED` |
+| `DISCARD` | `SYNC_GENERATION_CHANGED`, `ACQUISITION_WINDOW_CLOSED` |
 | `RETRY_LATER` | `RATE_LIMITED` (`details.retry_after_s`) |
 | `ENABLE_SYNC` | `SYNC_AREA_DISABLED` |
 | `UPGRADE` | `CLIENT_UPGRADE_REQUIRED`, `OPERATION_ID_INVALID` |
@@ -168,7 +204,7 @@ tokens.
 | BS-CLI-02 (§16) | the client prepares per acquisition, not per display or rescan |
 | AS-38 | commit without a pin of an own prepare call stays refused |
 | Payload | no fields of the dropped transition for old data; one entry; `p_readd_refs` empty |
-| BS-OPID-09 | narrower: after `SYNC_AREA_DISABLED` the same operation cannot succeed later, because switching on voids its pin |
+| BS-OPID-09, AS-53, BS-CLI-07 | narrower: a find that was refused or made while the sync was off is never taken over automatically later; only an entry by hand remains |
 | G2 §7.1 | request with player, holders with `confirmed`, `complete` and `catalog` added |
 
 ## Not included

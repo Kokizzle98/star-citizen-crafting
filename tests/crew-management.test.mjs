@@ -4,7 +4,7 @@ import { helpers } from './blueprint-sync-scenarios.mjs'
 import { createCrewDriver } from './crew-management-fixture.mjs'
 import { crewHelpers, crewScenarios } from './crew-management-scenarios.mjs'
 
-// Contract tests of migration crews/001 in PGlite: one connection, so requests
+// Contract tests of the crew migrations in PGlite: one connection, so requests
 // run one after another. Real sign-ins and parallel requests are covered by
 // tests/integration/crew-management.
 
@@ -34,7 +34,7 @@ test('crew management v1 database contract', async t => {
       FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
       WHERE (n.nspname = 'private' AND p.proname LIKE 'crew\\_%')
         OR (n.nspname = 'public' AND p.proname ~ '_v1$' AND p.proname ~ 'crew|nickname' AND p.proname !~ 'blueprint|player_crew')`)
-    assert.equal(rows.filter(r => r.schema === 'public').length, 12)
+    assert.equal(rows.filter(r => r.schema === 'public').length, 13)
     for (const r of rows) {
       assert.deepEqual([r.anon, r.authenticated, r.service_role], [false, r.schema === 'public', false], r.name)
       assert.deepEqual(r.config, ['search_path=""'], r.name)

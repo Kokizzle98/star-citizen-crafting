@@ -13,6 +13,11 @@ export const crewMigration = await readFile(
   'utf8',
 )
 
+export const archivedCrewMigration = await readFile(
+  new URL('../database/migrations/crews/002_archived_crew_leave_v1.sql', import.meta.url),
+  'utf8',
+)
+
 export const crewHostedFixture = `
   CREATE TABLE public.group_invites (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -85,5 +90,6 @@ export async function createCrewDriver() {
   const driver = await createSyncDriver()
   await driver.db.exec(crewHostedFixture)
   await driver.db.exec(crewMigration)
+  await driver.db.exec(archivedCrewMigration)
   return driver
 }

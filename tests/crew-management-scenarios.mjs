@@ -311,7 +311,7 @@ export const crewScenarios = {
     await c.refuse(member.session, 'leave_crew_v1', { p_group_id: group }, 'LAST_OWNER_PROTECTED')
   },
 
-  async 'an archived crew is closed for everything'(d, h, c) {
+  async 'an archived crew is closed for everything but leaving'(d, h, c) {
     const a = await h.account('A-One')
     const b = await h.account('B-One')
     const x = await h.account('X-One')
@@ -324,7 +324,7 @@ export const crewScenarios = {
     for (const [rpc, params] of [
       ['update_crew_v1', { p_name: 'Neu' }], ['invite_crew_member_v1', { p_nickname: nickname }],
       ['change_crew_role_v1', { p_nickname: nickname, p_role: 'ADMIN' }], ['remove_crew_member_v1', { p_nickname: nickname }],
-      ['transfer_crew_ownership_v1', { p_nickname: nickname }], ['leave_crew_v1', {}],
+      ['transfer_crew_ownership_v1', { p_nickname: nickname }],
     ]) await c.refuse(a.session, rpc, { p_group_id: group, ...params }, 'CREW_ARCHIVED')
     await c.refuse(a.session, 'revoke_crew_invite_v1', { p_invite_id: invite }, 'CREW_ARCHIVED')
     await c.refuse(x.session, 'respond_crew_invite_v1', { p_invite_id: invite, p_accept: true, p_game_account_ids: x.players }, 'CREW_ARCHIVED')
@@ -332,6 +332,76 @@ export const crewScenarios = {
     await h.fails(a.session, 'get_crew_blueprint_view_v1', h.view(group, a.players[0]), 'CREW_ACCESS_DENIED')
     await h.fails(a.session, 'set_player_crew_membership_v1', await h.membership(a.session, group, a.players[0], 'JOIN'), 'NOT_A_CREW_MEMBER')
     assert.deepEqual([(await c.overview(a.session)).crews, (await c.overview(x.session)).invitations], [[], []])
+    assert.equal((await c.call(x.session, 'respond_crew_invite_v1', { p_invite_id: invite, p_accept: false })).result, 'DECLINED')
+  },
+
+  async 'a member leaves an archived crew; the last owner, other crews and holdings stay'(d, h, c) {
+    const a = await h.account('A-One')
+    const b = await h.account('B-One', 'B-Two')
+    const [b1, b2] = b.players
+    const old = await c.create(a.session, 'Alt')
+    await h.join(a.session, old, a.players[0])
+    await c.join(a, old, b, b1, b2)
+    const second = await c.create(b.session, 'Zweite')
+    await h.join(b.session, second, b1)
+    await h.commit(b.session, b1)
+    const archived = async session => (await h.ok(session, 'get_my_archived_crews_v1', v1)).crews
+    const active = async () => (await d.sql('SELECT active_group_id AS id FROM public.user_settings WHERE user_id = $1', [b.user.id]))[0].id
+    assert.deepEqual(await archived(b.session), [])
+    await c.archive(old)
+    assert.deepEqual(await archived(b.session),
+      [{ group_id: old, name: 'Alt', role: 'MEMBER', last_owner: false, players: ['B-One', 'B-Two'] }])
+    assert.deepEqual((await archived(a.session)).map(x => [x.role, x.last_owner]), [['OWNER', true]])
+    assert.deepEqual(await c.stored(old, b), { role: 'MEMBER', players: 2, invites: 'ACCEPTED' }, 'nobody leaves by archiving')
+
+    await c.refuse(a.session, 'leave_crew_v1', { p_group_id: old }, 'LAST_OWNER_PROTECTED')
+    const outsider = await h.account('X-One')
+    await c.refuse(outsider.session, 'leave_crew_v1', { p_group_id: old }, 'NOT_A_CREW_MEMBER')
+    assert.equal(await active(), second)
+    const before = await h.state(b.session)
+    const request = { ...v1, p_operation_id: uuid7(), p_group_id: old }
+    const left = await h.ok(b.session, 'leave_crew_v1', request)
+    assert.equal(left.result, 'LEFT')
+    assert.deepEqual(await h.ok(b.session, 'leave_crew_v1', request), left, 'the same request again')
+    for (const session of [b.session, await d.login(b.user)]) {
+      assert.deepEqual(await archived(session), [])
+      await c.refuse(session, 'leave_crew_v1', { p_group_id: old }, 'NOT_A_CREW_MEMBER')
+      await h.fails(session, 'get_crew_v1', { ...v1, p_group_id: old }, 'NOT_A_CREW_MEMBER')
+      assert.equal((await d.select(session, 'groups')).data.some(g => g.id === old), false)
+    }
+    assert.deepEqual(await c.stored(old, b), { role: null, players: 0, invites: 'ACCEPTED' })
+    assert.deepEqual(await c.stored(second, b), { role: 'OWNER', players: 1, invites: null })
+    const after = await h.state(b.session)
+    assert.deepEqual([after.entries, after.players, after.account_revision], [before.entries, before.players, before.account_revision + 1])
+    assert.equal(await active(), second)
+    assert.equal((await c.stored(old, a)).role, 'OWNER')
+    assert.equal((await c.audit(old)).at(-1), 'MEMBER_LEFT')
+  },
+
+  async 'leaving an archived crew touches only an active crew that is lost'(d, h, c) {
+    const a = await h.account('A-One')
+    const b = await h.account('B-One')
+    const choose = group => d.sql(`INSERT INTO public.user_settings (user_id, active_group_id) VALUES ($1, $2)
+      ON CONFLICT (user_id) DO UPDATE SET active_group_id = EXCLUDED.active_group_id`, [b.user.id, group])
+    const active = async () => (await d.sql('SELECT active_group_id AS id FROM public.user_settings WHERE user_id = $1', [b.user.id]))[0].id
+    const other = await c.create(b.session, 'Andere')
+    const crews = []
+    for (const name of ['Eins', 'Zwei', 'Drei']) {
+      const group = await c.create(a.session, name)
+      await c.join(a, group, b, b.players[0])
+      await c.archive(group)
+      crews.push(group)
+    }
+    await choose(null)
+    await c.call(b.session, 'leave_crew_v1', { p_group_id: crews[0] })
+    assert.equal(await active(), null, 'no choice was made for the user')
+    await choose(crews[1])
+    await c.call(b.session, 'leave_crew_v1', { p_group_id: crews[1] })
+    assert.equal(await active(), other, 'the lost one is replaced')
+    await c.archive(other)
+    await choose(crews[2])
+    await c.call(b.session, 'leave_crew_v1', { p_group_id: crews[2] })
+    assert.equal(await active(), null, 'or emptied')
   },
 
   async 'no session, an ended session and malformed requests'(d, h, c) {

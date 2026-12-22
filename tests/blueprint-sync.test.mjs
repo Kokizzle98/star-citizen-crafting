@@ -48,7 +48,8 @@ test('blueprint sync v1 database contract', async t => {
     for (const r of rows) {
       assert.deepEqual([r.anon, r.authenticated, r.service_role], [false, r.schema === 'public', false], r.name)
       assert.deepEqual(r.config, ['search_path=""'], r.name)
-      assert.equal(r.definer, r.schema === 'public', r.name)
+      // Its trigger also fires for the catalog sync, which runs as service_role.
+      assert.equal(r.definer, r.schema === 'public' || r.name === 'blueprint_count_dataset', r.name)
       if (r.schema === 'public') assert.doesNotMatch(r.args.join(' '), /token|hash|secret|user_id/, r.name)
     }
   })

@@ -276,6 +276,44 @@ test('keyboard only: find, choose, accept, leave', async () => {
   await says(page, 'Du hast die Crew mit allen deinen Playern verlassen.')
 })
 
+test('an archived crew: a member leaves it, the last owner cannot', async () => {
+  const op = () => ({ p_contract_version: 1, p_operation_id: crypto.randomUUID().replace(/^.{15}/, () =>
+    `${Date.now().toString(16).padStart(12, '0').slice(0, 8)}-${Date.now().toString(16).padStart(12, '0').slice(8)}-7`) })
+  const [owner, member] = [await account('archivowner'), await account('archivmember')]
+  const [o, m] = [await d.login(owner), await d.login(member)]
+  await h.ok(o, 'set_my_nickname_v1', { ...op(), p_nickname: 'archiv_o' })
+  await h.ok(m, 'set_my_nickname_v1', { ...op(), p_nickname: 'archiv_m' })
+  const player = await h.addPlayer(m, 'M-One')
+  const { group_id: group } = await h.ok(o, 'create_crew_v1', { ...op(), p_name: 'Altes Geschwader' })
+  await h.ok(o, 'invite_crew_member_v1', { ...op(), p_group_id: group, p_nickname: 'archiv_m' })
+  const [{ invite_id: invite }] = (await h.ok(m, 'get_my_crews_v1', { p_contract_version: 1 })).invitations
+  await h.ok(m, 'respond_crew_invite_v1', { ...op(), p_invite_id: invite, p_accept: true, p_game_account_ids: [player] })
+  const { group_id: other } = await h.ok(m, 'create_crew_v1', { ...op(), p_name: 'Neue Staffel' })
+  await stack.sql('UPDATE public.groups SET archived_at = now() WHERE id = $1', [group])
+
+  const page = await signIn(member)
+  await page.goto(`${app}/vector/crews/${group}`)
+  await says(page, 'sie ist archiviert, oder es gibt sie nicht mehr')
+  await page.goto(`${app}/vector/crews`)
+  const section = page.locator('section[aria-labelledby="archiviert"]')
+  await section.getByText('Mitglied · deine Player dort: M-One').waitFor()
+  await section.locator('summary').click()
+  await shot(page, '20-archivierte-crew-verlassen')
+  await page.setViewportSize(mobile)
+  await noOverflow(page, 'archived crew on a phone')
+  await press(page, '„Altes Geschwader“ endgültig verlassen')
+  await says(page, 'Du hast die Crew mit allen deinen Playern verlassen.')
+  await says(page, 'Deine aktive Crew ist „Neue Staffel“.')
+  assert.equal(await section.count(), 0)
+  assert.deepEqual((await h.ok(m, 'get_my_crews_v1', { p_contract_version: 1 })).crews.map(c => c.group_id), [other])
+
+  const last = await signIn(owner)
+  await last.goto(`${app}/vector/crews`)
+  await says(last, 'Du bist der einzige Owner und kannst sie deshalb nicht verlassen.')
+  assert.equal(await last.getByRole('button', { name: /endgültig verlassen/ }).count(), 0)
+  await shot(last, '21-archivierte-crew-einziger-owner')
+})
+
 test('loading, nothing there and an error look different', async () => {
   const page = await signIn(await account('lea'))
   await stack.sql('REVOKE EXECUTE ON FUNCTION public.get_my_crews_v1(jsonb) FROM authenticated')

@@ -13,6 +13,8 @@ export type MyCrews = {
   invitations: Invitation[]
   players: CrewPlayer[]
 }
+/** Own membership in a crew that is archived: it can only be left. */
+export type ArchivedCrew = { id: string; name: string; role: CrewRole; lastOwner: boolean; players: string[] }
 export type CrewMember = {
   nickname: string | null; role: CrewRole; self: boolean; players: { handle: string; confirmed: boolean }[]
 }
@@ -68,6 +70,11 @@ export const parseMyCrews = (data: unknown): MyCrews | null => parse(data, (row)
   players: list(row.players, player),
 }))
 
+export const parseArchivedCrews = (data: unknown): ArchivedCrew[] | null => parse(data, (row) => list(row.crews, (c) => ({
+  id: uuid(c.group_id), name: text(c.name), role: role(c.role), lastOwner: flag(c.last_owner),
+  players: must<unknown[]>(c.players, Array.isArray).map(text),
+})))
+
 export const parseCrew = (data: unknown): Crew | null => parse(data, (row) => ({
   id: uuid(row.group_id), name: text(row.name), description: maybeText(row.description),
   role: role(row.role), active: flag(row.active),
@@ -120,7 +127,7 @@ const ERRORS: Record<string, string> = {
   CANNOT_INVITE_SELF: 'Du kannst dich nicht selbst einladen.',
   ALREADY_A_CREW_MEMBER: 'Dieses Konto ist bereits Mitglied der Crew.',
   NOT_A_CREW_MEMBER: 'Du bist kein Mitglied dieser Crew, oder es gibt sie nicht mehr.',
-  CREW_ARCHIVED: 'Diese Crew ist archiviert und kann nicht mehr genutzt werden.',
+  CREW_ARCHIVED: 'Diese Crew ist archiviert und kann nicht mehr genutzt werden. Verlassen kannst du sie unter „Meine Crews“.',
   ADMIN_REQUIRED: 'Dafür brauchst du die Rolle Admin oder Owner. Deine Rolle wurde möglicherweise geändert.',
   OWNER_REQUIRED: 'Das kann nur ein Owner der Crew.',
   TARGET_IS_OWNER: 'Ein Owner kann nicht entfernt oder herabgestuft werden.',

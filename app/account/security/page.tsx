@@ -111,6 +111,10 @@ export default async function AccountSecurityPage({ searchParams }: Props) {
           verbunden ist. Ausgeschaltet wird nichts übernommen, und Funde aus dieser Zeit werden später nicht
           nachgetragen. Von Hand kannst du Blueprints immer eintragen.
         </p>
+        {account.syncEnabled && !account.syncReleased && <p>
+          Für den aktuellen Spielstand ist die automatische Übernahme noch nicht freigegeben oder gerade beendet. Bis zur
+          Freigabe wird nichts automatisch eingetragen, auch später nicht nachträglich.
+        </p>}
         <form action={setBlueprintSync}>
           <input type="hidden" name="operation" value={uuid7()} />
           <input type="hidden" name="enabled" value={String(!account.syncEnabled)} />

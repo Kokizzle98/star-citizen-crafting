@@ -16,8 +16,8 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import { crewContractFixture, migration } from '../../blueprint-db-fixture.mjs'
-import { catalogSeed, identityContractFixture, syncMigration, syncSwitchMigration, verificationMigration } from '../../blueprint-sync-fixture.mjs'
-import { crewHostedFixture, crewMigration } from '../../crew-management-fixture.mjs'
+import { catalogSeed, identityContractFixture, syncMigration, syncSwitchMigration, syncWindowMigration, verificationMigration } from '../../blueprint-sync-fixture.mjs'
+import { archivedCrewMigration, crewHostedFixture, crewMigration } from '../../crew-management-fixture.mjs'
 import { inventoryHostedFixture, inventoryMigrations } from '../../inventory-local-fixture.mjs'
 
 const run = promisify(execFile)
@@ -119,9 +119,11 @@ export async function startStack({ gatewayPort, siteUrl = 'http://127.0.0.1:3000
     await script('postgres', identityContractFixture)
     await script('postgres', syncMigration)
     await script('postgres', syncSwitchMigration)
+    await script('postgres', syncWindowMigration)
     await script('postgres', verificationMigration)
     await script('postgres', crewHostedFixture)
     await script('postgres', crewMigration)
+    await script('postgres', archivedCrewMigration)
     await script('postgres', inventoryHostedFixture)
     for (const migration of inventoryMigrations) await script('postgres', migration)
     if (seedCatalog) await script('postgres', catalogSeed)

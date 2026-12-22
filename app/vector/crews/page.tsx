@@ -1,14 +1,14 @@
 import Link from 'next/link'
 import { requireUser } from '@/lib/auth/authorization'
-import { getMyCrews } from '@/lib/crews/crew-read'
+import { getArchivedCrews, getMyCrews } from '@/lib/crews/crew-read'
 import {
-  ROLE_TEXT, crewDate, crewErrorText, crewSuccessText, invitationCountText, type Invitation, type MyCrews,
+  ROLE_TEXT, crewDate, crewErrorText, crewSuccessText, invitationCountText, type ArchivedCrew, type Invitation, type MyCrews,
 } from '@/lib/crews/crew-state'
 import { confirmationText } from '@/lib/players/player-state'
 import { uuid7 } from '@/lib/uuid7'
 import { AddPlayerForm, CrewTextFields } from '@/components/crews/CrewFields'
 import { CrewNotice, SubmitButton } from '@/components/crews/CrewForm'
-import { acceptInvite, createCrew, declineInvite, openCrew, setNickname } from './actions'
+import { acceptInvite, createCrew, declineInvite, leaveCrew, openCrew, setNickname } from './actions'
 
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Meine Crews' }
@@ -58,9 +58,32 @@ function InvitationCard({ invitation, players }: { invitation: Invitation; playe
   </li>
 }
 
+function ArchivedCrewCard({ crew }: { crew: ArchivedCrew }) {
+  return <li>
+    <h3>{crew.name}</h3>
+    <p>{ROLE_TEXT[crew.role]}{crew.players.length > 0 && ` · deine Player dort: ${crew.players.join(', ')}`}</p>
+    {crew.lastOwner ? <p>
+      Du bist der einzige Owner und kannst sie deshalb nicht verlassen. Eine archivierte Crew lässt sich auch nicht
+      übergeben.
+    </p> : <details>
+      <summary aria-label={`Archivierte Crew ${crew.name} verlassen`}>Crew verlassen</summary>
+      <form action={leaveCrew}>
+        <input type="hidden" name="operation" value={uuid7()} />
+        <input type="hidden" name="group" value={crew.id} />
+        <input type="hidden" name="archived" value="1" />
+        <p>
+          Dein Konto und alle deine Player verlassen „{crew.name}“. Dein Besitz und deine anderen Crews bleiben
+          unverändert. Zurück kannst du nicht, solange die Crew archiviert ist.
+        </p>
+        <SubmitButton>{`„${crew.name}“ endgültig verlassen`}</SubmitButton>
+      </form>
+    </details>}
+  </li>
+}
+
 export default async function CrewsPage({ searchParams }: Props) {
   await requireUser()
-  const mine = await getMyCrews()
+  const [mine, archived] = await Promise.all([getMyCrews(), getArchivedCrews()])
   const failure = crewErrorText(searchParams?.fehler)
   const success = crewSuccessText(searchParams?.ok)
   const active = mine?.crews.find((crew) => crew.active)
@@ -134,6 +157,15 @@ export default async function CrewsPage({ searchParams }: Props) {
             </li>)}
           </ul>
         </section>
+
+        {archived === null && <p role="alert">Deine archivierten Crews konnten nicht geladen werden.</p>}
+        {archived !== null && archived.length > 0 && <section aria-labelledby="archiviert">
+          <h2 id="archiviert">Archivierte Crews</h2>
+          <p>Diese Crews werden nicht mehr genutzt. Du bleibst Mitglied, bis du sie selbst verlässt.</p>
+          <ul className="account-security__list">
+            {archived.map((crew) => <ArchivedCrewCard key={crew.id} crew={crew} />)}
+          </ul>
+        </section>}
 
         {mine.nickname !== null && <section aria-labelledby="crew-anlegen">
           <h2 id="crew-anlegen">Crew anlegen</h2>

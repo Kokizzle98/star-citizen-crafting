@@ -115,6 +115,20 @@ test('at the same time', async t => {
     }
   })
 
+  await t.test('two owners leave an archived crew at the same time: one remains', async () => {
+    for (let i = 0; i < 6; i++) {
+      const a = await h.account('A-One')
+      const b = await h.account('B-One')
+      const group = await c.create(a.session)
+      await c.join(a, group, b, b.players[0])
+      await d.sql(`UPDATE public.group_members SET role = 'OWNER' WHERE group_id = $1`, [group])
+      await c.archive(group)
+      const results = await Promise.all((i % 2 ? [a, b] : [b, a]).map(x => send(x.session, 'leave_crew_v1', { p_group_id: group })))
+      assert.deepEqual(outcome(results), ['LAST_OWNER_PROTECTED', 'LEFT'])
+      assert.deepEqual((await d.sql('SELECT role FROM public.group_members WHERE group_id = $1', [group])).map(r => r.role), ['OWNER'])
+    }
+  })
+
   await t.test('changes of role, player, name and membership do not block each other', async () => {
     const a = await h.account('A-One')
     const b = await h.account('B-One')

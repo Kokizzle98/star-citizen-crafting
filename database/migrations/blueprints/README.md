@@ -105,3 +105,12 @@ precondition block, and check that no account has the same active name twice.
 `003_blueprint_sync_switch_v1.sql` is a repository migration, not applied to any hosted database. It needs 002 and
 adds one function, `set_blueprint_sync_v1`; nothing of 002 is changed. Contract: `BLUEPRINT_SYNC_V1.md`, section
 "Switch". Tests: the same files as for 002.
+
+## 004 — change counter and acquisition window
+
+`004_blueprint_sync_window_v1.sql` is a repository migration, not applied to any hosted database. It needs 002 and 003.
+It adds the counter, the releases with their operator functions and two triggers, and replaces
+`get_blueprint_state_v1`, `prepare_blueprint_sync_v1` and `commit_blueprint_import_v1` with the same signatures.
+A later change of these functions in 002 must be repeated here. It enters no release: after it the automatic takeover
+stays closed until one is opened on purpose. Contract: `BLUEPRINT_SYNC_V1.md`, section "Counter and window". Tests:
+the same files as for 002.

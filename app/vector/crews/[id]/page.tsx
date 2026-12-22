@@ -98,7 +98,7 @@ export default async function CrewPage({ params, searchParams }: Props) {
     return <div className="vector-dashboard crews">
       <h1>Crew</h1>
       <p role="alert" className="blueprint-notice blueprint-notice--error">{result.status === 'closed'
-        ? 'Diese Crew ist für dich nicht verfügbar. Du bist kein Mitglied, oder es gibt sie nicht mehr.'
+        ? 'Diese Crew ist für dich nicht verfügbar. Du bist kein Mitglied, sie ist archiviert, oder es gibt sie nicht mehr.'
         : 'Die Crew konnte nicht geladen werden. Bitte versuche es erneut.'}</p>
       <Link href="/vector/crews">Zu „Meine Crews“</Link>
     </div>

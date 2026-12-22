@@ -2,7 +2,7 @@
 // real sign-in with OAuth 2.1 and PKCE, real tokens, real functions, synthetic
 // accounts. The membership comes from an invitation and its acceptance.
 
-import { acquisition, guids, uuid7 } from '../../blueprint-sync-fixture.mjs'
+import { acquisition, guids, liveVersion, openWindow, uuid7 } from '../../blueprint-sync-fixture.mjs'
 import { helpers } from '../../blueprint-sync-scenarios.mjs'
 import { crewHelpers } from '../../crew-management-scenarios.mjs'
 import { desktopAuth, desktopCallbacks } from '../blueprint-sync/desktop.mjs'
@@ -52,7 +52,39 @@ export async function recordExamples(stack) {
   await call('State while switched off', app, 'get_blueprint_state_v1', v1)
   await toggle(a.session, true)
   await call('Switched on again: the waiting find is not taken over', app, 'commit_blueprint_import_v1', waiting)
+  await call('State after off and on: the counter rose by two', app, 'get_blueprint_state_v1', v1)
+  await call('The first request again, after the pause: still the stored answer', app, 'commit_blueprint_import_v1', request)
   await call('The desktop cannot switch', app, 'set_blueprint_sync_v1', { ...v1, p_operation_id: uuid7(), p_enabled: false })
+
+  // The release. An operator sets it in the database; there is no web call.
+  const beforeClose = acquisition(await h.pin(app), a1, guids.Y)
+  await stack.sql('SELECT private.blueprint_window_close()')
+  await call('Release withdrawn between prepare and commit', app, 'commit_blueprint_import_v1', beforeClose)
+  await call('State with a withdrawn release: REVOKED', app, 'get_blueprint_state_v1', v1)
+  await stack.sql(openWindow)
+  await call('Released again: the find from before is not taken over', app, 'commit_blueprint_import_v1', beforeClose)
+  const beforeExtend = await call('Prepare with the new release', app, 'prepare_blueprint_sync_v1', v1)
+  await stack.sql(`SELECT private.blueprint_window_extend(now() + interval '2 days')`)
+  await call('State after extending: same counter, later end', app, 'get_blueprint_state_v1', v1)
+  await call('A new find prepared before extending is booked', app, 'commit_blueprint_import_v1', acquisition(beforeExtend.read_pin, a1, guids.Y))
+  await stack.sql(`SELECT private.blueprint_window_open('${liveVersion}', now() + interval '2 days', 'synthetic-test', now() + interval '1 day')`)
+  await call('State before the release begins: PENDING', app, 'get_blueprint_state_v1', v1)
+  await stack.sql(`SELECT private.blueprint_window_open('${liveVersion}', now() + interval '300 milliseconds', 'synthetic-test')`)
+  await new Promise(resolve => setTimeout(resolve, 500))
+  await call('State after the end of the release: EXPIRED', app, 'get_blueprint_state_v1', v1)
+  await call('Commit after the end of the release', app, 'commit_blueprint_import_v1', acquisition(await h.pin(app), a2, guids.Z))
+  await stack.sql(openWindow)
+  const beforeCatalog = acquisition(await h.pin(app), a2, guids.Z)
+  await stack.sql(`UPDATE public.scmdb_blueprint_datasets SET status = 'SUPERSEDED' WHERE version = '${liveVersion}'`)
+  await stack.sql(`INSERT INTO public.scmdb_blueprint_datasets (source, channel, version, catalog_source_file, reward_source_file,
+    status, blueprint_total, blueprint_valid, blueprint_review_required, reward_total, duplicate_source_rows)
+    VALUES ('SCMDB', 'LIVE', '9.9.9-live.2', 'synthetic', 'synthetic', 'ACTIVE', 0, 0, 0, 0, 0)`)
+  await call('State with another active dataset and no release: null', app, 'get_blueprint_state_v1', v1)
+  await stack.sql(`DELETE FROM public.scmdb_blueprint_datasets WHERE version = '9.9.9-live.2'`)
+  await stack.sql(`UPDATE public.scmdb_blueprint_datasets SET status = 'ACTIVE' WHERE version = '${liveVersion}'`)
+  await call('Back to the first dataset: the counter rose again, the old release stays closed', app, 'get_blueprint_state_v1', v1)
+  await call('Commit prepared before the dataset changed there and back', app, 'commit_blueprint_import_v1', beforeCatalog)
+  await stack.sql(openWindow)
 
   const red = await c.create(b.session)
   const invite = await c.invite(b, red, a)
@@ -73,16 +105,8 @@ export async function recordExamples(stack) {
   const refresh = await desktop.renew(clientId, app.refresh)
   examples.push({ title: 'Renewing after the sign-out', request: { method: 'POST', path: '/auth/v1/oauth/token', body: { grant_type: 'refresh_token' } }, status: refresh.status, answer: refresh.body })
 
-  const { catalog } = await h.state(a.session)
   return {
     note: 'Recorded from a local throw-away stack. All accounts, players, ids and pins are synthetic and no longer valid. Not a hosted project.',
-    // Not an answer of the server: the contract has no field for it yet.
-    synthetic_acquisition_window: {
-      note: 'TEST DATA for the first joint test only. A missing or contradictory window must block the automatic takeover.',
-      open: { channel: 'LIVE', dataset: catalog.dataset, opened_at: new Date(Date.now() - 3_600_000).toISOString() },
-      missing: null,
-      contradictory: { channel: 'LIVE', dataset: `${catalog.dataset}-other`, opened_at: new Date(Date.now() - 3_600_000).toISOString() },
-    },
     examples,
   }
 }

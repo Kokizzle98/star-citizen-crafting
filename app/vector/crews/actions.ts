@@ -98,7 +98,8 @@ export async function removeMember(data: FormData) {
 export async function leaveCrew(data: FormData) {
   const group = text(data, 'group')
   const { error } = await change(data, 'leave_crew_v1', { p_group_id: group })
-  done(error, 'verlassen', group, `${LIST}?ok=verlassen`)
+  // An archived crew has no page to go back to.
+  done(error, 'verlassen', data.has('archived') ? '' : group, `${LIST}?ok=verlassen`)
 }
 
 /** Makes the crew the active one and opens its page or its blueprints. */

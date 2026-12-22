@@ -15,6 +15,8 @@ export type AccountState = {
   revision: number
   /** Automatic takeover of new LIVE finds from Vector Desktop. */
   syncEnabled: boolean
+  /** A period for the takeover is released right now. Anything unclear is "no". */
+  syncReleased: boolean
   players: Player[]
   entries: { blueprintId: string; target: PlayerTarget; state: EntryState }[]
 }
@@ -42,7 +44,8 @@ export function parseAccountState(data: unknown): AccountState | null {
       (e.state !== 'OWNED' && e.state !== 'REMOVED_BY_USER')) return null
     entries.push({ blueprintId: e.blueprint_id, target: e.game_account_id ?? UNASSIGNED, state: e.state })
   }
-  return { revision: data.account_revision as number, syncEnabled: data.sync_areas.BLUEPRINTS, players, entries }
+  const syncReleased = object(data.acquisition_window) && data.acquisition_window.status === 'OPEN'
+  return { revision: data.account_revision as number, syncEnabled: data.sync_areas.BLUEPRINTS, syncReleased, players, entries }
 }
 
 /**

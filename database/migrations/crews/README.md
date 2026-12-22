@@ -1,5 +1,8 @@
 # Crew management
 
+`002_archived_crew_leave_v1.sql` (also **not applied anywhere**, needs 001) lets a member leave an archived crew: it
+replaces `leave_crew_v1` and adds `get_my_archived_crews_v1`. The rest of this file describes both.
+
 `001_crew_management_v1.sql` is a repository migration, **not applied to any hosted database**. It needs
 `../blueprints/002_player_blueprint_sync_v1.sql`. It adds functions only: no table, no changed policy, no changed
 table grant. The older functions closed by `../security/002` stay closed.
@@ -17,6 +20,7 @@ People are named by nickname. No function accepts or returns the internal id of 
 | Function | Who |
 | --- | --- |
 | `get_my_crews_v1` | everybody: own crews, own open invitations |
+| `get_my_archived_crews_v1` | everybody: own memberships in archived crews, only to leave them |
 | `get_crew_v1` | members; open invitations only for OWNER and ADMIN |
 | `set_my_nickname_v1` | everybody, once |
 | `create_crew_v1` | everybody; the creator becomes OWNER, no player joins by itself |
@@ -36,9 +40,10 @@ One own player joins or leaves with the existing `set_player_crew_membership_v1`
 - OWNER is only given by a transfer. The previous owner becomes ADMIN.
 - Leaving and removing end the membership of the account and of all its players in this crew. Ownership of
   blueprints, other crews and desktop bindings stay. Coming back needs a new invitation and a new choice.
-- The active crew is kept while it is valid. Otherwise the accepted crew, or after leaving the crew joined
-  first, becomes active. Creating a crew makes it active.
-- An archived crew refuses every change, including leaving. An invitation to it can only be declined.
+- The active crew is kept while it is valid. Otherwise the accepted crew becomes active. Leaving replaces the active
+  crew only when it is the one that is left: by the crew joined first, or by none. Creating a crew makes it active.
+- An archived crew refuses every change except leaving. The last OWNER stays, because it cannot be handed over either.
+  An invitation to it can only be declined. Nobody is removed automatically.
 - Inviting tells OWNER and ADMIN whether a nickname exists. There is no search and no other detail.
 - Changes are written to `crew_audit_log`. A single player joining or leaving is not, as before.
 
