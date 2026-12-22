@@ -109,7 +109,7 @@ test('sidebar links to the route and the dashboard offers an entry', () => {
   // UX-2: routes live in components/layout/navigation.ts, rendered by the sidebar.
   assert.match(sidebar, /label: 'Blueprints'[^}]*href: '\/vector\/blueprints', soon: false/)
   assert.match(sidebar, /aria-current=\{active \? 'page' : undefined\}/)
-  assert.match(sidebar, /label: 'Inventory'[^}]*href: '\/vector\/inventory'/)
+  assert.match(sidebar, /label: 'Inventar'[^}]*href: '\/vector\/inventory'/)
   assert.match(dashboard, /<Link\s+href="\/vector\/blueprints"\s+className="vector-module-card vector-module-card--link"/)
   assert.match(dashboard, /VERFÜGBAR[\s\S]*?<h2>Blueprints<\/h2>/)
 })

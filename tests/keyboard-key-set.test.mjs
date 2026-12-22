@@ -143,7 +143,7 @@ test('the shell maps number keys through NAVIGATION and routeForDigit only', asy
   assert.doesNotMatch(shell, /['"]\/vector\/(inventory|blueprints|fabricator)['"]/)
 })
 
-test('Q / E switch Mein / Crew Inventory and nothing else', async () => {
+test('Q / E switch Mein / Crew-Inventar and nothing else', async () => {
   const source = await readText('components/inventory/InventorySwitch.tsx')
   assert.match(source, /view-prev/)
   assert.match(source, /view-next/)
@@ -164,7 +164,7 @@ test('inventory keys never write: no server action, no edit start, no delete con
   assert.match(hook, /escapeAction\(/)
 })
 
-test('Crew Inventory stays read-only: no edit state, no write keys', async () => {
+test('Crew-Inventar stays read-only: no edit state, no write keys', async () => {
   const crew = await readText('app/vector/inventory/crew/page.tsx')
   assert.match(crew, /currentUserId=\{null\}/)
   assert.match(crew, /locations=\{null\}/)

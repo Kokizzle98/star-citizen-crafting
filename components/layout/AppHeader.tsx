@@ -8,8 +8,8 @@ export function AppHeader() {
         <strong>VECTOR</strong><span>GROUP SYSTEM</span>
       </Link>
       <nav aria-label="Hauptnavigation">
-        <Link href="/">Dashboard</Link>
-        <span aria-disabled="true">Inventory</span>
+        <Link href="/">Übersicht</Link>
+        <span aria-disabled="true">Inventar</span>
         <span aria-disabled="true">Fabricator</span>
         <span aria-disabled="true">Fleet</span>
         <span aria-disabled="true">Trading</span>

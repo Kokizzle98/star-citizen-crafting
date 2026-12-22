@@ -1968,7 +1968,7 @@ h1, h2, h3,
   outline-offset: 2px;
 }
 
-/* UX-3a: switch between Mein Inventory and Crew Inventory */
+/* UX-3a: switch between Mein Inventar and Crew-Inventar */
 .inventory-switch { display: flex; gap: .5rem; margin: 0 0 1rem; }
 .inventory-switch a {
   display: inline-flex;
@@ -2045,7 +2045,7 @@ h1, h2, h3,
   }
 }
 
-/* UX-4: crew overview (Crew Inventory only, display only) */
+/* UX-4: crew overview (Crew-Inventar only, display only) */
 .inventory-crew-overview {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
@@ -2203,7 +2203,7 @@ h1, h2, h3,
   color: var(--muted);
 }
 
-/* Edit symbol on Crew Inventory (UX-5d): a link to Mein Inventory, navigation only. */
+/* Edit symbol on Crew-Inventar (UX-5d): a link to Mein Inventar, navigation only. */
 .inventory-edit-link {
   display: inline-flex;
   align-items: center;
@@ -2298,4 +2298,240 @@ h1, h2, h3,
 
 .vector-footer a {
   color: inherit;
+}
+
+
+/* ==========================================================================
+   NAVIGATION, PLAYER AND CREW, HELP AND TOUR
+   ========================================================================== */
+
+/* Room for the sticky header above anything scrolled into view. */
+html { scroll-padding-top: 84px; }
+
+/* Collapsed navigation: every entry keeps a readable name below its icon. */
+.vector-shell { --sidebar-rail: 76px; }
+
+.vector-sidebar { grid-template-columns: minmax(0, 1fr); }
+.vector-shell[data-sidebar-collapsed='true'] .vector-sidebar__nav { padding-inline: .3rem; }
+
+.vector-shell[data-sidebar-collapsed='true'] .vector-sidebar__nav > a,
+.vector-shell[data-sidebar-collapsed='true'] .vector-sidebar__future {
+  position: relative;
+  grid-template-columns: 1fr;
+  justify-items: center;
+  gap: 0;
+  padding: .2rem 0 .35rem;
+}
+
+.vector-shell[data-sidebar-collapsed='true'] .vector-sidebar__icon { height: 26px; }
+
+.vector-shell[data-sidebar-collapsed='true'] .vector-sidebar__number {
+  display: block;
+  position: absolute;
+  top: .3rem;
+  left: .3rem;
+  font-size: .62rem;
+}
+
+.vector-shell[data-sidebar-collapsed='true'] .vector-sidebar .vector-sidebar__nav .vector-sidebar__label {
+  max-width: 100%;
+  opacity: 1;
+  visibility: visible;
+  font-size: .7rem;
+}
+
+.vector-shell[data-sidebar-collapsed='true'] .vector-sidebar__soon {
+  display: block;
+  font-size: .52rem;
+}
+
+.vector-shell[data-sidebar-collapsed='true'] .vector-sidebar__brand { justify-items: center; padding-inline: 0; }
+
+.vector-shell[data-sidebar-collapsed='true'] .vector-sidebar .vector-sidebar__brand a {
+  display: block;
+  min-width: 0;
+  opacity: 1;
+  visibility: visible;
+}
+
+.vector-shell[data-sidebar-collapsed='true'] .vector-sidebar__brand strong { font-size: .85rem; letter-spacing: .1em; }
+.vector-shell[data-sidebar-collapsed='true'] .vector-sidebar__brand span { display: none; }
+
+/* Room for the full name next to "BALD". */
+.vector-sidebar__soon { padding-inline: .25rem; letter-spacing: .06em; }
+
+.vector-sidebar__nav > a[aria-current='page'] .vector-sidebar__label { font-weight: 700; }
+
+.vector-shell__loading {
+  position: fixed;
+  top: .5rem;
+  left: 50%;
+  z-index: 60;
+  transform: translateX(-50%);
+}
+
+.vector-shell__loading:not(:empty) {
+  padding: .35rem .9rem;
+  border: 1px solid var(--cyan);
+  border-radius: .4rem;
+  background: var(--panel);
+  font-size: .85rem;
+}
+
+/* Header: wraps instead of pushing the account menu out of the window. */
+.vector-topbar__context { flex-wrap: wrap; min-width: 0; }
+.vector-topbar__context > .vector-topbar__control { min-width: 0; }
+.vector-topbar__context > a.vector-topbar__control { text-decoration: none; cursor: pointer; }
+.vector-topbar__context > .vector-topbar__crew-choice { border-color: rgba(25, 216, 237, .5); }
+.vector-topbar__context .vector-topbar__player-state { letter-spacing: normal; font-size: .68rem; }
+.vector-account { margin-left: 0; }
+.vector-account__trigger { min-width: 0; }
+.vector-account__identity { max-width: 14rem; }
+
+.vector-help { display: flex; align-items: center; }
+
+.vector-help__button {
+  min-height: 44px;
+  padding: .4rem .9rem;
+  border: 1px solid rgba(25, 216, 237, .5);
+  border-radius: .4rem;
+  background: rgba(25, 216, 237, .07);
+  color: var(--cyan);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+@media (max-width: 1100px) {
+  .vector-topbar { flex-wrap: wrap; gap: 0 .5rem; justify-content: flex-end; }
+  .vector-topbar__context { flex: 1 1 100%; margin-left: 0; padding: .5rem .75rem 0; }
+}
+
+@media (max-width: 620px) {
+  html { scroll-padding-top: 20px; }
+  .vector-topbar { position: static; }
+  .vector-topbar__context > .vector-topbar__control { flex: 1 1 8rem; }
+  .vector-topbar__context strong { max-width: 9rem; }
+  .vector-topbar__crew select { max-width: 100%; min-height: 28px; }
+  .vector-help { margin-left: .75rem; margin-right: auto; }
+  .vector-account__identity { display: flex; max-width: 8rem; }
+  .vector-account__identity strong { overflow: hidden; text-overflow: ellipsis; }
+  .key-hint-bar { position: static; }
+  .inventory-switch { flex-wrap: wrap; }
+  .fabricator-hero > * { min-width: 0; }
+  .fabricator-hero__meta,
+  .fabricator-quality__summary { grid-template-columns: minmax(0, 1fr); gap: .1rem; }
+  .fabricator-hero__meta dd,
+  .fabricator-quality__summary dd { margin-bottom: .4rem; }
+}
+
+.crew-state-hint p { margin: .4rem 0; }
+.crew-state-hint a { color: var(--cyan); }
+
+.term-help {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .4rem;
+  margin: .5rem 0;
+}
+
+.term-help__title { color: var(--muted); font-size: .85rem; }
+
+.term-help button {
+  min-height: 32px;
+  padding: .2rem .7rem;
+  border-radius: 1rem;
+  font-size: .85rem;
+}
+
+.term-help button[aria-expanded='true'] { border-color: var(--cyan); }
+.term-help__text { flex: 1 1 100%; max-width: 46rem; margin: 0; }
+.term-help__text:empty { display: none; }
+
+.help-dialog,
+.tour__card,
+.tour-offer {
+  border: 1px solid var(--cyan);
+  border-radius: .55rem;
+  background: var(--panel);
+  color: var(--text);
+}
+
+.help-dialog {
+  width: min(42rem, calc(100vw - 1.5rem));
+  max-height: calc(100vh - 1.5rem);
+  overflow-y: auto;
+  padding: 1rem 1.25rem;
+}
+
+.help-dialog::backdrop { background: rgba(0, 0, 0, .6); }
+
+.help-dialog__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+}
+
+.help-dialog h2 { margin: 0; }
+.help-dialog h3 { margin: 1.25rem 0 .4rem; font-size: 1rem; }
+.help-dialog p { margin: .4rem 0; }
+.help-dialog ul, .help-dialog ol { margin: .4rem 0; padding-left: 1.3rem; }
+.help-dialog li { margin: .25rem 0; }
+.help-dialog a { color: var(--cyan); }
+.help-dialog details { border-top: 1px solid var(--line); }
+.help-dialog summary { min-height: 44px; padding: .65rem 0; cursor: pointer; }
+.help-dialog dl { margin: 0; }
+.help-dialog dl > div { padding: .4rem 0; border-top: 1px solid var(--line); }
+.help-dialog dt { font-weight: 700; }
+.help-dialog dd { margin: 0; color: #a9c6d1; }
+.help-dialog__notice { padding: .5rem .75rem; border: 1px solid var(--warning); border-radius: .4rem; }
+
+.help-primary { border-color: var(--cyan); background: rgba(25, 216, 237, .18); }
+
+.tour-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.tour-actions button { min-height: 44px; }
+
+.tour-offer {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 60;
+  width: min(24rem, calc(100vw - 2rem));
+  padding: 1rem;
+}
+
+.tour-offer p { margin: 0 0 .75rem; }
+
+/* The frame lets clicks through: the page stays usable during the tour. */
+.tour__frame,
+.tour__dim { position: fixed; z-index: 70; pointer-events: none; }
+
+.tour__frame {
+  border: 2px solid var(--focus);
+  border-radius: .5rem;
+  box-shadow: 0 0 0 200vmax rgba(0, 6, 10, .5);
+}
+
+.tour__dim { inset: 0; background: rgba(0, 6, 10, .5); }
+
+.tour__card {
+  position: fixed;
+  z-index: 80;
+  width: min(22rem, calc(100vw - 1.75rem));
+  max-height: calc(100vh - 1.75rem);
+  overflow-y: auto;
+  padding: 1rem;
+  box-shadow: 0 .5rem 2rem rgba(0, 0, 0, .6);
+}
+
+.tour__card h2 { margin: .2rem 0 .4rem; font-size: 1.1rem; }
+.tour__card p { margin: 0 0 .75rem; }
+.tour__count, .tour__note { color: var(--muted); font-size: .85rem; }
+.tour__end { margin-left: auto; }
+
+.tour button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .tour__frame { transition: top .15s, left .15s, width .15s, height .15s; }
 }

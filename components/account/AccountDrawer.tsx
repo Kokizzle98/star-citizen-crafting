@@ -139,7 +139,7 @@ export function AccountDrawer({
               </span>
             </>
           ) : (
-            <span>Kein aktiver Crew Context</span>
+            <span>Keine aktive Crew</span>
           )}
         </header>
 
@@ -212,7 +212,7 @@ export function AccountDrawer({
           <span>
             {groupName
               ? `${groupName}${groupRole ? ` · ${groupRole}` : ''}`
-              : 'Kein Crew Context'}
+              : 'Keine aktive Crew'}
           </span>
         </span>
 

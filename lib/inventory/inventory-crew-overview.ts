@@ -1,4 +1,4 @@
-// Pure derivations for the Crew Inventory overview (UX-4, INVENTORY_UX_V1_1
+// Pure derivations for the Crew-Inventar overview (UX-4, INVENTORY_UX_V1_1
 // sections 2, 8.3, 9, 16). Everything is computed from the rows the list
 // shows (after filtering); nothing is read or written here. There is no
 // player level in the tree: the player stays a column and a filter.

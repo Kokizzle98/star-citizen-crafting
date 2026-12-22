@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { TermHelp } from '@/components/help/TermHelp'
 import { submitBlueprintOwnership } from '@/app/vector/blueprints/actions'
 import {
   deriveBlueprintStatus,
@@ -273,6 +274,8 @@ export function BlueprintCatalogView({ rows, ownedIds, crew, currentUserId, load
     {hasReviewRows && <p className="blueprint-legend">
       <span className="blueprint-review__chip"><span aria-hidden="true">⚠</span> Prüfung nötig</span> {BLUEPRINT_REVIEW_HELP}
     </p>}
+
+    <TermHelp ids={['own', 'available', 'unknown']} />
 
     {visibleRows.length === 0
       ? <p className="inventory-filter-empty">Keine Blueprints entsprechen den aktuellen Filtern.</p>

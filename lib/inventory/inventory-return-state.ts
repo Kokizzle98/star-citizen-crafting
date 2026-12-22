@@ -1,4 +1,4 @@
-// Round trip Crew Inventory -> Mein Inventory (editor of one own lot) -> back
+// Round trip Crew-Inventar -> Mein Inventar (editor of one own lot) -> back
 // (INVENTORY_UX_V1_2 sections 3.1, 18 no. 22 and 23). Pure functions only:
 // the position of the Crew page is saved before the jump and restored after
 // saving or cancelling. Nothing here reads or writes inventory data.
@@ -9,7 +9,7 @@
 // - The position itself lives in sessionStorage, one key per lot, valid for one
 //   round trip (it is deleted when read) and for a limited time.
 // - sessionStorage may be missing, empty, full or throw: every access is guarded
-//   and the fallback is always "top of Crew Inventory".
+//   and the fallback is always "top of Crew-Inventar".
 
 export const RETURN_STATE_TTL_MS = 15 * 60 * 1000
 const MAX_ENTRIES = 500
@@ -43,7 +43,7 @@ export function isLotId(value: unknown): value is string {
   return typeof value === 'string' && /^[1-9]\d{0,17}$/.test(value)
 }
 
-/** Link of the edit symbol on Crew Inventory. */
+/** Link of the edit symbol on Crew-Inventar. */
 export function editLinkHref(lotId: string): string {
   return `${OWN_PATH}?from=crew#lot-${lotId}`
 }
@@ -55,12 +55,12 @@ export function parseEditMarker(search: string, hash: string): string | null {
   return match ? match[1] : null
 }
 
-/** Way back: Crew Inventory with the marker for the lot that was edited. */
+/** Way back: Crew-Inventar with the marker for the lot that was edited. */
 export function returnHref(lotId: string): string {
   return `${CREW_PATH}?return=${lotId}`
 }
 
-/** Lot id of the return marker on Crew Inventory, or null. */
+/** Lot id of the return marker on Crew-Inventar, or null. */
 export function parseReturnMarker(search: string): string | null {
   const value = new URLSearchParams(search).get('return')
   return isLotId(value) ? value : null

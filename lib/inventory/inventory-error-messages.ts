@@ -21,20 +21,20 @@
   MATERIAL_UNKNOWN:
     'Das ausgewählte Material ist nicht verfügbar.',
   MATERIAL_UNIT_UNKNOWN:
-    'Für dieses Material ist keine eindeutige Mengeneinheit verfügbar. Der Lot kann deshalb nicht gespeichert werden.',
+    'Für dieses Material ist keine eindeutige Mengeneinheit verfügbar. Das Lot kann deshalb nicht gespeichert werden.',
 
   LOT_ID_INVALID:
-    'Der Inventory-Lot konnte nicht eindeutig bestimmt werden.',
+    'Das Lot konnte nicht eindeutig bestimmt werden.',
   LOT_NOT_FOUND:
-    'Der Inventory-Lot wurde nicht gefunden oder kann nicht bearbeitet werden.',
+    'Das Lot wurde nicht gefunden oder kann nicht bearbeitet werden.',
   UPDATE_NOT_ALLOWED:
-    'Der Inventory-Lot konnte aufgrund der Zugriffsregeln nicht aktualisiert werden.',
+    'Das Lot konnte aufgrund der Zugriffsregeln nicht aktualisiert werden.',
   UPDATE_FAILED:
-    'Der Inventory-Lot konnte nicht aktualisiert werden. Bitte versuche es erneut.',
+    'Das Lot konnte nicht aktualisiert werden. Bitte versuche es erneut.',
   DELETE_NOT_ALLOWED:
-    'Der Inventory-Lot konnte aufgrund der Zugriffsregeln nicht gelöscht werden.',
+    'Das Lot konnte aufgrund der Zugriffsregeln nicht gelöscht werden.',
   DELETE_FAILED:
-    'Der Inventory-Lot konnte nicht gelöscht werden. Bitte versuche es erneut.',
+    'Das Lot konnte nicht gelöscht werden. Bitte versuche es erneut.',
 
   QUALITY_REQUIRED:
     'Bitte eine Qualität eingeben.',
@@ -53,18 +53,18 @@
   ACTIVE_GROUP_REQUIRED:
     'Bitte wähle zuerst eine aktive Crew aus.',
   PLAYER_CONTEXT_REQUIRED:
-    'Für dein Konto ist noch kein Spielername hinterlegt, deshalb wurde der Lot nicht gespeichert. Bitte hinterlege zuerst deinen Spielernamen und versuche es dann erneut.',
+    'Für dein Konto ist noch kein Spielername hinterlegt, deshalb wurde das Lot nicht gespeichert. Bitte hinterlege zuerst deinen Spielernamen und versuche es dann erneut.',
   INSERT_NOT_ALLOWED:
-    'Der Lot konnte aufgrund der Zugriffsregeln nicht gespeichert werden.',
+    'Das Lot konnte aufgrund der Zugriffsregeln nicht gespeichert werden.',
   INSERT_FAILED:
-    'Der Lot konnte nicht gespeichert werden. Bitte versuche es erneut.',
+    'Das Lot konnte nicht gespeichert werden. Bitte versuche es erneut.',
 } as const
 
 export const INVENTORY_SUCCESS_MESSAGES = {
-  LOT_CREATED: 'Lot wurde zum Inventory hinzugefügt.',
+  LOT_CREATED: 'Lot wurde zum Inventar hinzugefügt.',
   LOT_MERGED: 'Menge wurde dem bestehenden Lot hinzugefügt.',
   LOT_UPDATED: 'Lot wurde aktualisiert.',
-  LOT_DELETED: 'Lot wurde aus dem Inventory gelöscht.',
+  LOT_DELETED: 'Lot wurde aus dem Inventar gelöscht.',
 } as const
 
 export type InventoryErrorCode =

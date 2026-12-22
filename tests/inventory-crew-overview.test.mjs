@@ -83,10 +83,10 @@ const code = source => source.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\/
 const view = code(await readText('components/inventory/InventoryView.tsx'))
 const component = code(await readText('components/inventory/InventoryCrewOverview.tsx'))
 
-test('crew page shows overview and player count; Mein Inventory shows neither', () => {
+test('crew page shows overview and player count; Mein Inventar shows neither', () => {
   assert.match(view, /crewViewerUserId !== undefined && <InventoryCrewOverview rows=\{visibleRows\} units=\{units\} \/>/)
   assert.match(view, /showPlayers=\{crewViewerUserId !== undefined\}/)
-  assert.match(view, /showPlayers = false/, 'default is off, so Mein Inventory is unchanged')
+  assert.match(view, /showPlayers = false/, 'default is off, so Mein Inventar is unchanged')
   assert.match(view, /showPlayers && <span>\{playerCountLabel\(materialPlayerCount\(rows\)\)\}<\/span>/)
   // order in the material row: quantity, average, range, players, lots
   const summary = view.slice(view.indexOf('function Summary'), view.indexOf('function Group'))

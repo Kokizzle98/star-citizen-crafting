@@ -1,5 +1,6 @@
 import { requireUser } from '@/lib/auth/authorization'
 import { getFabricatorWorkspaceData } from '@/lib/fabricator/fabricator-workspace-read'
+import { TermHelp } from '@/components/help/TermHelp'
 import { FabricatorWorkspace } from '@/components/fabricator/FabricatorWorkspace'
 
 export const metadata = {
@@ -30,6 +31,8 @@ export default async function FabricatorPage() {
           </p>
         </div>
       </header>
+
+      <TermHelp ids={['craftable', 'usable', 'quality']} />
 
       {data.status === 'ready' && <FabricatorWorkspace catalog={data.catalog} crew={data.crew} />}
       {data.status === 'guard_failed' && (

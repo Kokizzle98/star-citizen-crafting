@@ -6,6 +6,7 @@ import { getCrewContext } from '@/lib/groups/crew-context'
 import { CrewSelector } from '@/components/layout/CrewSelector'
 import { UnitControl } from '@/components/layout/UnitPreference'
 import { liveDatasetLabel } from '@/components/layout/dataset-label'
+import { HelpCenter } from '@/components/help/HelpCenter'
 import { SCMDB_BLUEPRINT_LIVE_SYNC_PIN } from '@/lib/blueprints/blueprint-sync-payload'
 
 type AppRole = 'USER' | 'ONTOLOGY_ADMIN' | 'SYSTEM_ADMIN'
@@ -27,7 +28,7 @@ export async function VectorTopbar() {
 
   const [
     { data: profile },
-    { data: game },
+    { data: games, error: gamesError },
     { data: appRole },
     crewContext,
   ] = await Promise.all([
@@ -39,17 +40,23 @@ export async function VectorTopbar() {
 
     supabase
       .from('game_accounts')
-      .select('id')
+      .select('id, handle, verification_status, is_primary')
       .eq('user_id', user.id)
-      .eq('game_code', 'STAR_CITIZEN')
-      .eq('verification_status', 'VERIFIED')
-      .maybeSingle(),
+      .eq('game_code', 'STAR_CITIZEN'),
 
     supabase.rpc('get_my_app_role'),
     getCrewContext(user.id),
   ])
 
-  const activeGroup = crewContext.activeGroup
+  // Only a crew that is stored as active counts; the fallback crew has no data behind it.
+  const activeGroup = crewContext.status === 'active' ? crewContext.activeGroup : null
+  const mainPlayer = games?.find((game) => game.is_primary) ?? null
+  const playerText = gamesError
+    ? 'Nicht geladen'
+    : mainPlayer?.handle ?? (games?.length ? 'Kein Hauptplayer' : 'Kein Player')
+  const playerState = mainPlayer?.handle
+    ? mainPlayer.verification_status === 'VERIFIED' ? 'bestätigt' : 'unbestätigt'
+    : null
   const dataset = liveDatasetLabel(SCMDB_BLUEPRINT_LIVE_SYNC_PIN.version)
   const datasetText = dataset.gameVersion ? `LIVE · ${dataset.gameVersion}` : 'LIVE'
 
@@ -60,8 +67,21 @@ export async function VectorTopbar() {
   return (
     <header className="vector-topbar">
       <div className="vector-topbar__context">
+        <Link
+          href="/account/security"
+          className="vector-topbar__control vector-topbar__player"
+          title="Dein Spielcharakter. Öffnet Account &amp; Sicherheit."
+        >
+          <span className="vector-topbar__control-text">
+            <span>PLAYER</span>
+            <strong>{playerText}</strong>
+            {playerState && <span className="vector-topbar__player-state">{playerState}</span>}
+          </span>
+        </Link>
+
         <CrewSelector
-          activeGroupId={crewContext.activeGroupId}
+          activeGroupId={activeGroup?.id ?? null}
+          failed={crewContext.status === 'error'}
           availableGroups={crewContext.availableGroups}
         />
 
@@ -81,12 +101,14 @@ export async function VectorTopbar() {
         <UnitControl />
       </div>
 
+      <HelpCenter key={user.id} userId={user.id} crewStatus={crewContext.status} />
+
       <AccountDrawer
         nickname={nickname}
         groupName={activeGroup?.name}
         groupRole={activeGroup?.role}
         isAdmin={(appRole as AppRole) === 'SYSTEM_ADMIN'}
-        rsiLinked={Boolean(game)}
+        rsiLinked={games?.some((game) => game.verification_status === 'VERIFIED') ?? false}
       />
     </header>
   )

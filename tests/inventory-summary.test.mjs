@@ -159,7 +159,7 @@ test('anchor jump opens the material (and in LOCATION the place), scrolls and hi
   assert.match(src, /rows\.find\(\(candidate\) => candidate\.inventory_id === match\[1\]\)/, 'an unknown lot id does nothing')
 })
 
-test('Crew Inventory still has no write controls (strip is display only)', async () => {
+test('Crew-Inventar still has no write controls (strip is display only)', async () => {
   const crew = code(await readText('app/vector/inventory/crew/page.tsx'))
   assert.doesNotMatch(crew, /AddInventoryLotForm|inventory-write|inventory-update-write|inventory-delete-write/)
   assert.match(crew, /currentUserId=\{null\}/)
