@@ -963,7 +963,7 @@ test('R127-04 and R127-05: only the approved RPC passes and the OWNER_RPC proven
 })
 
 test('R127-12: an unreachable remote is STOP (freshness unknown) and the script no longer claims to be offline', () => {
-  const real = gitReader(REAL_ROOT)
+  const real = syntheticEnv().reader // own repository with an origin/develop ref, independent of how CI checked out the real one
   const unreachable = { ...real, lsRemote: () => { throw new Error('network unreachable') } }
   assert.deepEqual(codes(resolveFreshRef(unreachable, 'origin/develop').findings), ['REF_FRESHNESS_UNKNOWN'])
   const text = readFileSync(new URL('../scripts/k1-manifest-check.mjs', import.meta.url), 'utf8')
