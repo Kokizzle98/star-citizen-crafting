@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
+import { callback, desktopAuth, desktopCallbacks } from './desktop.mjs'
 
 const claims = token => JSON.parse(Buffer.from(token.split('.')[1], 'base64url'))
 
@@ -11,6 +12,8 @@ export function httpDriver(stack) {
   const password = randomBytes(18).toString('base64url')
   const client = key => createClient(stack.url, key, { auth: { persistSession: false, autoRefreshToken: false } })
   const admin = client(stack.serviceKey)
+  const oauth = desktopAuth(stack, admin)
+  let foreignClient
 
   async function post(path, body, token, extra = {}) {
     const response = await fetch(stack.url + path, {
@@ -36,6 +39,16 @@ export function httpDriver(stack) {
       const { data, error } = await supabase.auth.signInWithPassword({ email: user.email, password })
       assert.equal(error, null)
       return { supabase, token: data.session.access_token, refresh: data.session.refresh_token, sessionId: claims(data.session.access_token).session_id }
+    },
+    /** The real OAuth sign-in of the desktop client from this web session; `foreign`: of a client that is not registered here. */
+    async desktop(session, { foreign = false } = {}) {
+      if (foreign) return oauth.signIn(session, foreignClient ??= await oauth.register('Foreign', [callback]))
+      const registered = () => stack.sql('SELECT client_id FROM private.blueprint_desktop_client')
+      if (!(await registered()).length) {
+        await stack.sql('INSERT INTO private.blueprint_desktop_client (client_id) VALUES ($1)',
+          [await oauth.register('VECTOR Desktop', desktopCallbacks)])
+      }
+      return oauth.signIn(session, (await registered())[0].client_id)
     },
     async logout(session) {
       const { error } = await session.supabase.auth.signOut({ scope: 'local' })

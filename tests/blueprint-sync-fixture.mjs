@@ -185,6 +185,13 @@ export async function createSyncDriver(migrations = [syncMigration, syncSwitchMi
         [sessionId, user.id, oauthClientId])
       return { userId: user.id, sessionId }
     },
+    /** A desktop session of the same account; `foreign`: of an OAuth client that is not registered here. */
+    async desktop(session, { foreign = false } = {}) {
+      const user = { id: session.userId }
+      if (foreign) return this.login(user, crypto.randomUUID())
+      await db.query('INSERT INTO private.blueprint_desktop_client (client_id) VALUES (gen_random_uuid()) ON CONFLICT DO NOTHING')
+      return this.login(user, (await db.query('SELECT client_id FROM private.blueprint_desktop_client')).rows[0].client_id)
+    },
     async logout(session) {
       await db.query('DELETE FROM auth.sessions WHERE id = $1', [session.sessionId])
     },

@@ -14,12 +14,11 @@ test('blueprint sync v1 database contract', async t => {
   for (const [name, run] of Object.entries(scenarios)) await t.test(name, () => run(driver, h))
 
   await t.test('only the registered desktop client passes, and only for the desktop functions', async () => {
-    const { user, session } = await h.account('A-One')
-    const desktop = crypto.randomUUID()
+    const { user, session, desktop: viaDesktop } = await h.account('A-One')
     const v1 = { p_contract_version: 1 }
-    const viaDesktop = await driver.login(user, desktop)
+    const [{ client_id: client }] = await driver.sql('DELETE FROM private.blueprint_desktop_client RETURNING client_id')
     await h.fails(viaDesktop, 'get_blueprint_state_v1', v1, 'AUTH_REQUIRED', 'RELOGIN')
-    await driver.sql('INSERT INTO private.blueprint_desktop_client (client_id) VALUES ($1)', [desktop])
+    await driver.sql('INSERT INTO private.blueprint_desktop_client (client_id) VALUES ($1)', [client])
     await h.state(viaDesktop)
     await h.pin(viaDesktop)
     await h.fails(viaDesktop, 'create_player_v1', { ...v1, p_operation_id: uuid7(), p_handle: 'x' }, 'AUTH_REQUIRED')

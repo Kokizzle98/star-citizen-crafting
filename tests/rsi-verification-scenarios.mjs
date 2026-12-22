@@ -113,7 +113,7 @@ export const verificationScenarios = {
         assert.equal(await events(), count)
 
         // Everything that needs no confirmation goes on, and so does protection.
-        assert.equal((await h.commit(fresh.session, fresh.players[0])).results[0].effect, 'ADDED')
+        assert.equal((await h.commit(fresh.desktop, fresh.players[0])).results[0].effect, 'ADDED')
         await h.revoke(fresh.session, fresh.players[0])
         assert.equal((await h.state(kept.session)).players[0].verification_status, 'VERIFIED')
       }

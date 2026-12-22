@@ -95,7 +95,7 @@ test('two people, two sessions: P1 to P7', async t => {
     await press(b, 'Blueprints dieser Crew ansehen')
     await b.waitForURL(/vector\/blueprints/)
     assert.deepEqual([await count(b, 'Verfügbar'), await unknown(b)], ['0', '3'])
-    await h.commit(sessionA, a1, guids.X)
+    await h.commit(await d.desktop(sessionA), a1, guids.X)
     await b.reload()
     assert.deepEqual([await count(b, 'Eigene'), await count(b, 'Verfügbar'), await unknown(b)], ['0', '1', '2'])
     await says(b, 'anna_a (A-One, unbestätigt)')

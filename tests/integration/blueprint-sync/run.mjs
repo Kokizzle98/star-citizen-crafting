@@ -42,9 +42,9 @@ test('same behaviour as the database contract, with real sign-ins', async t => {
 test('parallel requests, lost answers and hard aborts', async t => {
   await t.test('two finds at the same time: one is stored, the other must read again', async () => {
     const a = await h.account('A-One', 'A-Two')
-    const pins = [await h.pin(a.session), await h.pin(a.session)]
+    const pins = [await h.pin(a.desktop), await h.pin(a.desktop)]
     const results = await Promise.all(pins.map((pin, i) =>
-      d.rpc(a.session, 'commit_blueprint_import_v1', acquisition(pin, a.players[i]))))
+      d.rpc(a.desktop, 'commit_blueprint_import_v1', acquisition(pin, a.players[i]))))
     assert.equal(results.filter(r => r.data?.results[0].effect === 'ADDED').length, 1)
     assert.equal(results.filter(r => r.error?.code === 'REVISION_CONFLICT').length, 1)
     const counts = await h.counts(a.user)
@@ -53,9 +53,9 @@ test('parallel requests, lost answers and hard aborts', async t => {
 
   await t.test('the same request eight times in parallel is stored once', async () => {
     const a = await h.account('A-One')
-    const request = acquisition(await h.pin(a.session), a.players[0])
+    const request = acquisition(await h.pin(a.desktop), a.players[0])
     const before = await h.revision(a.session)
-    const results = await Promise.all(Array.from({ length: 8 }, () => h.ok(a.session, 'commit_blueprint_import_v1', request)))
+    const results = await Promise.all(Array.from({ length: 8 }, () => h.ok(a.desktop, 'commit_blueprint_import_v1', request)))
     for (const result of results) assert.deepEqual(result, results[0])
     const counts = await h.counts(a.user)
     assert.deepEqual([counts.states, counts.events, counts.answers, counts.revision], [1, 1, 1, before + 1])
@@ -63,7 +63,7 @@ test('parallel requests, lost answers and hard aborts', async t => {
 
   await t.test('two devices of one account never lose a change', async () => {
     const a = await h.account('A-One')
-    const second = await d.login(a.user)
+    const second = await d.desktop(a.session)
     const add = async (session, guid) => {
       for (;;) {
         const r = await d.rpc(session, 'commit_blueprint_import_v1', acquisition(await h.pin(session), a.players[0], guid))
@@ -71,7 +71,7 @@ test('parallel requests, lost answers and hard aborts', async t => {
         assert.equal(r.error.code, 'REVISION_CONFLICT')
       }
     }
-    await Promise.all([add(a.session, guids.X), add(second, guids.Y), add(a.session, guids.Z)])
+    await Promise.all([add(a.desktop, guids.X), add(second, guids.Y), add(a.desktop, guids.Z)])
     const counts = await h.counts(a.user)
     assert.deepEqual([counts.states, counts.events], [3, 3])
   })
@@ -93,21 +93,21 @@ test('parallel requests, lost answers and hard aborts', async t => {
 
   await t.test('a lost answer is repeated from the store', async () => {
     const a = await h.account('A-One')
-    const request = acquisition(await h.pin(a.session), a.players[0])
+    const request = acquisition(await h.pin(a.desktop), a.players[0])
     stack.control.dropNext = 'commit_blueprint_import_v1'
-    await assert.rejects(d.rpc(a.session, 'commit_blueprint_import_v1', request), 'the client gets no answer')
+    await assert.rejects(d.rpc(a.desktop, 'commit_blueprint_import_v1', request), 'the client gets no answer')
     const stored = await h.counts(a.user)
     assert.equal(stored.states, 1, 'the server has committed')
-    const answer = await h.ok(a.session, 'commit_blueprint_import_v1', request)
+    const answer = await h.ok(a.desktop, 'commit_blueprint_import_v1', request)
     assert.equal(answer.results[0].effect, 'ADDED')
     assert.deepEqual(await h.counts(a.user), stored)
   })
 
   await t.test('a catalog switch that overtakes a waiting commit is noticed', async () => {
     const a = await h.account('A-One')
-    const request = acquisition(await h.pin(a.session), a.players[0])
+    const request = acquisition(await h.pin(a.desktop), a.players[0])
     const change = await stack.transaction(`UPDATE public.scmdb_blueprint_datasets SET status = 'SUPERSEDED' WHERE status = 'ACTIVE'`)
-    const waiting = d.rpc(a.session, 'commit_blueprint_import_v1', request)
+    const waiting = d.rpc(a.desktop, 'commit_blueprint_import_v1', request)
     await new Promise(r => setTimeout(r, 300))
     await change.end('COMMIT')
     assert.equal((await waiting).error.code, 'ACQUISITION_WINDOW_CLOSED')
@@ -119,9 +119,9 @@ test('parallel requests, lost answers and hard aborts', async t => {
   await t.test('a withdrawn or replaced release that overtakes a waiting commit is noticed', async () => {
     const a = await h.account('A-One')
     for (const [change, code] of [['SELECT private.blueprint_window_close()', 'ACQUISITION_WINDOW_CLOSED'], [openWindow, 'SYNC_GENERATION_CHANGED']]) {
-      const request = acquisition(await h.pin(a.session), a.players[0])
+      const request = acquisition(await h.pin(a.desktop), a.players[0])
       const open = await stack.transaction(change)
-      const waiting = d.rpc(a.session, 'commit_blueprint_import_v1', request)
+      const waiting = d.rpc(a.desktop, 'commit_blueprint_import_v1', request)
       await new Promise(r => setTimeout(r, 300))
       await open.end('COMMIT')
       assert.deepEqual([(await waiting).error.code, (await waiting).error.hint], [code, 'DISCARD'])
@@ -135,10 +135,10 @@ test('parallel requests, lost answers and hard aborts', async t => {
     for (let i = 0; i < 8; i++) accounts.push(await h.account('A-One'))
     const allowed = ['ACQUISITION_WINDOW_CLOSED', 'SYNC_GENERATION_CHANGED']
     for (const guid of Object.values(guids)) {
-      const requests = await Promise.all(accounts.map(async a => acquisition(await h.pin(a.session), a.players[0], guid)))
+      const requests = await Promise.all(accounts.map(async a => acquisition(await h.pin(a.desktop), a.players[0], guid)))
       const before = await Promise.all(accounts.map(a => h.counts(a.user)))
       const [results] = await Promise.all([
-        Promise.all(accounts.map((a, i) => d.rpc(a.session, 'commit_blueprint_import_v1', requests[i]))),
+        Promise.all(accounts.map((a, i) => d.rpc(a.desktop, 'commit_blueprint_import_v1', requests[i]))),
         stack.sql('SELECT private.blueprint_window_close()').then(() => stack.sql(openWindow)),
       ])
       for (const [i, r] of results.entries()) {
@@ -150,12 +150,12 @@ test('parallel requests, lost answers and hard aborts', async t => {
 
   await t.test('an answer lost before the pause is repeated after it, and nothing is booked twice', async () => {
     const a = await h.account('A-One')
-    const request = acquisition(await h.pin(a.session), a.players[0])
+    const request = acquisition(await h.pin(a.desktop), a.players[0])
     stack.control.dropNext = 'commit_blueprint_import_v1'
-    await assert.rejects(d.rpc(a.session, 'commit_blueprint_import_v1', request))
+    await assert.rejects(d.rpc(a.desktop, 'commit_blueprint_import_v1', request))
     const stored = await h.counts(a.user)
     for (const enabled of [false, true]) await h.ok(a.session, 'set_blueprint_sync_v1', { ...v1, p_operation_id: uuid7(), p_enabled: enabled })
-    assert.equal((await h.ok(a.session, 'commit_blueprint_import_v1', request)).results[0].effect, 'ADDED')
+    assert.equal((await h.ok(a.desktop, 'commit_blueprint_import_v1', request)).results[0].effect, 'ADDED')
     const after = await h.counts(a.user)
     assert.deepEqual([after.states, after.events], [stored.states, stored.events])
   })
@@ -164,15 +164,15 @@ test('parallel requests, lost answers and hard aborts', async t => {
     const seen = new Set()
     for (let i = 0; i < 12; i++) {
       const a = await h.account('A-One')
-      const request = acquisition(await h.pin(a.session), a.players[0])
-      const commit = () => d.rpc(a.session, 'commit_blueprint_import_v1', request)
+      const request = acquisition(await h.pin(a.desktop), a.players[0])
+      const commit = () => d.rpc(a.desktop, 'commit_blueprint_import_v1', request)
       const off = () => h.ok(a.session, 'set_blueprint_sync_v1', { ...v1, p_operation_id: uuid7(), p_enabled: false })
       const [first, second] = await Promise.all(i % 2 ? [commit(), off()] : [off(), commit()])
       const answers = await Promise.all(i % 2 ? [commit(), off()] : [off(), commit()])
       const result = answers[i % 2 ? 0 : 1]
       if (result.error) assert.equal(result.error.code, 'SYNC_AREA_DISABLED')
       assert.equal((await h.counts(a.user)).states, result.error ? 0 : 1)
-      await h.fails(a.session, 'commit_blueprint_import_v1', acquisition(await h.pin(a.session), a.players[0], guids.Y), 'SYNC_AREA_DISABLED')
+      await h.fails(a.desktop, 'commit_blueprint_import_v1', acquisition(await h.pin(a.desktop), a.players[0], guids.Y), 'SYNC_AREA_DISABLED')
       seen.add(result.error ? 'off first' : 'commit first')
     }
     t.diagnostic(`orders seen: ${[...seen].join(', ')}`)
@@ -180,10 +180,10 @@ test('parallel requests, lost answers and hard aborts', async t => {
 
   await t.test('a revocation that overtakes a waiting commit is noticed', async () => {
     const a = await h.account('A-One')
-    const request = acquisition(await h.pin(a.session), a.players[0])
+    const request = acquisition(await h.pin(a.desktop), a.players[0])
     const change = await stack.transaction(
       `UPDATE public.game_accounts SET revoked_at = now(), verification_status = 'REVOKED' WHERE id = $1`, [a.players[0]])
-    const waiting = d.rpc(a.session, 'commit_blueprint_import_v1', request)
+    const waiting = d.rpc(a.desktop, 'commit_blueprint_import_v1', request)
     await new Promise(r => setTimeout(r, 300))
     await change.end('COMMIT')
     assert.equal((await waiting).error.code, 'LINK_REVOKED')
@@ -192,13 +192,13 @@ test('parallel requests, lost answers and hard aborts', async t => {
 
   await t.test('a database connection killed inside the transaction leaves nothing', async () => {
     const a = await h.account('A-One')
-    const request = acquisition(await h.pin(a.session), a.players[0])
+    const request = acquisition(await h.pin(a.desktop), a.players[0])
     const untouched = await h.counts(a.user)
     await stack.sql(`CREATE FUNCTION private.test_stall() RETURNS trigger LANGUAGE plpgsql AS
       $$ BEGIN PERFORM pg_sleep(20); RETURN NEW; END $$`)
     await stack.sql(`CREATE TRIGGER test_stall BEFORE INSERT ON public.blueprint_operations
       FOR EACH ROW EXECUTE FUNCTION private.test_stall()`)
-    const waiting = d.rpc(a.session, 'commit_blueprint_import_v1', request)
+    const waiting = d.rpc(a.desktop, 'commit_blueprint_import_v1', request)
     try {
       let killed = 0
       for (let i = 0; i < 50 && killed === 0; i++) {
@@ -213,7 +213,7 @@ test('parallel requests, lost answers and hard aborts', async t => {
       await stack.sql('DROP FUNCTION private.test_stall()')
     }
     assert.deepEqual(await h.counts(a.user), untouched)
-    assert.equal((await h.ok(a.session, 'commit_blueprint_import_v1', request)).results[0].effect, 'ADDED')
+    assert.equal((await h.ok(a.desktop, 'commit_blueprint_import_v1', request)).results[0].effect, 'ADDED')
   })
 })
 
@@ -268,8 +268,9 @@ test('sessions', async t => {
     assert.ok(claims(second.token).exp > Date.now() / 1000)
 
     await a.session.supabase.auth.signOut({ scope: 'global' })
+    await h.fails(a.desktop, 'prepare_blueprint_sync_v1', v1, 'AUTH_REQUIRED', 'RELOGIN')
     for (const session of [a.session, third]) {
-      await h.fails(session, 'prepare_blueprint_sync_v1', v1, 'AUTH_REQUIRED', 'RELOGIN')
+      await h.fails(session, 'get_blueprint_state_v1', v1, 'AUTH_REQUIRED', 'RELOGIN')
       assert.notEqual((await post('/auth/v1/token?grant_type=refresh_token', { refresh_token: session.refresh })).status, 200)
     }
   })
@@ -305,10 +306,10 @@ test('sessions', async t => {
 
   await t.test('a pin prepared before sign-out works in the next session of the same account', async () => {
     const a = await h.account('A-One')
-    const request = acquisition(await h.pin(a.session), a.players[0])
-    await d.logout(a.session)
-    await h.fails(a.session, 'commit_blueprint_import_v1', request, 'AUTH_REQUIRED', 'RELOGIN')
-    assert.equal((await h.ok(await d.login(a.user), 'commit_blueprint_import_v1', request)).results[0].effect, 'ADDED')
+    const request = acquisition(await h.pin(a.desktop), a.players[0])
+    await h.ok(a.desktop, 'end_desktop_session_v1', v1)
+    await h.fails(a.desktop, 'commit_blueprint_import_v1', request, 'AUTH_REQUIRED', 'RELOGIN')
+    assert.equal((await h.ok(await d.desktop(a.session), 'commit_blueprint_import_v1', request)).results[0].effect, 'ADDED')
   })
 
   await t.test('a ban works at the next call', async () => {
@@ -336,9 +337,11 @@ test('desktop sign-in with OAuth 2.1 and PKCE', async t => {
   const renew = refresh => renewAs(desktopClient, refresh)
   const desktopClient = await register('VECTOR Desktop', desktopCallbacks)
   const otherClient = await register('Other', [callback])
+  // Earlier tests have registered a client of their own.
+  await stack.sql('DELETE FROM private.blueprint_desktop_client')
 
   await t.test('without the server setting no OAuth client is accepted', async () => {
-    const a = await h.account('A-One')
+    const a = await h.person('A-One')
     const desktop = await signIn(a.session, desktopClient)
     await h.fails(desktop, 'get_blueprint_state_v1', v1, 'AUTH_REQUIRED', 'RELOGIN')
     // An open release alone is not enough.
@@ -348,7 +351,7 @@ test('desktop sign-in with OAuth 2.1 and PKCE', async t => {
   await stack.sql('INSERT INTO private.blueprint_desktop_client (client_id) VALUES ($1)', [desktopClient])
 
   await t.test('a registered client without a release takes nothing over', async () => {
-    const a = await h.account('A-One')
+    const a = await h.person('A-One')
     const desktop = await signIn(a.session, desktopClient)
     const windows = await stack.sql('SELECT private.blueprint_window_close() AS status')
     assert.equal(windows[0].status, 'REVOKED')
@@ -361,7 +364,7 @@ test('desktop sign-in with OAuth 2.1 and PKCE', async t => {
   })
 
   await t.test('sign-in, own players, automatic acquisition, renewal', async () => {
-    const a = await h.account('A-One', 'A-Two')
+    const a = await h.person('A-One', 'A-Two')
     const desktop = await signIn(a.session, desktopClient)
     assert.equal(desktop.details.client.name, 'VECTOR Desktop')
     assert.equal(claims(desktop.token).client_id, desktopClient)
@@ -385,7 +388,7 @@ test('desktop sign-in with OAuth 2.1 and PKCE', async t => {
   })
 
   await t.test('the switch is set in the web session and reaches the desktop', async () => {
-    const a = await h.account('A-One')
+    const a = await h.person('A-One')
     const desktop = await signIn(a.session, desktopClient)
     const toggle = enabled => h.ok(a.session, 'set_blueprint_sync_v1', { ...v1, p_operation_id: uuid7(), p_enabled: enabled })
     const prepared = await h.ok(desktop, 'prepare_blueprint_sync_v1', v1)
@@ -402,7 +405,7 @@ test('desktop sign-in with OAuth 2.1 and PKCE', async t => {
   })
 
   await t.test('dataset A, B and A again between two reads of the desktop: the counter rises, with and without a release', async () => {
-    const a = await h.account('A-One')
+    const a = await h.person('A-One')
     const desktop = await signIn(a.session, desktopClient)
     // As the catalog job does it: with the service key over HTTP.
     const status = async (version, value) => assert.equal((await admin.from('scmdb_blueprint_datasets')
@@ -434,12 +437,12 @@ test('desktop sign-in with OAuth 2.1 and PKCE', async t => {
   })
 
   await t.test('another registered client gets no access to this contract', async () => {
-    const a = await h.account('A-One')
+    const a = await h.person('A-One')
     await h.fails(await signIn(a.session, otherClient), 'get_blueprint_state_v1', v1, 'AUTH_REQUIRED', 'RELOGIN')
   })
 
   await t.test('web and desktop end separately; withdrawing the consent ends the desktop', async () => {
-    const a = await h.account('A-One')
+    const a = await h.person('A-One')
     const web2 = await d.login(a.user)
     const desktop = await signIn(a.session, desktopClient)
     await d.logout(a.session)
@@ -465,7 +468,7 @@ test('desktop sign-in with OAuth 2.1 and PKCE', async t => {
   })
 
   await t.test('only the exact registered address, S256 and the right verifier work', async () => {
-    const a = await h.account('A-One')
+    const a = await h.person('A-One')
     const { verifier, challenge } = pkce()
     for (const uri of ['http://127.0.0.1:8942/oauth/callback', 'http://127.0.0.1:8954/oauth/callback',
       'http://localhost:8950/oauth/callback', 'http://[::1]:8950/oauth/callback', 'http://127.0.0.1:8950/auth/callback', `${callback}/`, `${callback}?x=1`, 'https://example.invalid/oauth/callback']) {
@@ -484,14 +487,14 @@ test('desktop sign-in with OAuth 2.1 and PKCE', async t => {
   })
 
   await t.test('a code works once', async () => {
-    const a = await h.account('A-One')
+    const a = await h.person('A-One')
     const desktop = await signIn(a.session, desktopClient)
     assert.notEqual((await exchange(desktopClient, desktop.code, desktop.verifier)).status, 200)
   })
 
   await t.test('declining gives no code; a request belongs to the user who opened it', async () => {
-    const a = await h.account('A-One')
-    const b = await h.account('B-One')
+    const a = await h.person('A-One')
+    const b = await h.person('B-One')
     const { challenge } = pkce()
     const { id } = await authorize(desktopClient, { challenge })
     assert.equal((await a.session.supabase.auth.oauth.getAuthorizationDetails(id)).error, null)
@@ -503,7 +506,7 @@ test('desktop sign-in with OAuth 2.1 and PKCE', async t => {
   })
 
   await t.test('the desktop token cannot manage the account and sees no blueprint table', async () => {
-    const a = await h.account('A-One')
+    const a = await h.person('A-One')
     const desktop = await signIn(a.session, desktopClient)
     const headers = { apikey: stack.anonKey, authorization: `Bearer ${desktop.token}`, 'content-type': 'application/json' }
     for (const [method, path, body] of [['PUT', '/user', '{"password":"changed-by-desktop"}'], ['GET', '/user/oauth/grants'],

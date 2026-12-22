@@ -17,9 +17,7 @@ test('crew management v1 database contract', async t => {
 
   await t.test('a desktop session is refused everywhere', async () => {
     const a = await h.account('A-One')
-    const client = crypto.randomUUID()
-    await driver.sql('INSERT INTO private.blueprint_desktop_client (client_id) VALUES ($1)', [client])
-    const desktop = await driver.login(a.user, client)
+    const { desktop } = a
     await h.state(desktop)
     await h.fails(desktop, 'get_my_crews_v1', { p_contract_version: 1 }, 'AUTH_REQUIRED')
     await c.refuse(desktop, 'create_crew_v1', { p_name: 'Rot' }, 'AUTH_REQUIRED')

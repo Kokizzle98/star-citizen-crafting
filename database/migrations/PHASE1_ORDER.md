@@ -39,8 +39,8 @@ the inventory. So the steps belong together in one maintenance window, with the 
 4. No account with the same active player name twice.
 5. An ACTIVE LIVE dataset in `scmdb_blueprint_datasets`. Without it no material can be entered.
 6. The Auth version on DEVELOP supports the OAuth server with PKCE; the desktop client is registered with its four
-   loopback addresses and entered in `private.blueprint_desktop_client`. Without it only the desktop sign-in is missing;
-   a test of the web alone leaves it out on purpose.
+   loopback addresses and entered in `private.blueprint_desktop_client`. Without it only the desktop sign-in and the
+   automatic takeover are missing; a test of the web alone leaves it out on purpose.
 7. A backup or a documented way to restore the environment, taken before step 1 and tried once, because there is no
    complete way back after the first change.
 

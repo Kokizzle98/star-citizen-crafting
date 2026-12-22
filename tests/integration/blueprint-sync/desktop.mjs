@@ -53,7 +53,7 @@ export function desktopAuth(stack, admin) {
     assert.equal(back.searchParams.get('state'), 'state-1')
     const { status, body } = await exchange(clientId, back.searchParams.get('code'), verifier)
     assert.equal(status, 200, JSON.stringify(body))
-    return { token: body.access_token, refresh: body.refresh_token, code: back.searchParams.get('code'), verifier, details: details.data }
+    return { token: body.access_token, refresh: body.refresh_token, clientId, code: back.searchParams.get('code'), verifier, details: details.data }
   }
   return { register, pkce, authorize, exchange, renew, signIn }
 }

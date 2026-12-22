@@ -31,6 +31,7 @@ DECLARE
   v_own text[] := ARRAY[
     'private.blueprint_active_players',
     'private.blueprint_actor',
+    'private.blueprint_desktop_actor',
     'private.blueprint_fail',
     'private.blueprint_finish',
     'private.blueprint_integer',
@@ -178,6 +179,7 @@ GRANT SELECT ON public.user_blueprint_ownership TO authenticated;
 DROP FUNCTION
   private.blueprint_active_players,
   private.blueprint_actor,
+  private.blueprint_desktop_actor,
   private.blueprint_fail,
   private.blueprint_finish,
   private.blueprint_integer,

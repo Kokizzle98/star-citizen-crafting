@@ -267,6 +267,24 @@ BEGIN
 END;
 $$;
 
+-- Caller of the automatic takeover: only a session of the registered desktop
+-- client. A web session may read the state, but never prepare or commit, so
+-- the origin WATCHER cannot be claimed from there.
+CREATE FUNCTION private.blueprint_desktop_actor() RETURNS uuid
+LANGUAGE plpgsql STABLE SET search_path = '' AS $$
+DECLARE
+  v_actor uuid := private.blueprint_actor(false);
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM auth.sessions s JOIN private.blueprint_desktop_client c ON c.client_id = s.oauth_client_id
+    WHERE s.id = (pg_catalog.current_setting('request.jwt.claims', true)::jsonb ->> 'session_id')::uuid
+      AND s.user_id = v_actor) THEN
+    PERFORM private.blueprint_fail('AUTH_REQUIRED', 'RELOGIN');
+  END IF;
+  RETURN v_actor;
+END;
+$$;
+
 CREATE FUNCTION private.blueprint_utc(p timestamptz) RETURNS text
 LANGUAGE sql STABLE SET search_path = '' AS $$
   SELECT pg_catalog.to_char(p AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
@@ -529,7 +547,7 @@ $$;
 CREATE FUNCTION public.prepare_blueprint_sync_v1(p_contract_version jsonb DEFAULT NULL) RETURNS jsonb
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
-  v_actor uuid := private.blueprint_actor(false);
+  v_actor uuid := private.blueprint_desktop_actor();
   v_account public.blueprint_accounts;
   v_dataset public.scmdb_blueprint_datasets;
   v_now timestamptz;
@@ -578,7 +596,7 @@ CREATE FUNCTION public.commit_blueprint_import_v1(
 ) RETURNS jsonb
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
-  v_actor uuid := private.blueprint_actor(false);
+  v_actor uuid := private.blueprint_desktop_actor();
   v_version bigint := private.blueprint_integer(p_contract_version);
   v_operation uuid := private.blueprint_uuid(p_operation_id);
   v_payload_hash bytea;
@@ -665,6 +683,7 @@ BEGIN
   JOIN public.scmdb_blueprint_catalog c ON c.blueprint_id = b.id AND c.dataset_id = v_dataset.id
   WHERE b.source = v_dataset.source AND b.source_guid = v_entry ->> 'source_guid';
 
+  -- The origin follows from the desktop session, not from what the entry says.
   v_effect := CASE
     WHEN v_entry ->> 'acquisition_provenance' <> 'UNKNOWN' THEN 'PROVENANCE_NOT_ALLOWED'
     WHEN v_blueprint IS NULL THEN 'UNKNOWN_BLUEPRINT'

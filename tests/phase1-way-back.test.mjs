@@ -56,12 +56,15 @@ test('blueprints/004: the way back restores the previous functions and keeps the
   const a = await h.account('A-One')
   const x = await h.blueprint('X')
   await h.ok(a.session, 'set_blueprint_state_v1', await h.set(a.session, a.players[0], x, 'OWNED'))
+  // The functions of 002, which the way back restores, refuse a web session as well.
+  await h.fails(a.session, 'prepare_blueprint_sync_v1', v1, 'AUTH_REQUIRED', 'RELOGIN')
+  await h.fails(a.session, 'commit_blueprint_import_v1', acquisition(await h.pin(a.desktop), a.players[0], guids.Y), 'AUTH_REQUIRED', 'RELOGIN')
   const before = await schema(d)
   const TABLES = ['public.player_blueprint_states', 'public.blueprint_events', 'public.blueprint_operations', 'public.game_accounts']
   const data = await rows(d, ...TABLES)
 
   await d.db.exec(syncWindowMigration)
-  const pin = await h.pin(a.session)
+  const pin = await h.pin(a.desktop)
   await d.db.exec(syncWindowRollback)
   const after = await schema(d)
   assert.deepEqual(rest(after), rest(before))
@@ -71,8 +74,8 @@ test('blueprints/004: the way back restores the previous functions and keeps the
     assert.doesNotMatch(after[name], /authenticated|anon|service_role/, name)
   }
   assert.deepEqual(await rows(d, ...TABLES), data)
-  assert.equal((await d.rpc(a.session, 'prepare_blueprint_sync_v1', v1)).error.sqlstate, '42501')
-  assert.equal((await d.rpc(a.session, 'commit_blueprint_import_v1', acquisition(pin, a.players[0], guids.Y))).error.sqlstate, '42501')
+  assert.equal((await d.rpc(a.desktop, 'prepare_blueprint_sync_v1', v1)).error.sqlstate, '42501')
+  assert.equal((await d.rpc(a.desktop, 'commit_blueprint_import_v1', acquisition(pin, a.players[0], guids.Y))).error.sqlstate, '42501')
   // Reading, changes by hand and the switch go on; the web shows no release.
   assert.equal('acquisition_window' in await h.state(a.session), false)
   await h.ok(a.session, 'set_blueprint_state_v1', await h.set(a.session, a.players[0], x, 'REMOVED_BY_USER'))
@@ -81,18 +84,18 @@ test('blueprints/004: the way back restores the previous functions and keeps the
 
   // Applied again: closed, the old pin is dead, and it works once it is opened.
   await d.db.exec(syncWindowMigration)
-  await h.fails(a.session, 'commit_blueprint_import_v1', acquisition(pin, a.players[0], guids.Y), 'ACQUISITION_WINDOW_CLOSED', 'DISCARD')
+  await h.fails(a.desktop, 'commit_blueprint_import_v1', acquisition(pin, a.players[0], guids.Y), 'ACQUISITION_WINDOW_CLOSED', 'DISCARD')
   await d.sql(openWindow)
-  await h.fails(a.session, 'commit_blueprint_import_v1', acquisition(pin, a.players[0], guids.Y), 'SYNC_GENERATION_CHANGED', 'DISCARD')
-  assert.equal((await h.commit(a.session, a.players[0], guids.Y)).results[0].effect, 'ADDED')
+  await h.fails(a.desktop, 'commit_blueprint_import_v1', acquisition(pin, a.players[0], guids.Y), 'SYNC_GENERATION_CHANGED', 'DISCARD')
+  assert.equal((await h.commit(a.desktop, a.players[0], guids.Y)).results[0].effect, 'ADDED')
 
   // From the first release on there is no way back in the database. Closing
   // stops the takeover at once and keeps everything that is stored.
   await refused(syncWindowRollback, /WINDOW_ROLLBACK_REFUSED: a release was entered/)
-  const held = await h.pin(a.session)
+  const held = await h.pin(a.desktop)
   await d.sql('SELECT private.blueprint_window_close()')
   await refused(syncWindowRollback, /WINDOW_ROLLBACK_REFUSED: a release was entered/)
-  await h.fails(a.session, 'commit_blueprint_import_v1', acquisition(held, a.players[0], guids.Z), 'ACQUISITION_WINDOW_CLOSED', 'DISCARD')
+  await h.fails(a.desktop, 'commit_blueprint_import_v1', acquisition(held, a.players[0], guids.Z), 'ACQUISITION_WINDOW_CLOSED', 'DISCARD')
   assert.deepEqual((await h.state(a.session)).entries.map(e => [e.source_guid, e.state]).sort(),
     [[guids.X, 'REMOVED_BY_USER'], [guids.Y, 'OWNED']])
 })
@@ -164,9 +167,11 @@ test('phase 1: back in reverse order to the state without inventory, archive and
 // SYNC-004-01: what the migrations leave behind releases nothing.
 test('without a release and without the registered desktop client nothing is taken over automatically', async t => {
   const { d, h } = await start(t, true)
+  const EMPTY = 'SELECT 1 FROM private.blueprint_release_windows UNION ALL SELECT 1 FROM private.blueprint_desktop_client'
+  assert.deepEqual(await d.sql(EMPTY), [], 'the migrations register and release nothing')
   const a = await h.account('A-One')
-  const client = crypto.randomUUID()
-  const desktop = await d.login(a.user, client)
+  const { desktop } = a
+  const [{ client_id: client }] = await d.sql('DELETE FROM private.blueprint_desktop_client RETURNING client_id')
   const register = () => d.sql('INSERT INTO private.blueprint_desktop_client (client_id) VALUES ($1)', [client])
   const attempt = async session => {
     const prepared = await d.rpc(session, 'prepare_blueprint_sync_v1', v1)
@@ -175,17 +180,18 @@ test('without a release and without the registered desktop client nothing is tak
     return error?.code ?? data.results[0].effect
   }
   const stored = async () => (await h.counts(a.user)).states
-  assert.deepEqual(await d.sql('SELECT 1 FROM private.blueprint_release_windows UNION ALL SELECT 1 FROM private.blueprint_desktop_client'), [])
+  assert.deepEqual(await d.sql(EMPTY), [])
 
   // Neither of both, then each one alone.
-  assert.deepEqual([await attempt(desktop), await attempt(a.session)], ['AUTH_REQUIRED', 'ACQUISITION_WINDOW_CLOSED'])
+  assert.deepEqual([await attempt(desktop), await attempt(a.session)], ['AUTH_REQUIRED', 'AUTH_REQUIRED'])
   await register()
   assert.deepEqual([await attempt(desktop), await stored()], ['ACQUISITION_WINDOW_CLOSED', 0])
   await d.sql('DELETE FROM private.blueprint_desktop_client')
   await d.sql(openWindow)
   assert.deepEqual([await attempt(desktop), await stored()], ['AUTH_REQUIRED', 0])
-  // Only both together open the path.
+  // Only both together open the path, and only for the desktop.
   await register()
+  assert.deepEqual([await attempt(a.session), await stored()], ['AUTH_REQUIRED', 0])
   assert.deepEqual([await attempt(desktop), await stored()], ['ADDED', 1])
   // No application role can enter a release or a client itself.
   for (const session of [a.session, desktop]) {

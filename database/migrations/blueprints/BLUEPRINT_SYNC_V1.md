@@ -25,8 +25,8 @@ this file does not freeze it. The web pages and the migration belong together; o
 | Function | Desktop | Web | Purpose |
 | --- | --- | --- | --- |
 | `get_blueprint_state_v1` | yes | yes | read players and state; no pin, no write |
-| `prepare_blueprint_sync_v1` | yes | yes | the same answer plus a read pin |
-| `commit_blueprint_import_v1` | yes | yes | one automatic LIVE acquisition |
+| `prepare_blueprint_sync_v1` | yes | no | the same answer plus a read pin |
+| `commit_blueprint_import_v1` | yes | no | one automatic LIVE acquisition |
 | `get_crew_blueprint_view_v1` | yes | yes | holders in one crew, seen as one own player |
 | `end_desktop_session_v1` | yes | no | sign-out of the desktop client |
 | `set_blueprint_sync_v1` (migration 003) | no | yes | switch for the automatic takeover |
@@ -214,6 +214,10 @@ Every function checks the session in `auth.sessions`: it exists, belongs to the 
 and was used within 30 days, and the user is not banned. Sign-out and withdrawn consent therefore count at the
 next call, not when the access token expires. A session from an OAuth client counts only for the client named in
 `private.blueprint_desktop_client`. That table starts empty, so no desktop session works before it is filled.
+Prepare and commit accept only a session of that desktop client. A web session, another OAuth client and an ended
+session get `AUTH_REQUIRED` / `RELOGIN` in both, before a pin is issued and before a stored answer is repeated. The
+origin `WATCHER` / `GAME_LOG_LIVE` therefore follows from the way the entry came in; the two fields in the request
+are only checked and prove nothing. The web adds blueprints with `set_blueprint_state_v1` (`MANUAL` / `WEB_UI`).
 The device link for assets is no Supabase session and never reaches these functions.
 
 An access token remains an ordinary user token for everything outside this contract, under the existing row

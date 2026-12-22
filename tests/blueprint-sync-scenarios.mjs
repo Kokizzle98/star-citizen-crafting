@@ -25,13 +25,19 @@ export function helpers(d) {
       if (hint) assert.equal(error.hint, hint)
       return error
     },
-    async account(...handles) {
+    /** Someone who has never signed in from the desktop. */
+    async person(...handles) {
       const n = ++counter
       const user = await d.createUser(`pilot_${process.pid % 1000}_${n}`)
       const session = await d.login(user)
       const players = []
       for (const handle of handles) players.push(await h.addPlayer(session, handle))
       return { user, session, players }
+    },
+    /** The web session makes the changes by hand, the desktop session the automatic takeover. */
+    async account(...handles) {
+      const person = await h.person(...handles)
+      return { ...person, desktop: await d.desktop(person.session) }
     },
     addPlayer: async (session, handle) =>
       (await h.ok(session, 'create_player_v1', { ...v1, p_operation_id: uuid7(), p_handle: handle })).game_account_id,
@@ -104,7 +110,7 @@ export const scenarios = {
     assert.deepEqual((await h.state(a.session)).entries, [], 'both players start empty')
     assert.deepEqual(await h.groups(b.session, red, b1), { own: [], available: [], unknown: ['X', 'Y', 'Z'] })
 
-    const result = await h.commit(a.session, a1)
+    const result = await h.commit(a.desktop, a1)
     assert.equal(result.results[0].effect, 'ADDED')
     const state = await h.state(a.session)
     assert.equal(h.entry(state, a1).state, 'OWNED')
@@ -120,7 +126,7 @@ export const scenarios = {
     await h.ok(b.session, 'set_player_crew_membership_v1', await h.membership(b.session, red, b1, 'LEAVE'))
     await h.fails(b.session, 'get_crew_blueprint_view_v1', h.view(red, b1), 'CREW_ACCESS_DENIED')
 
-    await h.commit(a.session, a2)
+    await h.commit(a.desktop, a2)
     await d.logout(a.session)
     const again = await d.login(a.user)
     const entries = (await h.state(again)).entries
@@ -136,7 +142,7 @@ export const scenarios = {
     await h.fails(a.session, 'get_crew_blueprint_view_v1', h.view(crew, player), 'CREW_ACCESS_DENIED')
     await h.join(a.session, crew, player)
     await h.join(b.session, crew, b.players[0])
-    await h.commit(a.session, player)
+    await h.commit(a.desktop, player)
     const [before, own] = [await h.groups(b.session, crew, b.players[0]), await h.groups(a.session, crew, player)]
     for (const status of ['UNVERIFIED', 'PENDING', 'VERIFIED', 'STALE', 'CONFLICT']) {
       await d.sql('UPDATE public.game_accounts SET verification_status = $2, verified_at = now() WHERE id = $1', [player, status])
@@ -157,7 +163,7 @@ export const scenarios = {
     const red = await h.crew('Red', a, b)
     await h.join(a.session, red, a.players[0])
     await h.join(b.session, red, b.players[0])
-    await h.commit(a.session, a.players[0])
+    await h.commit(a.desktop, a.players[0])
     await d.sql('DELETE FROM public.group_members WHERE group_id = $1 AND user_id = $2', [red, b.user.id])
     await h.fails(b.session, 'get_crew_blueprint_view_v1', h.view(red, b.players[0]), 'CREW_ACCESS_DENIED')
     await h.fails(b.session, 'set_player_crew_membership_v1',
@@ -180,27 +186,27 @@ export const scenarios = {
   async 'the server checks target, pin and session itself'(d, h) {
     const a = await h.account('A-One')
     const b = await h.account('B-One')
-    const pin = await h.pin(a.session)
-    await h.fails(a.session, 'commit_blueprint_import_v1', acquisition(pin, b.players[0]), 'LINK_NOT_ALLOWED', 'RELOAD')
-    await h.fails(a.session, 'commit_blueprint_import_v1', acquisition(pin, 'UNASSIGNED'), 'TARGET_NOT_ALLOWED', 'RELOAD')
-    await h.fails(b.session, 'commit_blueprint_import_v1', acquisition(pin, b.players[0]), 'PIN_INVALID', 'RELOAD')
-    await h.fails(b.session, 'commit_blueprint_import_v1', acquisition(pin, a.players[0]), 'PIN_INVALID', 'RELOAD')
+    const pin = await h.pin(a.desktop)
+    await h.fails(a.desktop, 'commit_blueprint_import_v1', acquisition(pin, b.players[0]), 'LINK_NOT_ALLOWED', 'RELOAD')
+    await h.fails(a.desktop, 'commit_blueprint_import_v1', acquisition(pin, 'UNASSIGNED'), 'TARGET_NOT_ALLOWED', 'RELOAD')
+    await h.fails(b.desktop, 'commit_blueprint_import_v1', acquisition(pin, b.players[0]), 'PIN_INVALID', 'RELOAD')
+    await h.fails(b.desktop, 'commit_blueprint_import_v1', acquisition(pin, a.players[0]), 'PIN_INVALID', 'RELOAD')
     assert.equal((await h.counts(a.user)).states, 0)
     assert.equal((await h.counts(b.user)).states, 0)
-    assert.equal((await h.commit(a.session, a.players[0])).results[0].effect, 'ADDED')
+    assert.equal((await h.commit(a.desktop, a.players[0])).results[0].effect, 'ADDED')
   },
 
   async 'an operation id belongs to one request'(d, h) {
     const a = await h.account('A-One', 'A-Two')
-    const request = acquisition(await h.pin(a.session), a.players[0])
-    const first = await h.ok(a.session, 'commit_blueprint_import_v1', request)
-    assert.deepEqual(await h.ok(a.session, 'commit_blueprint_import_v1', request), first, 'same request, same answer')
+    const request = acquisition(await h.pin(a.desktop), a.players[0])
+    const first = await h.ok(a.desktop, 'commit_blueprint_import_v1', request)
+    assert.deepEqual(await h.ok(a.desktop, 'commit_blueprint_import_v1', request), first, 'same request, same answer')
     for (const changed of [
       { p_target_game_account_id: a.players[1] },
       { p_entries: acquisition(null, null, guids.Y).p_entries },
-      { p_read_pin: await h.pin(a.session) },
+      { p_read_pin: await h.pin(a.desktop) },
     ]) {
-      await h.fails(a.session, 'commit_blueprint_import_v1', { ...request, ...changed }, 'IDEMPOTENCY_CONFLICT', 'RELOAD')
+      await h.fails(a.desktop, 'commit_blueprint_import_v1', { ...request, ...changed }, 'IDEMPOTENCY_CONFLICT', 'RELOAD')
     }
     const { revision, ...counts } = await h.counts(a.user)
     assert.deepEqual(counts, { states: 1, events: 1, answers: 1, pins: 2, used_pins: 1 })
@@ -208,16 +214,16 @@ export const scenarios = {
 
     // The stored answer survives everything that would refuse a new request.
     await h.revoke(a.session, a.players[0])
-    assert.deepEqual(await h.ok(a.session, 'commit_blueprint_import_v1', request), first)
-    assert.equal((await h.commit(a.session, a.players[1])).results[0].effect, 'ADDED')
+    assert.deepEqual(await h.ok(a.desktop, 'commit_blueprint_import_v1', request), first)
+    assert.equal((await h.commit(a.desktop, a.players[1])).results[0].effect, 'ADDED')
   },
 
   async 'a second report of an owned blueprint changes nothing'(d, h) {
     const a = await h.account('A-One')
-    const stale = await h.pin(a.session)
-    const first = await h.commit(a.session, a.players[0])
-    await h.fails(a.session, 'commit_blueprint_import_v1', acquisition(stale, a.players[0]), 'REVISION_CONFLICT', 'RELOAD')
-    const second = await h.commit(a.session, a.players[0])
+    const stale = await h.pin(a.desktop)
+    const first = await h.commit(a.desktop, a.players[0])
+    await h.fails(a.desktop, 'commit_blueprint_import_v1', acquisition(stale, a.players[0]), 'REVISION_CONFLICT', 'RELOAD')
+    const second = await h.commit(a.desktop, a.players[0])
     assert.equal(second.results[0].result, 'NO_CHANGE')
     assert.equal(second.new_revision, first.new_revision)
     const counts = await h.counts(a.user)
@@ -228,17 +234,17 @@ export const scenarios = {
     const a = await h.account('A-One', 'A-Two')
     const [a1, a2] = a.players
     const x = await h.blueprint('X')
-    await h.commit(a.session, a1)
+    await h.commit(a.desktop, a1)
     await h.ok(a.session, 'set_blueprint_state_v1', await h.set(a.session, a1, x, 'REMOVED_BY_USER'))
 
     const before = await h.counts(a.user)
-    const refused = await h.commit(a.session, a1)
+    const refused = await h.commit(a.desktop, a1)
     assert.deepEqual([refused.results[0].result, refused.results[0].reason], ['REJECTED', 'READD_CONFIRMATION_REQUIRED'])
     assert.equal(refused.new_revision, before.revision)
-    await h.fails(a.session, 'commit_blueprint_import_v1',
-      { ...acquisition(await h.pin(a.session), a1), p_readd_refs: [{ source_guid: guids.X }] }, 'INVALID_INPUT')
+    await h.fails(a.desktop, 'commit_blueprint_import_v1',
+      { ...acquisition(await h.pin(a.desktop), a1), p_readd_refs: [{ source_guid: guids.X }] }, 'INVALID_INPUT')
 
-    assert.equal((await h.commit(a.session, a2)).results[0].effect, 'ADDED', 'the other player is independent')
+    assert.equal((await h.commit(a.desktop, a2)).results[0].effect, 'ADDED', 'the other player is independent')
     assert.equal(h.entry(await h.state(a.session), a1).state, 'REMOVED_BY_USER')
 
     const plain = await h.ok(a.session, 'set_blueprint_state_v1', await h.set(a.session, a1, x, 'OWNED'))
@@ -252,7 +258,7 @@ export const scenarios = {
 
   async 'only the agreed payload is accepted'(d, h) {
     const a = await h.account('A-One')
-    const pin = await h.pin(a.session)
+    const pin = await h.pin(a.desktop)
     const base = acquisition(pin, a.players[0])
     const [entry] = base.p_entries
     const cases = [
@@ -274,9 +280,9 @@ export const scenarios = {
       [{ p_operation_id: uuid7(3600_000) }, 'OPERATION_ID_STALE'],
     ]
     for (const [change, code] of cases) {
-      await h.fails(a.session, 'commit_blueprint_import_v1', { ...base, p_operation_id: uuid7(), ...change }, code)
+      await h.fails(a.desktop, 'commit_blueprint_import_v1', { ...base, p_operation_id: uuid7(), ...change }, code)
     }
-    const unknown = await h.ok(a.session, 'commit_blueprint_import_v1',
+    const unknown = await h.ok(a.desktop, 'commit_blueprint_import_v1',
       acquisition(pin, a.players[0], 'ffffffff-0000-4000-8000-000000000001'))
     assert.equal(unknown.results[0].reason, 'UNKNOWN_BLUEPRINT')
     const counts = await h.counts(a.user)
@@ -296,23 +302,23 @@ export const scenarios = {
 
   async 'expired pin, preparation limit and switched-off sync'(d, h) {
     const a = await h.account('A-One')
-    const pin = await h.pin(a.session)
+    const pin = await h.pin(a.desktop)
     await d.sql(`UPDATE public.blueprint_read_pins SET expires_at = now() - interval '1 second' WHERE user_id = $1`, [a.user.id])
-    await h.fails(a.session, 'commit_blueprint_import_v1', acquisition(pin, a.players[0]), 'PIN_EXPIRED', 'RELOAD')
+    await h.fails(a.desktop, 'commit_blueprint_import_v1', acquisition(pin, a.players[0]), 'PIN_EXPIRED', 'RELOAD')
 
     await d.sql('UPDATE public.blueprint_accounts SET sync_enabled = false WHERE user_id = $1', [a.user.id])
-    const request = acquisition(await h.pin(a.session), a.players[0])
-    await h.fails(a.session, 'commit_blueprint_import_v1', request, 'SYNC_AREA_DISABLED', 'ENABLE_SYNC')
+    const request = acquisition(await h.pin(a.desktop), a.players[0])
+    await h.fails(a.desktop, 'commit_blueprint_import_v1', request, 'SYNC_AREA_DISABLED', 'ENABLE_SYNC')
     assert.equal((await h.state(a.session)).sync_areas.BLUEPRINTS, false)
     assert.equal((await h.counts(a.user)).used_pins, 0)
     await d.sql('UPDATE public.blueprint_accounts SET sync_enabled = true WHERE user_id = $1', [a.user.id])
-    await h.fails(a.session, 'commit_blueprint_import_v1', request, 'SYNC_GENERATION_CHANGED', 'DISCARD')
-    assert.equal((await h.commit(a.session, a.players[0])).results[0].effect, 'ADDED')
+    await h.fails(a.desktop, 'commit_blueprint_import_v1', request, 'SYNC_GENERATION_CHANGED', 'DISCARD')
+    assert.equal((await h.commit(a.desktop, a.players[0])).results[0].effect, 'ADDED')
 
     await d.sql(`INSERT INTO public.blueprint_read_pins (pin_hash, user_id, account_revision, dataset_id, dataset_version, issued_at, expires_at)
       SELECT sha256(uuid_send(gen_random_uuid())), $1, 0, gen_random_uuid(), 'x', now(), now() + interval '1 day'
       FROM generate_series(1, 117) n`, [a.user.id])
-    const limited = await h.fails(a.session, 'prepare_blueprint_sync_v1', v1, 'RATE_LIMITED', 'RETRY_LATER')
+    const limited = await h.fails(a.desktop, 'prepare_blueprint_sync_v1', v1, 'RATE_LIMITED', 'RETRY_LATER')
     assert.ok(JSON.parse(limited.details).retry_after_s > 0)
   },
 
@@ -321,26 +327,26 @@ export const scenarios = {
     const toggle = (enabled, op = uuid7()) => ({ ...v1, p_operation_id: op, p_enabled: enabled })
     const switchTo = async enabled => h.ok(a.session, 'set_blueprint_sync_v1', toggle(enabled))
     assert.equal((await h.state(a.session)).sync_areas.BLUEPRINTS, true)
-    const prepared = acquisition(await h.pin(a.session), a.players[0])
+    const prepared = acquisition(await h.pin(a.desktop), a.players[0])
     const revision = await h.revision(a.session)
 
     const off = toggle(false)
     const answer = await h.ok(a.session, 'set_blueprint_sync_v1', off)
     assert.deepEqual(answer, { status: 'COMMITTED', operation_id: off.p_operation_id, result: 'ACCEPTED', enabled: false, new_revision: revision })
-    await h.fails(a.session, 'commit_blueprint_import_v1', prepared, 'SYNC_AREA_DISABLED', 'ENABLE_SYNC')
+    await h.fails(a.desktop, 'commit_blueprint_import_v1', prepared, 'SYNC_AREA_DISABLED', 'ENABLE_SYNC')
     // Preparing stays possible and tells the client the current value.
-    const during = await h.ok(a.session, 'prepare_blueprint_sync_v1', v1)
+    const during = await h.ok(a.desktop, 'prepare_blueprint_sync_v1', v1)
     assert.equal(during.sync_areas.BLUEPRINTS, false)
     const paused = acquisition(during.read_pin, a.players[0], guids.Y)
-    await h.fails(a.session, 'commit_blueprint_import_v1', paused, 'SYNC_AREA_DISABLED', 'ENABLE_SYNC')
+    await h.fails(a.desktop, 'commit_blueprint_import_v1', paused, 'SYNC_AREA_DISABLED', 'ENABLE_SYNC')
     assert.equal((await switchTo(false)).result, 'NO_CHANGE')
 
     assert.deepEqual(await switchTo(true).then(r => [r.result, r.new_revision]), ['ACCEPTED', revision + 1])
     // Nothing from before or during the pause is taken over afterwards.
-    for (const old of [prepared, paused]) await h.fails(a.session, 'commit_blueprint_import_v1', old, 'SYNC_GENERATION_CHANGED', 'DISCARD')
+    for (const old of [prepared, paused]) await h.fails(a.desktop, 'commit_blueprint_import_v1', old, 'SYNC_GENERATION_CHANGED', 'DISCARD')
     const counts = await h.counts(a.user)
     assert.deepEqual([counts.states, counts.events, counts.used_pins], [0, 0, 0])
-    assert.equal((await h.commit(a.session, a.players[0], guids.Z)).results[0].effect, 'ADDED')
+    assert.equal((await h.commit(a.desktop, a.players[0], guids.Z)).results[0].effect, 'ADDED')
 
     // A repeated old request returns its first answer and switches nothing.
     assert.deepEqual(await h.ok(a.session, 'set_blueprint_sync_v1', off), answer)
@@ -354,7 +360,7 @@ export const scenarios = {
     const a = await h.account('A-One')
     const b = await h.account('B-One')
     await h.ok(a.session, 'set_blueprint_sync_v1', { ...v1, p_operation_id: uuid7(), p_enabled: false })
-    assert.equal((await h.commit(b.session, b.players[0])).results[0].effect, 'ADDED')
+    assert.equal((await h.commit(b.desktop, b.players[0])).results[0].effect, 'ADDED')
     assert.equal((await h.ok(a.session, 'set_blueprint_state_v1',
       await h.set(a.session, a.players[0], await h.blueprint('X'), 'OWNED'))).status, 'COMMITTED')
     assert.equal((await h.state(a.session)).sync_areas.BLUEPRINTS, false)
@@ -375,7 +381,7 @@ export const scenarios = {
     await toggle(false); await rises('off')
     await toggle(false); await rises('already off', 0)
     await toggle(true); await rises('on')
-    await h.commit(a.session, a.players[0]); await rises('an ordinary change', 0)
+    await h.commit(a.desktop, a.players[0]); await rises('an ordinary change', 0)
     assert.equal(await h.generation(b.session), other, 'the switch of another account')
 
     await d.sql(`SELECT private.blueprint_window_extend(now() + interval '2 days')`); await rises('extended', 0)
@@ -411,8 +417,8 @@ export const scenarios = {
     const shown = async () => (await h.state(a.session)).acquisition_window
     const open = (from, until, source = 'synthetic-test') =>
       d.sql(`SELECT private.blueprint_window_open('${liveVersion}', ${until}, $1, ${from}) AS status`, [source])
-    const commit = async (pin, guid) => d.rpc(a.session, 'commit_blueprint_import_v1', acquisition(pin, a.players[0], guid))
-    const prepared = await h.ok(a.session, 'prepare_blueprint_sync_v1', v1)
+    const commit = async (pin, guid) => d.rpc(a.desktop, 'commit_blueprint_import_v1', acquisition(pin, a.players[0], guid))
+    const prepared = await h.ok(a.desktop, 'prepare_blueprint_sync_v1', v1)
     const state = await h.state(a.session)
     for (const key of ['sync_generation', 'acquisition_window', 'sync_areas']) assert.deepEqual(prepared[key], state[key], key)
     assert.deepEqual(Object.keys(state.acquisition_window).sort(),
@@ -431,13 +437,13 @@ export const scenarios = {
       // Withdrawn after preparing.
       await d.sql('SELECT private.blueprint_window_close()')
       assert.deepEqual((await commit(prepared.read_pin)).error.code, 'ACQUISITION_WINDOW_CLOSED')
-      const whileClosed = await h.pin(a.session)
+      const whileClosed = await h.pin(a.desktop)
       assert.equal((await commit(whileClosed)).error.hint, 'DISCARD')
 
       // Not yet begun: a pin from that time stays without effect afterwards.
       await open("now() + interval '700 milliseconds'", "now() + interval '1 day'")
       assert.equal((await shown()).status, 'PENDING')
-      const early = await h.pin(a.session)
+      const early = await h.pin(a.desktop)
       assert.equal((await commit(early)).error.code, 'ACQUISITION_WINDOW_CLOSED')
       await new Promise(r => setTimeout(r, 900))
       assert.equal((await shown()).status, 'OPEN')
@@ -445,11 +451,11 @@ export const scenarios = {
 
       // Extending keeps a prepared find; the end closes, and then nothing can be extended.
       await open('NULL', "now() + interval '900 milliseconds'")
-      const kept = await h.pin(a.session)
+      const kept = await h.pin(a.desktop)
       await d.sql(`SELECT private.blueprint_window_extend(now() + interval '1500 milliseconds')`)
       await assert.rejects(d.sql('SELECT private.blueprint_window_extend(now())'), /WINDOW_NOT_EXTENDED/)
       assert.equal((await commit(kept)).data.results[0].effect, 'ADDED')
-      const late = await h.pin(a.session)
+      const late = await h.pin(a.desktop)
       await new Promise(r => setTimeout(r, 1700))
       assert.equal((await shown()).status, 'EXPIRED')
       assert.equal((await commit(late, guids.Y)).error.code, 'ACQUISITION_WINDOW_CLOSED')
@@ -458,62 +464,62 @@ export const scenarios = {
       // No release at all; changes by hand still work.
       await d.sql('DELETE FROM private.blueprint_release_windows')
       assert.equal(await shown(), null)
-      assert.equal((await commit(await h.pin(a.session), guids.Y)).error.code, 'ACQUISITION_WINDOW_CLOSED')
+      assert.equal((await commit(await h.pin(a.desktop), guids.Y)).error.code, 'ACQUISITION_WINDOW_CLOSED')
       assert.equal((await h.ok(a.session, 'set_blueprint_state_v1',
         await h.set(a.session, a.players[0], await h.blueprint('Y'), 'OWNED'))).status, 'COMMITTED')
     } finally {
       await d.sql(openWindow)
     }
     assert.equal((await h.counts(a.user)).states, 2)
-    assert.equal((await h.commit(a.session, a.players[0], guids.Z)).results[0].effect, 'ADDED')
+    assert.equal((await h.commit(a.desktop, a.players[0], guids.Z)).results[0].effect, 'ADDED')
   },
 
   async 'a pause: a booked find keeps its answer, an old one is dropped, a new one is booked once'(d, h) {
     const a = await h.account('A-One')
     const toggle = enabled => h.ok(a.session, 'set_blueprint_sync_v1', { ...v1, p_operation_id: uuid7(), p_enabled: enabled })
-    const booked = acquisition(await h.pin(a.session), a.players[0])
-    const answer = await h.ok(a.session, 'commit_blueprint_import_v1', booked)
-    const waiting = acquisition(await h.pin(a.session), a.players[0], guids.Y)
+    const booked = acquisition(await h.pin(a.desktop), a.players[0])
+    const answer = await h.ok(a.desktop, 'commit_blueprint_import_v1', booked)
+    const waiting = acquisition(await h.pin(a.desktop), a.players[0], guids.Y)
     await toggle(false)
     await toggle(true)
     // An ordinary change on top must not hide the reason behind REVISION_CONFLICT.
     await h.ok(a.session, 'set_blueprint_state_v1', await h.set(a.session, a.players[0], await h.blueprint('X'), 'REMOVED_BY_USER'))
-    await h.fails(a.session, 'commit_blueprint_import_v1', waiting, 'SYNC_GENERATION_CHANGED', 'DISCARD')
+    await h.fails(a.desktop, 'commit_blueprint_import_v1', waiting, 'SYNC_GENERATION_CHANGED', 'DISCARD')
     await d.sql(`UPDATE public.blueprint_read_pins SET expires_at = now() - interval '1 second' WHERE user_id = $1`, [a.user.id])
-    await h.fails(a.session, 'commit_blueprint_import_v1', waiting, 'SYNC_GENERATION_CHANGED', 'DISCARD')
+    await h.fails(a.desktop, 'commit_blueprint_import_v1', waiting, 'SYNC_GENERATION_CHANGED', 'DISCARD')
     await d.sql('SELECT private.blueprint_window_close()')
-    assert.deepEqual(await h.ok(a.session, 'commit_blueprint_import_v1', booked), answer, 'the stored answer comes first')
+    assert.deepEqual(await h.ok(a.desktop, 'commit_blueprint_import_v1', booked), answer, 'the stored answer comes first')
     await d.sql(openWindow)
-    const fresh = acquisition(await h.pin(a.session), a.players[0], guids.Z)
-    const first = await h.ok(a.session, 'commit_blueprint_import_v1', fresh)
-    assert.deepEqual(await h.ok(a.session, 'commit_blueprint_import_v1', fresh), first)
+    const fresh = acquisition(await h.pin(a.desktop), a.players[0], guids.Z)
+    const first = await h.ok(a.desktop, 'commit_blueprint_import_v1', fresh)
+    assert.deepEqual(await h.ok(a.desktop, 'commit_blueprint_import_v1', fresh), first)
     const counts = await h.counts(a.user)
     assert.deepEqual([counts.answers, counts.events, counts.states], [3, 3, 2])
   },
 
   async 'a catalog change between prepare and commit is refused'(d, h) {
     const a = await h.account('A-One')
-    const request = acquisition(await h.pin(a.session), a.players[0])
+    const request = acquisition(await h.pin(a.desktop), a.players[0])
     const { id } = await one(d.sql(`SELECT id FROM public.scmdb_blueprint_datasets WHERE channel = 'LIVE' AND status = 'ACTIVE'`))
     await d.sql(`UPDATE public.scmdb_blueprint_datasets SET status = 'SUPERSEDED' WHERE id = $1`, [id])
     try {
-      await h.fails(a.session, 'commit_blueprint_import_v1', request, 'ACQUISITION_WINDOW_CLOSED', 'DISCARD')
-      await h.fails(a.session, 'prepare_blueprint_sync_v1', v1, 'CATALOG_MISMATCH', 'RELOAD')
+      await h.fails(a.desktop, 'commit_blueprint_import_v1', request, 'ACQUISITION_WINDOW_CLOSED', 'DISCARD')
+      await h.fails(a.desktop, 'prepare_blueprint_sync_v1', v1, 'CATALOG_MISMATCH', 'RELOAD')
       assert.equal((await h.state(a.session)).catalog, null)
     } finally {
       await d.sql(`UPDATE public.scmdb_blueprint_datasets SET status = 'ACTIVE' WHERE id = $1`, [id])
     }
     // The dataset is back, its release is not.
     assert.equal((await h.state(a.session)).acquisition_window.status, 'REVOKED')
-    await h.fails(a.session, 'commit_blueprint_import_v1', request, 'ACQUISITION_WINDOW_CLOSED', 'DISCARD')
+    await h.fails(a.desktop, 'commit_blueprint_import_v1', request, 'ACQUISITION_WINDOW_CLOSED', 'DISCARD')
     await d.sql(openWindow)
-    await h.fails(a.session, 'commit_blueprint_import_v1', request, 'SYNC_GENERATION_CHANGED', 'DISCARD')
+    await h.fails(a.desktop, 'commit_blueprint_import_v1', request, 'SYNC_GENERATION_CHANGED', 'DISCARD')
     assert.equal((await h.counts(a.user)).states, 0)
   },
 
   async 'an abort inside the transaction leaves nothing behind'(d, h) {
     const a = await h.account('A-One')
-    const request = acquisition(await h.pin(a.session), a.players[0])
+    const request = acquisition(await h.pin(a.desktop), a.players[0])
     const before = await h.counts(a.user)
     // Fails at the very last write, after state, event, revision and pin.
     await d.sql(`CREATE FUNCTION private.test_abort() RETURNS trigger LANGUAGE plpgsql AS
@@ -521,13 +527,13 @@ export const scenarios = {
     await d.sql(`CREATE TRIGGER test_abort BEFORE INSERT ON public.blueprint_operations
       FOR EACH ROW WHEN (NEW.pin_hash IS NOT NULL) EXECUTE FUNCTION private.test_abort()`)
     try {
-      await h.fails(a.session, 'commit_blueprint_import_v1', request, 'TEST_ABORT')
+      await h.fails(a.desktop, 'commit_blueprint_import_v1', request, 'TEST_ABORT')
     } finally {
       await d.sql('DROP TRIGGER test_abort ON public.blueprint_operations')
       await d.sql('DROP FUNCTION private.test_abort()')
     }
     assert.deepEqual(await h.counts(a.user), before)
-    assert.equal((await h.ok(a.session, 'commit_blueprint_import_v1', request)).results[0].effect, 'ADDED')
+    assert.equal((await h.ok(a.desktop, 'commit_blueprint_import_v1', request)).results[0].effect, 'ADDED')
   },
 
   async 'own players: create, limits, revoke one and keep the other'(d, h) {
@@ -558,16 +564,16 @@ export const scenarios = {
     const red = await h.crew('Red', a)
     await h.join(a.session, red, a1)
     await h.join(a.session, red, a2)
-    const old = acquisition(await h.pin(a.session), a1)
+    const old = acquisition(await h.pin(a.desktop), a1)
     const stale = { ...v1, p_operation_id: uuid7(), p_game_account_id: a1, p_expected_revision: 0 }
     await h.fails(a.session, 'revoke_player_v1', stale, 'REVISION_CONFLICT', 'RELOAD')
     await h.fails(b.session, 'revoke_player_v1', stale, 'LINK_NOT_ALLOWED')
     await h.revoke(a.session, a1)
 
     // The request prepared before the revocation is refused; so is a new one.
-    await h.fails(a.session, 'commit_blueprint_import_v1', old, 'REVISION_CONFLICT', 'RELOAD')
-    await h.fails(a.session, 'commit_blueprint_import_v1', acquisition(await h.pin(a.session), a1), 'LINK_REVOKED', 'RELOAD')
-    assert.equal((await h.commit(a.session, a2)).results[0].effect, 'ADDED')
+    await h.fails(a.desktop, 'commit_blueprint_import_v1', old, 'REVISION_CONFLICT', 'RELOAD')
+    await h.fails(a.desktop, 'commit_blueprint_import_v1', acquisition(await h.pin(a.desktop), a1), 'LINK_REVOKED', 'RELOAD')
+    assert.equal((await h.commit(a.desktop, a2)).results[0].effect, 'ADDED')
     await h.fails(a.session, 'get_crew_blueprint_view_v1', h.view(red, a1), 'CREW_ACCESS_DENIED')
     assert.deepEqual((await h.groups(a.session, red, a2)).own, ['X'])
 
@@ -590,14 +596,14 @@ export const scenarios = {
     assert.deepEqual(await h.ok(a.session, 'set_blueprint_state_v1', base), first)
     assert.equal(h.entry(await h.state(a.session), a.players[0]).recording_provenance, 'MANUAL')
     // An operation id used by one function cannot be reused by another one.
-    await h.fails(a.session, 'commit_blueprint_import_v1',
-      acquisition(await h.pin(a.session), a.players[0], guids.Y, base.p_operation_id), 'IDEMPOTENCY_CONFLICT')
+    await h.fails(a.desktop, 'commit_blueprint_import_v1',
+      acquisition(await h.pin(a.desktop), a.players[0], guids.Y, base.p_operation_id), 'IDEMPOTENCY_CONFLICT')
   },
 
   async 'the previous web version can neither read nor write after the cutover'(d, h) {
     const a = await h.account('A-One')
     const x = await h.blueprint('X')
-    await h.commit(a.session, a.players[0])
+    await h.commit(a.desktop, a.players[0])
     const before = await h.counts(a.user)
     for (const [name, params] of [['mark_blueprint_owned', { p_blueprint_id: x }],
       ['unmark_blueprint_owned', { p_blueprint_id: x }], ['get_active_crew_blueprint_status', {}]]) {
@@ -647,7 +653,7 @@ export const scenarios = {
     assert.deepEqual(await h.counts(a.user), before)
 
     // The player already has Y: both entries stay, and the rest still moves.
-    await h.commit(a.session, second, guids.Y)
+    await h.commit(a.desktop, second, guids.Y)
     const request = await move([x, y, z])
     const answer = await h.ok(a.session, 'move_blueprint_state_v1', request)
     assert.deepEqual(await h.ok(a.session, 'move_blueprint_state_v1', request), answer, 'sent twice, done once')
@@ -677,10 +683,10 @@ export const scenarios = {
     for (const account of [a, b]) await h.join(account.session, red, account.players[0])
     const seen = () => h.groups(b.session, red, b.players[0]) // asserts complete: false
     assert.deepEqual(await seen(), { own: [], available: [], unknown: ['X', 'Y', 'Z'] }, 'empty')
-    await h.commit(a.session, a.players[0], guids.X)
+    await h.commit(a.desktop, a.players[0], guids.X)
     assert.deepEqual(await seen(), { own: [], available: ['X'], unknown: ['Y', 'Z'] }, 'partial')
-    await h.commit(a.session, a.players[0], guids.Y)
-    await h.commit(b.session, b.players[0], guids.Z)
+    await h.commit(a.desktop, a.players[0], guids.Y)
+    await h.commit(b.desktop, b.players[0], guids.Z)
     assert.deepEqual(await seen(), { own: ['Z'], available: ['X', 'Y'], unknown: [] }, 'every blueprint has a known owner')
 
     // Without an active catalog the answer names none and still claims nothing.
@@ -712,17 +718,91 @@ export const scenarios = {
       else await h.state(a.session)
     }
     await d.sql(`UPDATE auth.users SET banned_until = now() + interval '1 day' WHERE id = $1`, [a.user.id])
-    await h.fails(a.session, 'prepare_blueprint_sync_v1', v1, 'AUTH_REQUIRED', 'RELOGIN')
+    await h.fails(a.desktop, 'prepare_blueprint_sync_v1', v1, 'AUTH_REQUIRED', 'RELOGIN')
     await d.sql('UPDATE auth.users SET banned_until = NULL WHERE id = $1', [a.user.id])
     await h.state(a.session)
     await d.logout(a.session)
     await h.fails(a.session, 'get_blueprint_state_v1', v1, 'AUTH_REQUIRED', 'RELOGIN')
   },
 
+  async 'the automatic takeover belongs to the registered desktop client alone'(d, h) {
+    const a = await h.account('A-One')
+    const refused = async (session, request) => {
+      await h.fails(session, 'prepare_blueprint_sync_v1', v1, 'AUTH_REQUIRED', 'RELOGIN')
+      await h.fails(session, 'commit_blueprint_import_v1', request, 'AUTH_REQUIRED', 'RELOGIN')
+    }
+    assert.equal((await h.state(a.session)).acquisition_window.status, 'OPEN')
+    const foreign = await d.desktop(a.session, { foreign: true })
+    const ended = await d.desktop(a.session)
+    // Everything is valid except the session: own player, open release, pin of
+    // the desktop, and the entry claims WATCHER and GAME_LOG_LIVE.
+    const ofEnded = acquisition(await h.pin(ended), a.players[0])
+    await h.ok(ended, 'end_desktop_session_v1', v1)
+    const request = acquisition(await h.pin(a.desktop), a.players[0])
+    const before = await h.counts(a.user)
+    for (const session of [a.session, foreign, ended]) {
+      await refused(session, request)
+      await refused(session, ofEnded)
+    }
+    assert.deepEqual(await h.counts(a.user), before, 'no booking, no pin issued or used, no answer stored')
+
+    // The same request passes from the desktop, once.
+    const answer = await h.ok(a.desktop, 'commit_blueprint_import_v1', request)
+    assert.equal(answer.results[0].effect, 'ADDED')
+    const booked = await h.counts(a.user)
+    assert.deepEqual([booked.states, booked.events, booked.used_pins], [1, 1, 1])
+    for (const session of [a.session, foreign, ended]) await refused(session, request)
+    assert.deepEqual(await h.ok(a.desktop, 'commit_blueprint_import_v1', request), answer)
+    assert.deepEqual(await h.counts(a.user), booked)
+
+    // Changes by hand stay with the web session and keep their own origin.
+    const y = await h.blueprint('Y')
+    await h.ok(a.session, 'set_blueprint_state_v1', await h.set(a.session, a.players[0], y, 'OWNED'))
+    await h.fails(a.desktop, 'set_blueprint_state_v1', await h.set(a.session, a.players[0], y, 'REMOVED_BY_USER'), 'AUTH_REQUIRED')
+    assert.deepEqual(await d.sql(`SELECT b.source_guid, s.recording_provenance, s.technical_source
+      FROM public.player_blueprint_states s JOIN public.blueprints b ON b.id = s.blueprint_id
+      WHERE s.user_id = $1 ORDER BY s.recording_provenance DESC`, [a.user.id]), [
+      { source_guid: guids.X, recording_provenance: 'WATCHER', technical_source: 'GAME_LOG_LIVE' },
+      { source_guid: guids.Y, recording_provenance: 'MANUAL', technical_source: 'WEB_UI' }])
+  },
+
+  async 'the desktop session alone is not enough: player, registration, release, generation and pin'(d, h) {
+    const a = await h.account('A-One')
+    const b = await h.account('B-One')
+    const commit = (request, code, hint) => h.fails(a.desktop, 'commit_blueprint_import_v1', request, code, hint)
+    const pin = await h.pin(a.desktop)
+    const request = acquisition(pin, a.players[0])
+    await commit(acquisition(pin, b.players[0]), 'LINK_NOT_ALLOWED', 'RELOAD')
+    await commit(acquisition(await h.pin(b.desktop), a.players[0]), 'PIN_INVALID', 'RELOAD')
+    await commit(acquisition('bp1_' + '0'.repeat(32), a.players[0]), 'PIN_INVALID', 'RELOAD')
+
+    const [{ client_id: client }] = await d.sql('DELETE FROM private.blueprint_desktop_client RETURNING client_id')
+    try {
+      await h.fails(a.desktop, 'prepare_blueprint_sync_v1', v1, 'AUTH_REQUIRED', 'RELOGIN')
+      await commit(request, 'AUTH_REQUIRED', 'RELOGIN')
+      await h.state(a.session)
+    } finally {
+      await d.sql('INSERT INTO private.blueprint_desktop_client (client_id) VALUES ($1)', [client])
+    }
+    await d.sql('SELECT private.blueprint_window_close()')
+    try {
+      await commit(request, 'ACQUISITION_WINDOW_CLOSED', 'DISCARD')
+    } finally {
+      await d.sql(openWindow)
+    }
+    await commit(request, 'SYNC_GENERATION_CHANGED', 'DISCARD')
+    for (const { user } of [a, b]) {
+      const counts = await h.counts(user)
+      assert.deepEqual([counts.states, counts.events, counts.used_pins], [0, 0, 0])
+    }
+    assert.equal((await h.commit(a.desktop, a.players[0])).results[0].effect, 'ADDED')
+    assert.equal((await h.counts(a.user)).states, 1)
+  },
+
   async 'no direct table access and no anonymous call'(d, h) {
     const a = await h.account('A-One')
     const b = await h.account('B-One')
-    await h.commit(a.session, a.players[0])
+    await h.commit(a.desktop, a.players[0])
     for (const table of ['blueprint_accounts', 'player_blueprint_states', 'blueprint_events', 'blueprint_read_pins',
       'blueprint_operations', 'player_group_memberships']) {
       for (const session of [a.session, b.session]) {

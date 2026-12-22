@@ -5,7 +5,7 @@
 import { acquisition, guids, liveVersion, openWindow, uuid7 } from '../../blueprint-sync-fixture.mjs'
 import { helpers } from '../../blueprint-sync-scenarios.mjs'
 import { crewHelpers } from '../../crew-management-scenarios.mjs'
-import { desktopAuth, desktopCallbacks } from '../blueprint-sync/desktop.mjs'
+import { desktopAuth } from '../blueprint-sync/desktop.mjs'
 import { httpDriver } from '../blueprint-sync/driver.mjs'
 
 const v1 = { p_contract_version: 1 }
@@ -15,8 +15,6 @@ export async function recordExamples(stack) {
   const h = helpers(d)
   const c = crewHelpers(d, h)
   const desktop = desktopAuth(stack, admin)
-  const clientId = await desktop.register('VECTOR Desktop', desktopCallbacks)
-  await stack.sql('INSERT INTO private.blueprint_desktop_client (client_id) VALUES ($1)', [clientId])
 
   const examples = []
   const call = async (title, session, name, body) => {
@@ -28,7 +26,7 @@ export async function recordExamples(stack) {
 
   const a = await h.account('A-One', 'A-Two')
   const b = await h.account('B-One')
-  const app = await desktop.signIn(a.session, clientId)
+  const app = a.desktop
   const [a1, a2] = a.players
 
   await call('State, empty', app, 'get_blueprint_state_v1', v1)
@@ -40,7 +38,7 @@ export async function recordExamples(stack) {
   await call('Commit: already owned', app, 'commit_blueprint_import_v1', acquisition(await h.pin(app), a1))
   await call('Commit: the second player has its own holding', app, 'commit_blueprint_import_v1', acquisition(await h.pin(app), a2, guids.Y))
   const old = await h.pin(app)
-  const otherPin = await h.pin(b.session)
+  const otherPin = await h.pin(b.desktop)
   await h.commit(app, a1, guids.Z)
   await call('Pin older than the last change', app, 'commit_blueprint_import_v1', acquisition(old, a1, guids.Y))
   await call('Pin of another account', app, 'commit_blueprint_import_v1', acquisition(otherPin, a1, guids.Y))
@@ -102,7 +100,7 @@ export async function recordExamples(stack) {
 
   await call('Sign-out of the desktop', app, 'end_desktop_session_v1', v1)
   await call('Any call after the sign-out', app, 'get_blueprint_state_v1', v1)
-  const refresh = await desktop.renew(clientId, app.refresh)
+  const refresh = await desktop.renew(app.clientId, app.refresh)
   examples.push({ title: 'Renewing after the sign-out', request: { method: 'POST', path: '/auth/v1/oauth/token', body: { grant_type: 'refresh_token' } }, status: refresh.status, answer: refresh.body })
 
   return {

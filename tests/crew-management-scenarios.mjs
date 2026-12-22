@@ -53,7 +53,7 @@ export const crewScenarios = {
     await h.join(a.session, red, a1)
     const blue = await c.create(b.session, 'Blau')
     await h.join(b.session, blue, b1)
-    await h.commit(a.session, a1)
+    await h.commit(a.desktop, a1)
 
     // P2: an invitation shows the crew and the sender, but opens nothing.
     const invite = await c.invite(a, red, b)
@@ -215,9 +215,9 @@ export const crewScenarios = {
     const [b1, b2] = b.players
     const group = await c.create(a.session)
     await h.join(a.session, group, a.players[0])
-    await h.commit(a.session, a.players[0])
+    await h.commit(a.desktop, a.players[0])
     await c.join(a, group, b, b1, b2)
-    await h.commit(b.session, b1)
+    await h.commit(b.desktop, b1)
 
     const leave = async player =>
       h.ok(b.session, 'set_player_crew_membership_v1', await h.membership(b.session, group, player, 'LEAVE'))
@@ -344,7 +344,7 @@ export const crewScenarios = {
     await c.join(a, old, b, b1, b2)
     const second = await c.create(b.session, 'Zweite')
     await h.join(b.session, second, b1)
-    await h.commit(b.session, b1)
+    await h.commit(b.desktop, b1)
     const archived = async session => (await h.ok(session, 'get_my_archived_crews_v1', v1)).crews
     const active = async () => (await d.sql('SELECT active_group_id AS id FROM public.user_settings WHERE user_id = $1', [b.user.id]))[0].id
     assert.deepEqual(await archived(b.session), [])

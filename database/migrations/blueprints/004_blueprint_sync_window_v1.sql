@@ -17,6 +17,7 @@ SET LOCAL statement_timeout = '60s';
 DO $$
 BEGIN
   IF to_regprocedure('public.commit_blueprint_import_v1(jsonb, jsonb, jsonb, jsonb, jsonb, jsonb)') IS NULL
+    OR to_regprocedure('private.blueprint_desktop_actor()') IS NULL
     OR to_regprocedure('public.set_blueprint_sync_v1(jsonb, jsonb, jsonb)') IS NULL THEN
     RAISE EXCEPTION 'BLUEPRINT_SYNC_WINDOW_PRECONDITION_FAILED: blueprints/002 or 003 is missing';
   END IF;
@@ -257,7 +258,7 @@ $$;
 CREATE OR REPLACE FUNCTION public.prepare_blueprint_sync_v1(p_contract_version jsonb DEFAULT NULL) RETURNS jsonb
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
-  v_actor uuid := private.blueprint_actor(false);
+  v_actor uuid := private.blueprint_desktop_actor();
   v_account public.blueprint_accounts;
   v_dataset public.scmdb_blueprint_datasets;
   v_now timestamptz;
@@ -310,7 +311,7 @@ CREATE OR REPLACE FUNCTION public.commit_blueprint_import_v1(
 ) RETURNS jsonb
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
-  v_actor uuid := private.blueprint_actor(false);
+  v_actor uuid := private.blueprint_desktop_actor();
   v_version bigint := private.blueprint_integer(p_contract_version);
   v_operation uuid := private.blueprint_uuid(p_operation_id);
   v_payload_hash bytea;
@@ -412,6 +413,7 @@ BEGIN
   JOIN public.scmdb_blueprint_catalog c ON c.blueprint_id = b.id AND c.dataset_id = v_dataset.id
   WHERE b.source = v_dataset.source AND b.source_guid = v_entry ->> 'source_guid';
 
+  -- The origin follows from the desktop session, not from what the entry says.
   v_effect := CASE
     WHEN v_entry ->> 'acquisition_provenance' <> 'UNKNOWN' THEN 'PROVENANCE_NOT_ALLOWED'
     WHEN v_blueprint IS NULL THEN 'UNKNOWN_BLUEPRINT'
