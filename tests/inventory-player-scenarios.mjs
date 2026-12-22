@@ -111,6 +111,27 @@ export const inventoryScenarios = {
     assert.deepEqual([view.crew.name, view.lots.map(l => l.inventory_id)], ['Grün', [ten]])
   },
 
+  async 'a role in the crew changes nothing: no private lots, no foreign changes'(d, h, c, i) {
+    const { a, b, a1, red, ten, four } = await acceptanceSetup(h, c, i)
+    const check = async () => {
+      const view = await i.crew(a, red)
+      assert.equal(i.sum(view.lots), 13)
+      assert.equal(view.lots.some(l => l.inventory_id === four), false)
+      assert.equal(await i.total(b, red), 13)
+      const [foreign] = (await i.own(b.session, b.players[0])).lots
+      await h.fails(a.session, 'set_inventory_lot_private_v1', { ...i.target(foreign), p_private: true }, 'LOT_NOT_FOUND')
+      await h.fails(a.session, 'delete_inventory_lot_v1', i.target(foreign), 'LOT_NOT_FOUND')
+      const own = await i.find(a.session, a1, ten)
+      await h.fails(b.session, 'update_inventory_lot_v1', i.edit(own, { p_quality: 1 }), 'LOT_NOT_FOUND')
+    }
+    await check()
+    for (const role of ['ADMIN', 'MEMBER']) {
+      await c.role(b, red, a, role)
+      assert.equal((await c.stored(red, a)).role, role)
+      await check()
+    }
+  },
+
   async 'without crew, main player or RSI: create, change, private, delete'(d, h, c, i) {
     const a = await h.account('Solo-One', 'Solo-Two')
     await d.sql(`UPDATE public.game_accounts SET verification_status = 'CONFLICT' WHERE id = $1`, [a.players[1]])
