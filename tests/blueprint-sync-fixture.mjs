@@ -38,6 +38,10 @@ export const [createPlayerMigration, createPlayerRollback, createPlayerCheck] = 
   ['.sql', '.rollback.sql', '.check.sql'].map(end => readFile(
     new URL(`../database/migrations/blueprints/005_create_player_generated_handle${end}`, import.meta.url), 'utf8')))
 
+export const [publicationMigration, publicationRollback] = await Promise.all(
+  ['.sql', '.rollback.sql'].map(end => readFile(
+    new URL(`../database/migrations/blueprints/006_live_catalog_publication_v1${end}`, import.meta.url), 'utf8')))
+
 export const verificationMigration = await readFile(
   new URL('../database/migrations/identity/001_rsi_profile_verification.sql', import.meta.url),
   'utf8',

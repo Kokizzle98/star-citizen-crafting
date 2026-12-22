@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import ts from 'typescript'
-import { buildPinnedLivePayload } from '../scripts/sync-scmdb-blueprint-catalog.mjs'
+import { buildLivePayload } from '../scripts/sync-scmdb-blueprint-catalog.mjs'
 import { helpers } from './blueprint-sync-scenarios.mjs'
 import { createInventoryDriver } from './inventory-local-fixture.mjs'
 
@@ -15,7 +15,7 @@ const mirror = async name => JSON.parse(await readFile(new URL(`../data/scmdb/${
 test('the materials of the real LIVE catalog are those SCMDB lists, in the same unit', async t => {
   const driver = await createInventoryDriver()
   t.after(() => driver.close())
-  const { payload } = await buildPinnedLivePayload()
+  const { payload } = await buildLivePayload()
   const names = Object.keys(payload)
   await driver.db.query(`SELECT public.sync_scmdb_blueprint_catalog(${names.map((n, k) => `${n} => $${k + 1}`)})`,
     names.map(n => typeof payload[n] === 'object' && payload[n] !== null ? JSON.stringify(payload[n]) : payload[n]))

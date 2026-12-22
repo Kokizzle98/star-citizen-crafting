@@ -12,7 +12,7 @@
 // FILE_GIT. Database-backed consumers (blueprint catalog, crew status) are
 // DATABASE. The two paths are never aligned silently (section 35.3).
 
-export const REGISTER_VERSION = '2'
+export const REGISTER_VERSION = '3'
 
 export const ACTIVATION_PATHS = Object.freeze(['FILE_GIT', 'DATABASE'])
 
@@ -108,9 +108,11 @@ export const DOMAINS = Object.freeze([
       { role: 'crafting_items', sections: ['items'], section_patterns: [{ pattern: '^.+Pools$', min_matches: 1 }] },
     ],
     consumers: [
-      { path: 'lib/fabricator/fabricator-live-source-read.ts', kind: 'MIRROR_READER', activation_path: 'FILE_GIT' },
-      { path: 'lib/fabricator/fabricator-live-source-cache.ts', kind: 'MIRROR_READER', activation_path: 'FILE_GIT' },
-      { path: 'lib/fabricator/fabricator-live-source.ts', kind: 'MIRROR_TRANSFORM', activation_path: 'FILE_GIT' },
+      // Version 3: the documents are published with the active catalog. The mirror is read only
+      // while a database has no published documents yet.
+      { path: 'lib/fabricator/fabricator-live-source-read.ts', kind: 'MIRROR_READER', activation_path: 'DATABASE' },
+      { path: 'lib/fabricator/fabricator-live-source-cache.ts', kind: 'MIRROR_READER', activation_path: 'DATABASE' },
+      { path: 'lib/fabricator/fabricator-live-source.ts', kind: 'MIRROR_TRANSFORM', activation_path: 'DATABASE' },
     ],
   },
   {
@@ -164,6 +166,11 @@ export const EVIDENCE_CONSUMERS = Object.freeze([
 export const WORKFLOW_REFERENCES = Object.freeze([
   { path: '.github/workflows/sync-scmdb-data.yml', kind: 'MIRROR_WRITER' },
   { path: 'scripts/scmdb-sync/decide.mjs', kind: 'MIRROR_TOOLING' },
+  { path: 'scripts/scmdb-sync/retain-ptu.mjs', kind: 'MIRROR_TOOLING' },
+  // Reads the source itself, not the mirror, and writes only the two databases.
+  { path: '.github/workflows/scmdb-live-publish.yml', kind: 'LIVE_PUBLICATION' },
+  { path: 'scripts/scmdb-publish/prepare.mjs', kind: 'LIVE_PUBLICATION' },
+  { path: 'scripts/scmdb-publish/publish.mjs', kind: 'LIVE_PUBLICATION' },
   { path: '.github/workflows/vector-scmdb-preflight.yml', kind: 'PREFLIGHT' },
   { path: '.github/workflows/vector-release-preflight.yml', kind: 'PREFLIGHT' },
   { path: '.github/workflows/vector-item-data-audit.yml', kind: 'EVIDENCE_AUDIT' },

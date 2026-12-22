@@ -1,0 +1,129 @@
+name: SCMDB LIVE Publication
+
+# docs/frozen/SCMDB_LIVE_PUBLICATION_V1.md
+#
+# Publishes the LIVE blueprint catalog, its rewards and the Fabricator documents of one
+# SCMDB_DATA revision: first to DEVELOP, and only after a successful check there the same
+# content to PRODUCTION. No commit, no pull request, no merge, no migration, no deployment.
+# The jobs with a token can call three database functions and nothing else.
+#
+# Repository variable SCMDB_LIVE_PUBLISH_TARGETS:
+#   unset or anything else    prepare and check only, nothing is written
+#   "develop"                 DEVELOP only
+#   "develop,production"      DEVELOP, then PRODUCTION
+
+on:
+  schedule:
+    # Once a day, after the mirror run
+    - cron: "47 3 * * *"
+  workflow_dispatch:
+    inputs:
+      retry_restored:
+        description: "Publish again although exactly this content was taken back after a failed check"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scmdb-live-publish
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Prepare one LIVE content
+    # The published code is the reviewed code of develop, never that of another branch.
+    if: github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Read one source revision and build the content
+        shell: bash
+        run: |
+          set -euo pipefail
+          SOURCE="$RUNNER_TEMP/SCMDB_DATA"
+          git clone --quiet --depth 1 https://github.com/KrovaxCode/SCMDB_DATA.git "$SOURCE"
+          node scripts/scmdb-publish/prepare.mjs \
+            --source-dir "$SOURCE/data" \
+            --revision "$(git -C "$SOURCE" rev-parse HEAD)" \
+            --committed-at "$(git -C "$SOURCE" log -1 --format=%cI)" \
+            --out-dir "$RUNNER_TEMP/content"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scmdb-live-content
+          path: ${{ runner.temp }}/content
+          retention-days: 14
+          if-no-files-found: error
+
+  develop:
+    name: DEVELOP
+    needs: prepare
+    if: vars.SCMDB_LIVE_PUBLISH_TARGETS == 'develop' || vars.SCMDB_LIVE_PUBLISH_TARGETS == 'develop,production'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: scmdb-develop
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/scmdb-publish
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/download-artifact@v4
+        with:
+          name: scmdb-live-content
+          path: ${{ runner.temp }}/content
+      - name: Publish, read back, compare
+        shell: bash
+        env:
+          SCMDB_TARGET_URL: ${{ secrets.SUPABASE_DEVELOP_URL }}
+          SCMDB_TARGET_KEY: ${{ secrets.SUPABASE_DEVELOP_ANON_KEY }}
+          SCMDB_PUBLISH_TOKEN: ${{ secrets.SCMDB_PUBLISH_TOKEN_DEVELOP }}
+          RETRY_RESTORED: ${{ github.event_name == 'workflow_dispatch' && inputs.retry_restored }}
+        run: |
+          set -euo pipefail
+          ARGS=()
+          if [ "$RETRY_RESTORED" = "true" ]; then ARGS=(--retry-restored); fi
+          node scripts/scmdb-publish/publish.mjs --target DEVELOP --dir "$RUNNER_TEMP/content" "${ARGS[@]}"
+
+  production:
+    name: PRODUCTION
+    needs: [prepare, develop]
+    # Without success() in the condition GitHub adds it: a failed or skipped DEVELOP ends here.
+    if: vars.SCMDB_LIVE_PUBLISH_TARGETS == 'develop,production'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: scmdb-production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/scmdb-publish
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/download-artifact@v4
+        with:
+          name: scmdb-live-content
+          path: ${{ runner.temp }}/content
+      - name: Publish, read back, compare
+        shell: bash
+        env:
+          SCMDB_TARGET_URL: ${{ secrets.SUPABASE_PRODUCTION_URL }}
+          SCMDB_TARGET_KEY: ${{ secrets.SUPABASE_PRODUCTION_ANON_KEY }}
+          SCMDB_PUBLISH_TOKEN: ${{ secrets.SCMDB_PUBLISH_TOKEN_PRODUCTION }}
+          RETRY_RESTORED: ${{ github.event_name == 'workflow_dispatch' && inputs.retry_restored }}
+        run: |
+          set -euo pipefail
+          ARGS=()
+          if [ "$RETRY_RESTORED" = "true" ]; then ARGS=(--retry-restored); fi
+          node scripts/scmdb-publish/publish.mjs --target PRODUCTION --dir "$RUNNER_TEMP/content" "${ARGS[@]}"

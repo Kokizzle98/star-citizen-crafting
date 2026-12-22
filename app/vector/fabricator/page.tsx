@@ -9,8 +9,8 @@ export const metadata = {
 }
 
 const GUARD_MESSAGES: Record<string, string> = {
-  VERSION_MISMATCH: 'Der im Repository hinterlegte LIVE-Datensatz passt nicht zum aktiven LIVE Blueprint-Katalog.',
-  BLUEPRINT_TOTAL_MISMATCH: 'Der im Repository hinterlegte LIVE-Datensatz passt nicht zum aktiven LIVE Blueprint-Katalog.',
+  VERSION_MISMATCH: 'Die Fabricator-Daten passen nicht zum aktiven LIVE Blueprint-Katalog.',
+  BLUEPRINT_TOTAL_MISMATCH: 'Die Fabricator-Daten passen nicht zum aktiven LIVE Blueprint-Katalog.',
   CHANNEL_MISMATCH: 'Der aktive Blueprint-Katalog ist kein LIVE-Katalog.',
   DATASET_UNAVAILABLE: 'Es ist kein aktiver LIVE Blueprint-Katalog verfügbar.',
   DATASET_AMBIGUOUS: 'Der aktive LIVE Blueprint-Katalog ist nicht eindeutig.',

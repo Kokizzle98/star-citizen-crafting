@@ -187,3 +187,24 @@ and every other function stay.
 
 Tests: `tests/player-creation.test.mjs`, `tests/integration/player-creation/run.mjs` (HTTP) and, on top of the package on
 PostgreSQL 17, `tests/integration/develop-package/run.mjs`.
+
+## 006 — automatic publication of the LIVE catalog
+
+`006_live_catalog_publication_v1.sql` is a repository migration, not applied to any hosted database. It needs only 001 and
+can follow everything of phase 1. It changes no data. Rules: `docs/frozen/SCMDB_LIVE_PUBLICATION_V1.md`, setup and operation:
+`docs/workflows/SCMDB_LIVE_PUBLICATION.md`.
+
+| Function | Caller | Behaviour |
+| --- | --- | --- |
+| `get_scmdb_live_publication_v1(p_with_content)` | workflow with the token | the active dataset and its last publication, on request the complete stored content |
+| `publish_scmdb_live_v1(...)` | workflow with the token | checks one complete LIVE content, activates it through `sync_scmdb_blueprint_catalog` and compares the tables with it, all in one transaction; the same content is not written again |
+| `restore_scmdb_live_v1(p_publication_id, p_reason)` | workflow with the token | takes back exactly the newest publication |
+| `private.scmdb_publisher_set(target, sha256)` | database owner | enters, replaces or withdraws (`NULL`) the token |
+
+- The three functions are executable for `anon`, the role of the publishable key. Without the header
+  `x-vector-publish-token` whose SHA-256 is stored they refuse before anything else.
+- `scmdb_fabricator_sources` holds the two documents the Fabricator reads, for the ACTIVE dataset only; readable when signed in.
+- One line of `sync_scmdb_blueprint_catalog` changes: a correction of the ACTIVE dataset keeps its status. Before, it left
+  `ACTIVE` for a moment, and that ended an open acquisition release although the version stayed the same.
+- **It stops**, without a change, when the import is not the one of 001 or 006 is already there.
+- **Way back:** `006_live_catalog_publication_v1.rollback.sql`, at any time. The active catalog stays.

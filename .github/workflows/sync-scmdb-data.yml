@@ -265,12 +265,25 @@ jobs:
           echo "Mirror synchronisiert."
 
 
+      # A PTU that is missing upstream does not hold LIVE: the last known PTU stays, marked as stale.
+      - name: Letzten PTU-Stand behalten, wenn PTU bei der Quelle fehlt
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          node "$TOOLS/scmdb-sync/retain-ptu.mjs" \
+            --baseline-ref "origin/$BASE_BRANCH" \
+            --candidate-dir data/scmdb \
+            --status-file "$SYNC_DIR/ptu-status.json" \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+
+
       - name: Lokales Mirror-Metadata erzeugen
         shell: bash
         run: |
           set -euo pipefail
 
-          node <<'NODE'
+          node - "$SYNC_DIR/ptu-status.json" <<'NODE'
 
           const fs = require("fs");
           const path = require("path");
@@ -340,6 +353,10 @@ jobs:
             generatedAt: new Date().toISOString(),
 
             totalJsonFiles: files.length,
+
+            channelStatus: {
+              ptu: JSON.parse(fs.readFileSync(process.argv[2], "utf8"))
+            },
 
             datasets: {
 

@@ -9,7 +9,6 @@ import { CrewSelector } from '@/components/layout/CrewSelector'
 import { UnitControl } from '@/components/layout/UnitPreference'
 import { liveDatasetLabel } from '@/components/layout/dataset-label'
 import { HelpCenter } from '@/components/help/HelpCenter'
-import { SCMDB_BLUEPRINT_LIVE_SYNC_PIN } from '@/lib/blueprints/blueprint-sync-payload'
 
 type AppRole = 'USER' | 'ONTOLOGY_ADMIN' | 'SYSTEM_ADMIN'
 
@@ -34,6 +33,7 @@ export async function VectorTopbar() {
     { data: appRole },
     crewContext,
     myCrews,
+    { data: liveDataset },
   ] = await Promise.all([
     supabase
       .from('profiles')
@@ -51,6 +51,14 @@ export async function VectorTopbar() {
     supabase.rpc('get_my_app_role'),
     getCrewContext(user.id),
     getMyCrews(),
+    // The active catalog, not a version in the code: it changes without a release of the web.
+    supabase
+      .from('scmdb_blueprint_datasets')
+      .select('version')
+      .eq('source', 'SCMDB')
+      .eq('channel', 'LIVE')
+      .eq('status', 'ACTIVE')
+      .maybeSingle(),
   ])
 
   // Only a crew that is stored as active counts; the fallback crew has no data behind it.
@@ -64,7 +72,7 @@ export async function VectorTopbar() {
   const playerState = shownPlayer?.handle
     ? shownPlayer.verification_status === 'VERIFIED' ? 'bestätigt' : 'unbestätigt'
     : null
-  const dataset = liveDatasetLabel(SCMDB_BLUEPRINT_LIVE_SYNC_PIN.version)
+  const dataset = liveDatasetLabel(liveDataset?.version ?? '')
   const datasetText = dataset.gameVersion ? `LIVE · ${dataset.gameVersion}` : 'LIVE'
 
   const nickname =
