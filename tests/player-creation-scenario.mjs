@@ -71,7 +71,7 @@ export async function twoAccounts(d, h, c, i) {
   await h.fails(a.session, 'get_my_inventory_v1', v1, 'AUTH_REQUIRED', 'RELOGIN')
   const session = await d.login(a.user)
   assert.equal(await i.mine(session, a1), 14)
-  assert.deepEqual((await h.state(session)).players.map(p => p.handle).sort().map(s => s.toLowerCase()), ['synth-mixed_one', 'synth-two'])
+  assert.deepEqual((await h.state(session)).players.map(p => p.handle.toLowerCase()).sort(), ['synth-mixed_one', 'synth-two'])
   await h.fails(session, 'create_player_v1', create('synth-MIXED_one'), 'PLAYER_ALREADY_LINKED')
   await h.revoke(session, a1)
   await h.addPlayer(session, 'Synth-Mixed_One')
