@@ -1,17 +1,21 @@
 // Fixture for the inventory pages in the local integration stack.
 //
 // `inventoryHostedFixture` reproduces what the pages and the repository
-// migrations inventory/001 to 004 need but no repository migration creates: the
+// migrations inventory/001 to 005 need but no repository migration creates: the
 // two tables and get_active_group_inventory(). It is written from the use in
 // this repository, not copied from a hosted database, and proves nothing about
 // the hosted schema.
 
 import { readFile } from 'node:fs/promises'
+import { createCrewDriver } from './crew-management-fixture.mjs'
 
 export const inventoryMigrations = await Promise.all([
   '001_lot_identity_v1_and_atomic_merge', '002_inventory_amount_precision',
-  '003_edit_identity_conflict_atomic_merge', '004_edit_retain_archived_location',
+  '003_edit_identity_conflict_atomic_merge', '004_edit_retain_archived_location', '005_player_lots_and_private',
 ].map(name => readFile(new URL(`../database/migrations/inventory/${name}.sql`, import.meta.url), 'utf8')))
+
+export const inventoryRollback = await readFile(
+  new URL('../database/migrations/inventory/005_rollback.sql', import.meta.url), 'utf8')
 
 export const inventoryHostedFixture = `
   CREATE TABLE public.inventory_locations (
@@ -67,3 +71,11 @@ export const inventoryHostedFixture = `
   REVOKE ALL ON FUNCTION public.get_active_group_inventory() FROM PUBLIC, anon;
   GRANT EXECUTE ON FUNCTION public.get_active_group_inventory() TO authenticated;
 `
+
+/** The PGlite driver of the crew management plus the inventory. */
+export async function createInventoryDriver({ migrations = inventoryMigrations } = {}) {
+  const driver = await createCrewDriver()
+  await driver.db.exec(inventoryHostedFixture)
+  for (const migration of migrations) await driver.db.exec(migration)
+  return driver
+}
