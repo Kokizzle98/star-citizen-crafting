@@ -5,11 +5,12 @@
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { after, before, test } from 'node:test'
-import { acquisition, guids, openWindow, uuid7 } from '../../blueprint-sync-fixture.mjs'
+import { acquisition, guids, liveVersion, openWindow, uuid7 } from '../../blueprint-sync-fixture.mjs'
 import { helpers, scenarios } from '../../blueprint-sync-scenarios.mjs'
 import { verificationHelpers, verificationScenarios } from '../../rsi-verification-scenarios.mjs'
 import { callback, desktopAuth, desktopCallbacks } from './desktop.mjs'
 import { httpDriver } from './driver.mjs'
+import { loadLiveCatalog } from './live-catalog.mjs'
 import { startStack } from './stack.mjs'
 
 const v1 = { p_contract_version: 1 }
@@ -325,6 +326,38 @@ test('desktop sign-in with OAuth 2.1 and PKCE', async t => {
     assert.equal((await h.state(desktop)).sync_generation, prepared.sync_generation + 2)
     assert.equal((await h.counts(a.user)).states, 0)
     assert.equal((await h.commit(desktop, a.players[0], guids.Y)).results[0].effect, 'ADDED')
+  })
+
+  await t.test('dataset A, B and A again between two reads of the desktop: the counter rises, with and without a release', async () => {
+    const a = await h.account('A-One')
+    const desktop = await signIn(a.session, desktopClient)
+    // As the catalog job does it: with the service key over HTTP.
+    const status = async (version, value) => assert.equal((await admin.from('scmdb_blueprint_datasets')
+      .update({ status: value }).eq('channel', 'LIVE').eq('version', version)).error, null)
+    const releases = () => stack.sql('SELECT id, opened_at, valid_until, source, revoked_at FROM private.blueprint_release_windows ORDER BY id')
+    await loadLiveCatalog(stack, admin) // the real sync function makes B active
+    const second = (await h.state(desktop)).catalog.dataset
+    assert.notEqual(second, liveVersion)
+    await status(second, 'SUPERSEDED')
+    await status(liveVersion, 'ACTIVE')
+
+    for (const released of [true, false]) {
+      await stack.sql(released ? openWindow : 'DELETE FROM private.blueprint_release_windows')
+      const before = await h.ok(desktop, 'prepare_blueprint_sync_v1', v1)
+      const stored = await releases()
+      await status(liveVersion, 'SUPERSEDED')
+      await status(second, 'ACTIVE')
+      await status(second, 'SUPERSEDED')
+      await status(liveVersion, 'ACTIVE')
+      const after = await h.state(desktop)
+      assert.equal(after.catalog.dataset, before.catalog.dataset, 'the dataset alone shows nothing')
+      assert.ok(after.sync_generation > before.sync_generation, `released: ${released}`)
+      if (!released) assert.deepEqual(await releases(), stored)
+      assert.equal(after.acquisition_window?.status, released ? 'REVOKED' : undefined)
+      await stack.sql(openWindow)
+      await h.fails(desktop, 'commit_blueprint_import_v1', acquisition(before.read_pin, a.players[0]), 'SYNC_GENERATION_CHANGED', 'DISCARD')
+    }
+    assert.equal((await h.counts(a.user)).states, 0)
   })
 
   await t.test('another registered client gets no access to this contract', async () => {

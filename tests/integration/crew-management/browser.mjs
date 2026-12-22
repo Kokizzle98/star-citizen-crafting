@@ -299,7 +299,10 @@ test('an archived crew: a member leaves it, the last owner cannot', async () => 
   await section.getByText('Mitglied · deine Player dort: M-One').waitFor()
   await section.locator('summary').click()
   await shot(page, '20-archivierte-crew-verlassen')
+  // The navigation takes its narrow form when a page loads.
   await page.setViewportSize(mobile)
+  await page.reload()
+  await section.locator('summary').click()
   await noOverflow(page, 'archived crew on a phone')
   await press(page, '„Altes Geschwader“ endgültig verlassen')
   await says(page, 'Du hast die Crew mit allen deinen Playern verlassen.')
