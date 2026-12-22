@@ -166,3 +166,24 @@ must never repeat a value. Instead:
    refused at the next call.
 3. Entries that were taken over stay. The user removes a wrong one by hand; `blueprint_events` shows origin and time.
 4. Faults are corrected by a further migration.
+
+## 005 — creating players on the hosted table
+
+`005_create_player_generated_handle.sql` is a repository migration, not applied to any hosted database. It needs 002 and
+can follow everything of phase 1. On DEVELOP `game_accounts.normalized_handle` is `GENERATED ALWAYS AS
+(lower(btrim(handle))) STORED`. `create_player_v1` of 002 wrote a value into it, so every call failed with `428C9` and
+left nothing behind. The function now writes `DEFAULT`; the stored value is the same. The table, all rows, rights, owner
+and every other function stay.
+
+- **Before:** run `005_create_player_generated_handle.check.sql` (reads only). It must answer `BEFORE_005`, and
+  `other_generated` must be empty.
+- **It stops**, without a change, when the function is not the one of 002, when the owner, `SECURITY DEFINER` or
+  `search_path` differ, or when a column it writes to is not exactly as expected. That includes a plain text
+  column: `DEFAULT` would leave it empty there. A second run stops with `CREATE_PLAYER_ALREADY_CORRECTED`.
+- **After:** the check answers `AFTER_005`. Then create a player with an ordinary test account over the API.
+- **Way back:** `005_create_player_generated_handle.rollback.sql`, at any time. It restores the text of 002; existing
+  players stay, creating one fails again on DEVELOP.
+- `phase1-develop-status.sql` answers `UNCLEAR` from then on, because this function differs from the package. That is expected.
+
+Tests: `tests/player-creation.test.mjs`, `tests/integration/player-creation/run.mjs` (HTTP) and, on top of the package on
+PostgreSQL 17, `tests/integration/develop-package/run.mjs`.

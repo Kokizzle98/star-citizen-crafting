@@ -46,8 +46,8 @@ const seed = `
   INSERT INTO public.user_settings (user_id, active_group_id) VALUES ('${uuid(1)}', '${uuid(101)}'), ('${uuid(2)}', '${uuid(102)}');
   INSERT INTO public.group_invites (group_id, invited_user_id, invited_by_user_id) VALUES ('${uuid(101)}', '${uuid(5)}', '${uuid(1)}');
   INSERT INTO public.crew_audit_log (group_id, actor_user_id, action) VALUES ('${uuid(101)}', '${uuid(1)}', 'CREW_CREATED');
-  INSERT INTO public.game_accounts (user_id, game_code, handle, normalized_handle, verification_status, is_primary, verified_at)
-    VALUES ${list(4, i => `('${uuid(i + 1)}', 'STAR_CITIZEN', 'Synthetic-${i + 1}', 'synthetic-${i + 1}',
+  INSERT INTO public.game_accounts (user_id, game_code, handle, verification_status, is_primary, verified_at)
+    VALUES ${list(4, i => `('${uuid(i + 1)}', 'STAR_CITIZEN', 'Synthetic-${i + 1}',
       '${i ? 'UNVERIFIED' : 'VERIFIED'}', true, ${i ? 'NULL' : 'now()'})`)};
   ${catalogSeed}
   INSERT INTO public.user_blueprint_ownership (user_id, blueprint_id, provenance)

@@ -1,7 +1,7 @@
 # Phase 1: order of the migrations and what DEVELOP needs first
 
-Blueprints per player, crew management and inventory per player form one release with one web version. None of these
-files is applied to a hosted database. Every environment needs its own approval
+Blueprints per player, crew management and inventory per player form one release with one web version. Steps 1
+to 7 are applied to DEVELOP (2026-12-22) and to no other hosted database, step 7b to none. Every environment needs its own approval
 (`docs/frozen/DB_ENVIRONMENT_GOVERNANCE_V1_3.md`); this page approves nothing.
 
 ## Order
@@ -17,13 +17,15 @@ Already required: `blueprints/001`, `inventory/001` to `004`, `security/002`.
 | 5 | `crews/001_crew_management_v1.sql` | 1 | a further migration |
 | 6 | `crews/002_archived_crew_leave_v1.sql` | 5 | `002_archived_crew_leave_v1.rollback.sql`, at any time; who has left stays out |
 | 7 | `inventory/005_player_lots_and_private.sql` | 1, 5 | `005_rollback.sql`, only while no lot belongs to a player |
+| 7b | `blueprints/005_create_player_generated_handle.sql` | 1 | `005_create_player_generated_handle.rollback.sql`, at any time; creating players fails again |
 | 8 | web version of the same commit | 1 to 7 | the previous web shows ownership as unavailable and changes nothing |
 
 The local test stack applies the files in exactly this order. Every file is one transaction, checks what it needs first
 and stops without a change on a difference. Each one tells the API to read the changed functions again.
 
 For DEVELOP the owner decided to run steps 1 to 7 together in one transaction. The file for that is generated from
-exactly these files and described in `database/packages/phase1-develop/README.md`.
+exactly these files and described in `database/packages/phase1-develop/README.md`. It ran on DEVELOP and does not run
+again. Step 7b is a correction on top of it and comes on its own; without it no player can be created on the hosted table.
 
 Going back runs in reverse order: 7, 6, 3. `tests/phase1-way-back.test.mjs` does this with stored data and then goes
 forward again. Steps 1, 2, 4 and 5 stay in place; faults there are corrected by a further migration. Details and what to do when a script refuses: README of each folder.
