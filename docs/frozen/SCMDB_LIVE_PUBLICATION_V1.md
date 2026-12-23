@@ -59,6 +59,10 @@ other table, any other data area of the mirror, PTU data, or a manual write by a
 - **SLP-11 Least privilege.** The run may call three database functions and nothing else. Its token is stored in the
   database only as a hash, differs per target and is bound to the name of the target. No key with general write access is
   used. The job that reads foreign data has no secret; imported data is never executed.
+- **SLP-12 Nothing readable in public.** The repository is public, and with it logs, summaries, artifacts and caches. They hold
+  revision, version, totals and checksums, never the data. Between the jobs the content travels only encrypted for the
+  configured targets, bound to one checksum for all of them; without a target it does not leave the job. Before the first
+  request with a token the address of the target is compared with an independently stored expected origin.
 - **SLP-12 Stop.** The owner can stop at any time: the repository variable `SCMDB_LIVE_PUBLISH_TARGETS`, or the token in the
   database.
 - **SLP-13 Record.** Each run states revision, version, checksum, totals and result per target in its job summary. The

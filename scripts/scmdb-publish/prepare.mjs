@@ -16,6 +16,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { buildLivePayload, loadTsModule } from '../sync-scmdb-blueprint-catalog.mjs'
 import { serializeSyncPayload } from './payload-hash.mjs'
+import { publicMessage } from './public-message.mjs'
 
 const ROOT = new URL('../../', import.meta.url)
 const FILE_KINDS = ['crafting_blueprints', 'merged', 'crafting_items']
@@ -112,14 +113,14 @@ async function main() {
     console.log(summary(manifest))
     await report(summary(manifest))
   } catch (error) {
-    await report(`## Source refused\n\nNothing was published, every target keeps its last state.\n\nCause: \`${String(error.message).slice(0, 500)}\``)
+    await report(`## Source refused\n\nNothing was published, every target keeps its last state.\n\nCause: \`${publicMessage(error)}\``)
     throw error
   }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main().catch(error => {
-    console.error(error.message)
+    console.error(publicMessage(error))
     process.exitCode = 1
   })
 }

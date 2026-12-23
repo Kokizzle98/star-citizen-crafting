@@ -147,7 +147,7 @@ test('4.10.3 LIVE to the real next LIVE, with the program of the workflow', { sk
   await writeFile(path.join(dir, 'manifest.json'), JSON.stringify(next.manifest))
   const program = (from = dir) => new Promise(resolve => {
     const child = spawn(process.execPath, [script, '--target', 'DEVELOP', '--dir', from], { env: { PATH: process.env.PATH,
-      SCMDB_TARGET_URL: x.stack.url, SCMDB_TARGET_KEY: x.stack.anonKey, SCMDB_PUBLISH_TOKEN: token,
+      SCMDB_TARGET_URL: x.stack.url, SCMDB_TARGET_ORIGIN: x.stack.url, SCMDB_TARGET_KEY: x.stack.anonKey, SCMDB_PUBLISH_TOKEN: token,
       GITHUB_STEP_SUMMARY: path.join(dir, 'summary.md') } })
     let out = ''
     child.stdout.on('data', c => { out += c })

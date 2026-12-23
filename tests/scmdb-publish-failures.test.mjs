@@ -237,7 +237,7 @@ test('the program ends with an error in every failure, so the PRODUCTION job nev
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
     const summary = path.join(dir, `${name}.md`)
     const child = spawn(process.execPath, [script, '--target', 'DEVELOP', '--dir', dir], { stdio: 'ignore', env: { ...process.env,
-      SCMDB_TARGET_URL: `http://127.0.0.1:${server.address().port}`, SCMDB_TARGET_KEY: 'k', SCMDB_PUBLISH_TOKEN: 't', GITHUB_STEP_SUMMARY: summary } })
+      SCMDB_TARGET_URL: `http://127.0.0.1:${server.address().port}/`, SCMDB_TARGET_ORIGIN: `http://127.0.0.1:${server.address().port}`, SCMDB_TARGET_KEY: 'k', SCMDB_PUBLISH_TOKEN: 't', GITHUB_STEP_SUMMARY: summary } })
     assert.equal(await new Promise(resolve => child.on('close', resolve)), code, name)
     server.closeAllConnections()
     server.close()

@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 // Publishes one prepared content to one target and proves it there
 // (docs/frozen/SCMDB_LIVE_PUBLICATION_V1.md). It needs no installed package: the
-// job that holds the token runs only this file and payload-hash.mjs.
+// job that holds the token runs only this file and the two it imports.
 //
 // node scripts/scmdb-publish/publish.mjs --target DEVELOP|PRODUCTION --dir <folder of prepare.mjs> [--retry-restored]
 // Exit codes: 0 published or unchanged and checked, 1 failed with a known state, 3 state UNKNOWN.
-// Environment: SCMDB_TARGET_URL, SCMDB_TARGET_KEY (publishable key), SCMDB_PUBLISH_TOKEN.
+// Environment: SCMDB_TARGET_URL, SCMDB_TARGET_ORIGIN (the expected origin, set independently of the
+// URL), SCMDB_TARGET_KEY (publishable key), SCMDB_PUBLISH_TOKEN.
 
 import { randomUUID } from 'node:crypto'
 import { appendFile, readFile } from 'node:fs/promises'
@@ -14,11 +15,31 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { serializeSyncPayload } from './payload-hash.mjs'
+import { publicMessage } from './public-message.mjs'
 
 /** The server answered and refused: nothing was changed. */
 export class Refused extends Error {}
 /** No clear answer: the server may or may not have worked. */
 export class Unclear extends Error {}
+
+/**
+ * The origin to send the token to: the configured URL, only if it is exactly the expected one. Runs before the first
+ * request, because the check of the target name in the database comes after the token has been sent.
+ * Neither value is named in the error; the log is public.
+ */
+export function checkedOrigin(url, expected) {
+  const parse = value => {
+    try { return new URL(value) } catch { return null }
+  }
+  const [actual, wanted] = [parse(url), parse(expected)]
+  const bare = u => u && !u.username && !u.password && u.pathname === '/' && !u.search && !u.hash
+    // Plain HTTP only to this machine, for local tests.
+    && (u.protocol === 'https:' || (u.protocol === 'http:' && u.hostname === '127.0.0.1'))
+  if (!bare(actual) || !bare(wanted) || actual.origin !== wanted.origin) {
+    throw new Error('SCMDB_PUBLISH_WRONG_ORIGIN: SCMDB_TARGET_URL is not the expected origin; nothing was sent')
+  }
+  return actual.origin
+}
 
 export function createClient({ url, key, token, fetch = globalThis.fetch, timeoutMs = 200_000 }) {
   return async function rpc(name, args) {
@@ -39,9 +60,11 @@ export function createClient({ url, key, token, fetch = globalThis.fetch, timeou
     if (response.ok) return body
     // Only an error that names a database code is a decision of the database.
     if (response.status < 500 && typeof body?.code === 'string') {
-      throw new Refused(`${name}: ${body.code} ${String(body.message).slice(0, 300)}`)
+      // The database can quote a value in its own messages, the functions of 006 and PostgREST do not.
+      const own = /^SCMDB_/.test(body.message) || /^PGRST/.test(body.code)
+      throw new Refused(`${name}: ${body.code}${own ? ` ${String(body.message).slice(0, 300)}` : ''}`)
     }
-    throw new Unclear(`${name}: HTTP ${response.status} ${String(body?.message ?? '').slice(0, 300)}`)
+    throw new Unclear(`${name}: HTTP ${response.status}`)
   }
 }
 
@@ -168,19 +191,20 @@ async function main() {
     target: { type: 'string' }, dir: { type: 'string' }, 'retry-restored': { type: 'boolean', default: false },
   } })
   if (!['DEVELOP', 'PRODUCTION'].includes(values.target) || !values.dir) throw new Error('USAGE: --target DEVELOP|PRODUCTION and --dir are needed')
-  const { SCMDB_TARGET_URL: url, SCMDB_TARGET_KEY: key, SCMDB_PUBLISH_TOKEN: token, GITHUB_STEP_SUMMARY: file } = process.env
-  if (!url || !key || !token) throw new Error('SCMDB_PUBLISH_NOT_CONFIGURED: SCMDB_TARGET_URL, SCMDB_TARGET_KEY and SCMDB_PUBLISH_TOKEN are needed')
+  const { SCMDB_TARGET_URL: url, SCMDB_TARGET_ORIGIN: expected, SCMDB_TARGET_KEY: key, SCMDB_PUBLISH_TOKEN: token, GITHUB_STEP_SUMMARY: file } = process.env
+  if (!url || !expected || !key || !token) throw new Error('SCMDB_PUBLISH_NOT_CONFIGURED: SCMDB_TARGET_URL, SCMDB_TARGET_ORIGIN, SCMDB_TARGET_KEY and SCMDB_PUBLISH_TOKEN are needed')
   const lines = []
   const report = line => {
     lines.push(`- ${line}`)
     console.log(line)
   }
   try {
+    const origin = checkedOrigin(url, expected)
     const manifest = JSON.parse(await readFile(path.join(values.dir, 'manifest.json'), 'utf8'))
     const content = await readFile(path.join(values.dir, 'content.json'))
-    await publish({ rpc: createClient({ url, key, token }), target: values.target, content, manifest, retryRestored: values['retry-restored'], report })
+    await publish({ rpc: createClient({ url: origin, key, token }), target: values.target, content, manifest, retryRestored: values['retry-restored'], report })
   } catch (error) {
-    report(`FAILED: ${error.message}`)
+    report(`FAILED: ${error instanceof Refused || error instanceof Unclear ? error.message : publicMessage(error)}`)
     process.exitCode = error instanceof Unknown ? 3 : 1
   } finally {
     if (file) await appendFile(file, `## ${values.target}\n\n${lines.join('\n')}\n`)
@@ -189,7 +213,7 @@ async function main() {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main().catch(error => {
-    console.error(error.message)
+    console.error(publicMessage(error))
     process.exitCode = 1
   })
 }

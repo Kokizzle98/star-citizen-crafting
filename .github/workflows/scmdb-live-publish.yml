@@ -7,6 +7,9 @@ name: SCMDB LIVE Publication
 # content to PRODUCTION. No commit, no pull request, no merge, no migration, no deployment.
 # The jobs with a token can call three database functions and nothing else.
 #
+# This repository is public, and so are logs, summaries, artifacts and caches. The data itself
+# therefore leaves a job only encrypted for the targets, and without a target not at all.
+#
 # Repository variable SCMDB_LIVE_PUBLISH_TARGETS:
 #   unset or anything else    prepare and check only, nothing is written
 #   "develop"                 DEVELOP only
@@ -37,6 +40,8 @@ jobs:
     if: github.ref == 'refs/heads/develop'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      package_sha256: ${{ steps.seal.outputs.package_sha256 }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -59,11 +64,23 @@ jobs:
             --history-file "$RUNNER_TEMP/history.txt" \
             --committed-at "$(git -C "$SOURCE" log -1 --format=%cI)" \
             --out-dir "$RUNNER_TEMP/content"
+      - name: Encrypt the content for the targets
+        id: seal
+        if: vars.SCMDB_LIVE_PUBLISH_TARGETS == 'develop' || vars.SCMDB_LIVE_PUBLISH_TARGETS == 'develop,production'
+        shell: bash
+        env:
+          TARGETS: ${{ vars.SCMDB_LIVE_PUBLISH_TARGETS }}
+          SCMDB_PACKAGE_CERT_DEVELOP: ${{ vars.SCMDB_PACKAGE_CERT_DEVELOP }}
+          SCMDB_PACKAGE_CERT_PRODUCTION: ${{ vars.SCMDB_PACKAGE_CERT_PRODUCTION }}
+        run: |
+          set -euo pipefail
+          node scripts/scmdb-publish/package.mjs seal --dir "$RUNNER_TEMP/content" --out "$RUNNER_TEMP/scmdb-live.cms"
       - uses: actions/upload-artifact@v4
+        if: steps.seal.outcome == 'success'
         with:
-          name: scmdb-live-content
-          path: ${{ runner.temp }}/content
-          retention-days: 14
+          name: scmdb-live-encrypted
+          path: ${{ runner.temp }}/scmdb-live.cms
+          retention-days: 1
           if-no-files-found: error
 
   develop:
@@ -84,12 +101,21 @@ jobs:
           node-version: "22"
       - uses: actions/download-artifact@v4
         with:
-          name: scmdb-live-content
-          path: ${{ runner.temp }}/content
+          name: scmdb-live-encrypted
+          path: ${{ runner.temp }}
+      - name: Decrypt the content of this run
+        shell: bash
+        env:
+          SCMDB_PACKAGE_KEY: ${{ secrets.SCMDB_PACKAGE_KEY_DEVELOP }}
+          PACKAGE_SHA256: ${{ needs.prepare.outputs.package_sha256 }}
+        run: |
+          set -euo pipefail
+          node scripts/scmdb-publish/package.mjs open --in "$RUNNER_TEMP/scmdb-live.cms" --dir "$RUNNER_TEMP/content" --expect-sha256 "$PACKAGE_SHA256"
       - name: Publish, read back, compare
         shell: bash
         env:
           SCMDB_TARGET_URL: ${{ secrets.SUPABASE_DEVELOP_URL }}
+          SCMDB_TARGET_ORIGIN: ${{ secrets.SCMDB_TARGET_ORIGIN_DEVELOP }}
           SCMDB_TARGET_KEY: ${{ secrets.SUPABASE_DEVELOP_ANON_KEY }}
           SCMDB_PUBLISH_TOKEN: ${{ secrets.SCMDB_PUBLISH_TOKEN_DEVELOP }}
           RETRY_RESTORED: ${{ github.event_name == 'workflow_dispatch' && inputs.retry_restored }}
@@ -118,12 +144,21 @@ jobs:
           node-version: "22"
       - uses: actions/download-artifact@v4
         with:
-          name: scmdb-live-content
-          path: ${{ runner.temp }}/content
+          name: scmdb-live-encrypted
+          path: ${{ runner.temp }}
+      - name: Decrypt the content of this run
+        shell: bash
+        env:
+          SCMDB_PACKAGE_KEY: ${{ secrets.SCMDB_PACKAGE_KEY_PRODUCTION }}
+          PACKAGE_SHA256: ${{ needs.prepare.outputs.package_sha256 }}
+        run: |
+          set -euo pipefail
+          node scripts/scmdb-publish/package.mjs open --in "$RUNNER_TEMP/scmdb-live.cms" --dir "$RUNNER_TEMP/content" --expect-sha256 "$PACKAGE_SHA256"
       - name: Publish, read back, compare
         shell: bash
         env:
           SCMDB_TARGET_URL: ${{ secrets.SUPABASE_PRODUCTION_URL }}
+          SCMDB_TARGET_ORIGIN: ${{ secrets.SCMDB_TARGET_ORIGIN_PRODUCTION }}
           SCMDB_TARGET_KEY: ${{ secrets.SUPABASE_PRODUCTION_ANON_KEY }}
           SCMDB_PUBLISH_TOKEN: ${{ secrets.SCMDB_PUBLISH_TOKEN_PRODUCTION }}
           RETRY_RESTORED: ${{ github.event_name == 'workflow_dispatch' && inputs.retry_restored }}

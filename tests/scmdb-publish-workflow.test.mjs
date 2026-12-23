@@ -45,13 +45,18 @@ test('the job that reads foreign data has no secret; a job with a token installs
   assert.doesNotMatch(jobs.prepare, /secrets\./)
   for (const [name, target] of [['develop', 'DEVELOP'], ['production', 'PRODUCTION']]) {
     assert.deepEqual([...jobs[name].matchAll(/secrets\.(\w+)/g)].map(m => m[1]),
-      [`SUPABASE_${target}_URL`, `SUPABASE_${target}_ANON_KEY`, `SCMDB_PUBLISH_TOKEN_${target}`])
+      [`SCMDB_PACKAGE_KEY_${target}`, `SUPABASE_${target}_URL`, `SCMDB_TARGET_ORIGIN_${target}`, `SUPABASE_${target}_ANON_KEY`, `SCMDB_PUBLISH_TOKEN_${target}`])
     assert.doesNotMatch(jobs[name], /npm |npx |git clone/)
     assert.match(jobs[name], new RegExp(`--target ${target} `))
   }
   const imports = source => [...source.matchAll(/^import .* from '([^']+)'/gm)].map(m => m[1])
-  assert.ok(imports(await text('scripts/scmdb-publish/publish.mjs')).every(i => i.startsWith('node:') || i === './payload-hash.mjs'))
-  assert.deepEqual(imports(await text('scripts/scmdb-publish/payload-hash.mjs')), ['node:crypto'])
+  for (const file of ['publish', 'package', 'payload-hash', 'public-message']) {
+    assert.ok(imports(await text(`scripts/scmdb-publish/${file}.mjs`)).every(i => /^node:|^\.\/(payload-hash|public-message)\.mjs$/.test(i)), file)
+  }
+  // Everything else that leaves a job is readable for everybody.
+  assert.equal([...code.matchAll(/upload-artifact/g)].length, 1)
+  assert.match(jobs.prepare, /name: scmdb-live-encrypted\n\s+path: \$\{\{ runner\.temp \}\}\/scmdb-live\.cms\n/)
+  assert.doesNotMatch(code, /actions\/cache|cache:|always\(\)|\btee\b|\bcat\b|set -x/)
   // No run block contains an expression, so no input becomes shell code.
   for (const block of code.split(/run: \|\n/).slice(1)) assert.doesNotMatch(block.split(/\n {6}- |\n {2}\w+:\n/)[0], /\$\{\{/)
 })

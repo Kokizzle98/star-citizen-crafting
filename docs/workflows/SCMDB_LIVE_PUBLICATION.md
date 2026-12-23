@@ -5,9 +5,10 @@ Rules: `docs/frozen/SCMDB_LIVE_PUBLICATION_V1.md`. This page approves nothing.
 ## What happens every day
 
 1. `prepare` clones one revision of SCMDB_DATA, builds one content (catalog, rewards, Fabricator documents) and checks it
-   with the same code the web uses.
-2. `develop` publishes it, reads it back completely and compares the SHA-256.
-3. `production` does the same with the same file, only after `develop` was successful.
+   with the same code the web uses. Without a target the run ends here with a short report. Otherwise it encrypts the content
+   for the targets; only this file is handed on.
+2. `develop` decrypts it, compares its checksum with that of `prepare` and the address with the expected one, publishes it, reads it back completely and compares the SHA-256.
+3. `production` does the same with the same encrypted file, only after `develop` was successful.
 
 The web reads the active dataset at every request. The Fabricator keeps one prepared model per published content and reads
 again when the content changes. No deployment is needed.
@@ -24,16 +25,28 @@ The order matters. The switch comes last.
 4. In GitHub create the environments `scmdb-develop` and `scmdb-production`, each limited to the branch `develop` and without
    required reviewers. Store the tokens there as `SCMDB_PUBLISH_TOKEN_DEVELOP` and `SCMDB_PUBLISH_TOKEN_PRODUCTION`. The
    address and the publishable key of both databases exist already as repository secrets.
-5. Set the repository variable `SCMDB_LIVE_PUBLISH_TARGETS` to `develop` and start the workflow by hand. Check the web.
-6. Release the web to Production first. A web version from before this change compares the Fabricator with the mirror in the
+5. In the same two environments store the expected address as the secret `SCMDB_TARGET_ORIGIN_DEVELOP` and
+   `SCMDB_TARGET_ORIGIN_PRODUCTION`, for example `https://<project>.supabase.co`. Copy it from the settings of the project, not from
+   the existing secret: it exists to notice a mistake there. It is a secret only so that the public log does not show it.
+6. Create one key pair per target, outside the repository, and keep no copy of the private key after storing it:
+   `openssl req -x509 -newkey rsa:4096 -sha256 -nodes -days 3650 -subj "/CN=scmdb-develop" -keyout develop.key -out develop.crt`
+   (in Git Bash on Windows with `MSYS_NO_PATHCONV=1` in front). The content of `develop.key` becomes the secret `SCMDB_PACKAGE_KEY_DEVELOP`
+   of `scmdb-develop`, the content of `develop.crt` the repository **variable** `SCMDB_PACKAGE_CERT_DEVELOP`; the certificate is
+   public. The same for `production`, with its own pair. DEVELOP alone works without the pair of Production.
+7. Set the repository variable `SCMDB_LIVE_PUBLISH_TARGETS` to `develop` and start the workflow by hand. Check the web.
+8. Release the web to Production first. A web version from before this change compares the Fabricator with the mirror in the
    code and shows it as unavailable as soon as the database is newer.
-7. Set the variable to `develop,production`.
+9. Set the variable to `develop,production`.
+
+No step repeats per update: afterwards every run works without anybody. To replace a key pair, store both parts, then start a
+new run; a run in between fails without a change.
 
 Production needs 006 only; the other migrations of phase 1 are not a condition for the data.
 
 ## If a run fails
 
-The job summary names the cause. The last consistent state stays active.
+The job summary names the cause. The last consistent state stays active. Messages of other programs, such as a JSON
+parser or PostgreSQL, are shortened to their kind or code, because they can quote the data and the log is public.
 
 | Message | Meaning | Action |
 | --- | --- | --- |
@@ -45,7 +58,9 @@ The job summary names the cause. The last consistent state stays active.
 | `SCMDB_PUBLISH_RESTORED_BEFORE` | exactly this content was taken back earlier | after the cause is clear, start by hand with `retry_restored` |
 | `SCMDB_PUBLISH_OVERTAKEN` | another run or a direct import has changed the active state; nothing was taken back | none |
 | `SCMDB_PUBLISH_UNKNOWN`, `_NO_ANSWER` | the end state is not confirmed (exit code 3) | "Unknown state" below |
-| `SCMDB_PUBLISH_NOT_ALLOWED`, `_NOT_CONFIGURED`, `_WRONG_TARGET` | token, secrets or targets do not fit | check steps 3 and 4 |
+| `SCMDB_PUBLISH_NOT_ALLOWED`, `_NOT_CONFIGURED`, `_WRONG_TARGET` | token, secrets or targets do not fit | check steps 3 to 6 |
+| `SCMDB_PUBLISH_WRONG_ORIGIN` | the address is not the expected one; no request was sent | check step 5 and the secret with the address |
+| `SCMDB_PACKAGE_...` | certificate, key or checksum do not fit, or the package is older than one day; no request was sent | check step 6, then start a new run instead of repeating one job |
 
 ### Unknown state
 
@@ -74,6 +89,11 @@ an older build is refused, so do not start an old run again.
 **Way back of the migration:** `006_live_catalog_publication_v1.rollback.sql`. The active catalog stays, the Fabricator reads the
 mirror again. If the mirror is older than the active catalog, the Fabricator is unavailable until both match.
 
+## Encrypted package
+
+`scripts/scmdb-publish/package.mjs` calls the `openssl` of the runner: CMS (RFC 5652), AES-256-GCM, key wrapped with RSA-OAEP-SHA-256.
+The artifact `scmdb-live-encrypted` stays for one day. Whoever downloads it without a private key sees only its size.
+
 ## Diagnosis without writing
 
 `node scripts/scmdb-publish/prepare.mjs --source-dir <data> --revision <sha> --history-file <file> --committed-at <time> --out-dir <folder>`
@@ -88,6 +108,7 @@ is missing upstream it keeps the last known PTU files and notes `channelStatus.p
 
 ## Tests
 
-`npm test` (`tests/scmdb-live-publication.test.mjs`, `tests/scmdb-publish-workflow.test.mjs`) and
+`npm test` (`tests/scmdb-live-publication.test.mjs`, `tests/scmdb-publish-workflow.test.mjs`, `tests/scmdb-publish-transport.test.mjs`, which runs the
+steps of the workflow file with a synthetic source and keys made for the test) and
 `tests/integration/scmdb-publish/run.mjs` on PostgreSQL and PostgREST; programs as in
 `tests/integration/blueprint-sync/README.md`, plus `SCMDB_NEXT_DIR` with the `data` folder of a newer SCMDB_DATA checkout.
