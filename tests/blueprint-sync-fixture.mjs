@@ -42,6 +42,10 @@ export const [publicationMigration, publicationRollback] = await Promise.all(
   ['.sql', '.rollback.sql'].map(end => readFile(
     new URL(`../database/migrations/blueprints/006_live_catalog_publication_v1${end}`, import.meta.url), 'utf8')))
 
+export const [hotfixMigration, hotfixRollback, hotfixCheck] = await Promise.all(
+  ['.sql', '.rollback.sql', '.check.sql'].map(end => readFile(
+    new URL(`../database/migrations/blueprints/007_live_hotfix_sources_v1${end}`, import.meta.url), 'utf8')))
+
 export const verificationMigration = await readFile(
   new URL('../database/migrations/identity/001_rsi_profile_verification.sql', import.meta.url),
   'utf8',
@@ -174,8 +178,8 @@ export function uuid7(offsetMs = 0) {
   return bytes.toString('hex').replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5')
 }
 
-/** The payload of one automatic LIVE acquisition. */
-export const acquisition = (pin, target, guid = guids.X, op = uuid7()) => ({
+/** The payload of one automatic acquisition, from LIVE unless another source is named. */
+export const acquisition = (pin, target, guid = guids.X, op = uuid7(), source = 'GAME_LOG_LIVE') => ({
   p_contract_version: 1,
   p_operation_id: op,
   p_read_pin: pin,
@@ -183,7 +187,7 @@ export const acquisition = (pin, target, guid = guids.X, op = uuid7()) => ({
   p_entries: [{
     source_guid: guid,
     recording_provenance: 'WATCHER',
-    technical_source: 'GAME_LOG_LIVE',
+    technical_source: source,
     acquisition_provenance: 'UNKNOWN',
     observed_at_client: null,
   }],
@@ -193,7 +197,8 @@ export const acquisition = (pin, target, guid = guids.X, op = uuid7()) => ({
 const argsOf = params => Object.keys(params).map((name, i) => `${name} => $${i + 1}::jsonb`).join(', ')
 
 /** Database-only driver: the same shape as the HTTP driver of the integration test. */
-export async function createSyncDriver(migrations = [syncMigration, syncSwitchMigration, syncWindowMigration, verificationMigration, createPlayerMigration]) {
+export const withoutHotfix = [syncMigration, syncSwitchMigration, syncWindowMigration, verificationMigration, createPlayerMigration]
+export async function createSyncDriver(migrations = [...withoutHotfix, hotfixMigration]) {
   const db = await createDb()
   await db.exec(authSessionFixture + identityContractFixture)
   for (const migration of migrations) await db.exec(migration)

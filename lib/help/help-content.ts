@@ -239,7 +239,7 @@ export function guides(features: FeatureState): HelpSection[] {
       title: 'Blueprints von Vector Desktop übernehmen',
       steps: [
         'Verbinde Vector Desktop mit deinem Konto und schalte unter „Account & Sicherheit“ die automatische Übernahme ein.',
-        'Übernommen werden nur neue LIVE-Funde, und nur solange die Übernahme für den aktuellen Spielstand freigegeben ist.',
+        'Übernommen werden nur neue Funde aus LIVE und HOTFIX, und nur solange die Übernahme für den aktuellen Spielstand freigegeben ist.',
         'Funde aus einer Pause werden später nicht nachgetragen. Von Hand kannst du Blueprints immer eintragen.',
       ],
     },

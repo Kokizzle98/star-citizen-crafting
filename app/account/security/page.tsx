@@ -118,7 +118,7 @@ export default async function AccountSecurityPage({ searchParams }: Props) {
       {account ? <>
         <p>
           Status: <strong>{account.syncEnabled ? 'eingeschaltet' : 'ausgeschaltet'}</strong>. Eingeschaltet darf Vector
-          Desktop neue, eindeutig zugeordnete LIVE-Funde deiner Player eintragen, sobald die App mit deinem Konto
+          Desktop neue, eindeutig zugeordnete Funde deiner Player aus LIVE und HOTFIX eintragen, sobald die App mit deinem Konto
           verbunden ist. Ausgeschaltet wird nichts übernommen, und Funde aus dieser Zeit werden später nicht
           nachgetragen. Von Hand kannst du Blueprints immer eintragen.
         </p>

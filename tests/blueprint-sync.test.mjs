@@ -1,11 +1,18 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createSyncDriver, uuid7 } from './blueprint-sync-fixture.mjs'
+import { createSyncDriver, uuid7, withoutHotfix } from './blueprint-sync-fixture.mjs'
 import { helpers, scenarios } from './blueprint-sync-scenarios.mjs'
 
 // Contract tests of migration 002 in PGlite: one connection, so requests run
 // one after another and sessions are plain rows. Real sign-ins, parallel
 // requests and HTTP are covered by tests/integration/blueprint-sync.
+
+test('the same contract without 007, the state of a server that does not know HOTFIX', async t => {
+  const driver = await createSyncDriver(withoutHotfix)
+  t.after(() => driver.close())
+  const h = helpers(driver)
+  for (const [name, run] of Object.entries(scenarios)) await t.test(name, () => run(driver, h))
+})
 
 test('blueprint sync v1 database contract', async t => {
   const driver = await createSyncDriver()

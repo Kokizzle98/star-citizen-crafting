@@ -214,3 +214,24 @@ can follow everything of phase 1. It changes no data. Rules: `docs/frozen/SCMDB_
   `ACTIVE` for a moment, and that ended an open acquisition release although the version stayed the same.
 - **It stops**, without a change, when the import is not the one of 001 or 006 is already there.
 - **Way back:** `006_live_catalog_publication_v1.rollback.sql`, at any time. The active catalog stays.
+
+## 007 — LIVE and HOTFIX finds in one state
+
+`007_live_hotfix_sources_v1.sql` is a repository migration, not applied to any hosted database. It needs 004 and is
+independent of 006; both orders work. It lets a commit name `GAME_LOG_HOTFIX` as well as `GAME_LOG_LIVE`, stores what was
+named, and binds a pin to the content of the catalog. Contract: `BLUEPRINT_SYNC_V1.md`, section "LIVE and HOTFIX". It changes
+no stored entry, opens no release and moves no counter.
+
+- **Before:** run `007_live_hotfix_sources_v1.check.sql` (reads only). It must answer `BEFORE_007`.
+- **It stops**, without a change, when one of the three replaced functions is not the one of 004, when the rule of the
+  origin column differs, or when 007 is already there.
+- **After:** the check answers `AFTER_007`. Pins from before are answered with `CATALOG_MISMATCH` / `RELOAD`.
+- **Web:** the previous web version works with it, and the web of this commit works without it. The web text names HOTFIX, so
+  deploy that web after 007.
+- **Way back:** `007_live_hotfix_sources_v1.rollback.sql`, at any time and before the way back of 004. HOTFIX finds are
+  refused from then on. Entries from HOTFIX stay owned with their origin; none is renamed to LIVE. While one exists the
+  column rule keeps allowing both values and the check answers `BACK_WITH_HOTFIX`. 007 can be applied again.
+- To stop both sources at once without a way back: `SELECT private.blueprint_window_close();`.
+
+Tests: `tests/live-hotfix.test.mjs` (PGlite) and `tests/integration/live-hotfix/run.mjs` (HTTP); programs as in
+`tests/integration/blueprint-sync/README.md`. The desktop is simulated in both.
