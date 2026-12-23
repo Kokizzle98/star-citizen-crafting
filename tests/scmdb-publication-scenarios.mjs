@@ -445,6 +445,59 @@ export const scenarios = {
     assert.equal(await windowStatus(x), 'OPEN', 'the same version all the time')
   },
 
+  async 'SCMDB-006-04: content edited without the import belongs to no publication, before and after the next one'(x) {
+    const full = () => x.rpc('get_scmdb_live_publication_v1', { p_with_content: true })
+    const known = s => [s.publication_id, s.operation_id, s.content_sha256, s.source_revision]
+    const none = [null, null, null, null]
+    const named = (build, name) => state(`5.2.8-live.${build}`, { change: b => { if (b.source_guid === extra[0]) b.product_name = name } })
+    // Everything A ever recorded, without the payload of the way back.
+    const record = async id => (await x.sql(`SELECT to_jsonb(p) - 'previous_content' AS r FROM private.scmdb_publications p WHERE id = $1`, [id]))[0].r
+    const edits = {
+      'item document': d => x.sql(`UPDATE public.scmdb_fabricator_sources SET item_document = item_document || '{"edited": true}' WHERE dataset_id = $1`, [d]),
+      'catalog row': d => x.sql(`UPDATE public.scmdb_blueprint_catalog SET product_name = 'edited' WHERE dataset_id = $1
+        AND blueprint_id = (SELECT id FROM public.blueprints WHERE source_guid = $2)`, [d, extra[0]]),
+      'reward rows': d => x.sql(`UPDATE public.scmdb_blueprint_reward_sources SET contract_debug_name = 'edited' WHERE dataset_id = $1
+        AND source_contract_id = (SELECT min(source_contract_id) FROM public.scmdb_blueprint_reward_sources WHERE dataset_id = $1)`, [d]),
+    }
+    const cases = Object.entries(edits)
+    for (const [build, next, [what, edit]] of [...cases.map(c => [901, 901, c]), ...cases.map((c, i) => [902 + 2 * i, 903 + 2 * i, c])]) {
+      const label = `${what}, then ${next === build ? 'the same version' : 'a newer build'}`
+      const a = await direct(x, named(build, `A ${label}`))
+      const proof = await record(a.publication_id)
+      assert.equal((await status(x)).publication_id, a.publication_id)
+      await edit(a.dataset_id)
+      const edited = await full()
+      assert.deepEqual(known(edited), none, `${label}: status before B`)
+
+      const b = await direct(x, named(next, `B ${label}`))
+      assert.equal((await status(x)).publication_id, b.publication_id, `${label}: status after B`)
+      assert.equal((await record(b.publication_id)).previous_publication_id, null)
+
+      await restore(x, b)
+      const back = await full()
+      assert.deepEqual([back.version, back.content], [edited.version, edited.content], `${label}: the edit is kept`)
+      assert.deepEqual(known(back), none, `${label}: status after the way back`)
+      assert.deepEqual(await record(a.publication_id), proof, `${label}: the record of A`)
+      // A is not taken back over the edit either.
+      await assert.rejects(restore(x, a), /SCMDB_RESTORE_(REFUSED|CHANGED)/)
+    }
+
+    // Without an edit A is known again after the way back, also twice, and its own record says the same as before.
+    const a = await direct(x, named(908, 'A'))
+    const { returned_at: never, ...proof } = await record(a.publication_id)
+    assert.equal(never, null)
+    for (let i = 0; i < 2; i++) {
+      await restore(x, await direct(x, named(909, `B ${i}`)))
+      assert.equal((await status(x)).publication_id, a.publication_id)
+      const { returned_at: returned, ...now } = await record(a.publication_id)
+      assert.deepEqual(now, proof)
+      assert.ok(returned)
+    }
+    // An edit that comes only after the way back is noticed as well.
+    await edits['item document'](a.dataset_id)
+    assert.deepEqual(known(await status(x)), none)
+  },
+
   async 'SCMDB-006-03: an older revision of the same version stays out, whatever the commit times say'(x) {
     const version = '5.2.9-live.910'
     const change = b => { if (b.source_guid === extra[0]) b.product_name = 'Y' }
@@ -461,11 +514,11 @@ export const scenarios = {
     for (const retryRestored of [false, true]) await assert.rejects(run(x, c, { retryRestored }), /SCMDB_PUBLISH_STALE/)
     assert.equal(await footprint(x), before)
 
-    // The same content from the older revision is still only the same content, and B stays the newest.
-    const lines = []
-    assert.equal((await run(x, a, { report: l => lines.push(l) })).result, 'UNCHANGED')
-    assert.ok(lines.some(l => /older than the newest accepted one/.test(l)))
-    assert.equal(await head(), b.manifest.source_revision)
+    // SCMDB-006-05: the older revision is refused with the active content too, so no further target follows.
+    for (const retryRestored of [false, true]) await assert.rejects(run(x, a, { retryRestored }), error => error instanceof Refused && /SCMDB_PUBLISH_STALE/.test(error.message))
+    assert.deepEqual([await footprint(x), await head()], [before, b.manifest.source_revision])
+    // The newest one again is the allowed repeat.
+    assert.equal((await run(x, b)).result, 'UNCHANGED')
 
     // A rewritten history: neither before nor after B. The same version is refused, also with a later time.
     const other = 'f'.repeat(38)
@@ -476,7 +529,7 @@ export const scenarios = {
       return source
     }
     await assert.rejects(run(x, rewritten(version, 1, { change })), /SCMDB_PUBLISH_DIVERGED/)
-    assert.equal((await run(x, rewritten(version, 2))).result, 'UNCHANGED')
+    await assert.rejects(run(x, rewritten(version, 2)), /SCMDB_PUBLISH_DIVERGED/, 'the same content too')
     assert.deepEqual([await footprint(x), await head()], [before, b.manifest.source_revision])
 
     // A true successor of B with an earlier time than B is published.

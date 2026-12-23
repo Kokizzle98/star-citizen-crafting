@@ -100,6 +100,20 @@ test('the shared scenarios over HTTP', async t => {
     }
   })
 
+  await t.test('SCMDB-006-04: an edit that is still open when the next publication arrives does not become content of A', async () => {
+    const named = name => state('5.4.2-live.1120', { change: b => { if (b.source_guid === extra[0]) b.product_name = name } })
+    const a = await direct(x, named('A'))
+    const edit = await x.stack.transaction(`UPDATE public.scmdb_blueprint_catalog SET product_name = 'edited' WHERE dataset_id = $1
+      AND blueprint_id = (SELECT id FROM public.blueprints WHERE source_guid = $2)`, [a.dataset_id, extra[0]])
+    const waiting = direct(x, named('B'))
+    await new Promise(r => setTimeout(r, 1500))
+    await edit.end('COMMIT')
+    await restore(x, await waiting)
+    const back = await x.rpc('get_scmdb_live_publication_v1', { p_with_content: true })
+    assert.equal(back.content.catalog.p_blueprints.find(b => b.source_guid === extra[0]).product_name, 'edited')
+    assert.deepEqual([back.publication_id, back.operation_id, back.content_sha256], [null, null, null])
+  })
+
   await t.test('an answer that is really cut off on the way', async () => {
     x.stack.control.dropNext = 'publish_scmdb_live_v1'
     const lines = []
@@ -131,8 +145,8 @@ test('4.10.3 LIVE to the real next LIVE, with the program of the workflow', { sk
   t.after(() => rm(dir, { recursive: true, force: true }))
   await writeFile(path.join(dir, 'content.json'), next.content)
   await writeFile(path.join(dir, 'manifest.json'), JSON.stringify(next.manifest))
-  const program = () => new Promise(resolve => {
-    const child = spawn(process.execPath, [script, '--target', 'DEVELOP', '--dir', dir], { env: { PATH: process.env.PATH,
+  const program = (from = dir) => new Promise(resolve => {
+    const child = spawn(process.execPath, [script, '--target', 'DEVELOP', '--dir', from], { env: { PATH: process.env.PATH,
       SCMDB_TARGET_URL: x.stack.url, SCMDB_TARGET_KEY: x.stack.anonKey, SCMDB_PUBLISH_TOKEN: token,
       GITHUB_STEP_SUMMARY: path.join(dir, 'summary.md') } })
     let out = ''
@@ -181,6 +195,22 @@ test('4.10.3 LIVE to the real next LIVE, with the program of the workflow', { sk
   assert.match(second.out, /UNCHANGED/)
   assert.equal(await footprint(x), print)
   assert.match(await readFile(path.join(dir, 'summary.md'), 'utf8'), /## DEVELOP/)
+
+  await t.test('SCMDB-006-05: the same content of an older or a rewritten revision ends the job, so PRODUCTION does not start', async () => {
+    const other = await mkdtemp(path.join(tmpdir(), 'scmdb-publish-'))
+    t.after(() => rm(other, { recursive: true, force: true }))
+    await writeFile(path.join(other, 'content.json'), next.content)
+    for (const [source_revision, message] of [['0'.repeat(40), /FAILED: .*SCMDB_PUBLISH_STALE/], ['2'.repeat(40), /FAILED: .*SCMDB_PUBLISH_DIVERGED/]]) {
+      await writeFile(path.join(other, 'manifest.json'), JSON.stringify({ ...next.manifest, source_revision, source_history: [source_revision] }))
+      const { code, out } = await program(other)
+      assert.equal(code, 1, out)
+      assert.match(out, message)
+      assert.equal(await footprint(x), print)
+    }
+    began = performance.now()
+    assert.equal((await status(x)).source_revision, revision)
+    t.diagnostic(`status without content ${Math.round(performance.now() - began)} ms`)
+  })
 
   await t.test('correction at the same version, then a failed check goes back to it', async () => {
     const content = JSON.parse(next.content)

@@ -392,7 +392,9 @@ CREATE POLICY scmdb_fabricator_sources_read ON public.scmdb_fabricator_sources
 -- operation_id is chosen by the run that publishes: it proves whose publication
 -- this is, which a checksum cannot. stored_at and stored_sha256 are the
 -- dataset's updated_at and the checksum of what the tables held right after the
--- write: a later import or edit of the same dataset differs from them.
+-- write: a later import or edit of the same dataset differs from them. Neither is
+-- ever changed. returned_at is the dataset's updated_at of the last way back that
+-- made this publication the active one again.
 -- ---------------------------------------------------------------------------
 CREATE TABLE private.scmdb_publications (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -405,6 +407,7 @@ CREATE TABLE private.scmdb_publications (
   published_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   stored_at timestamptz NOT NULL,
   stored_sha256 text NOT NULL,
+  returned_at timestamptz,
   previous_publication_id bigint,
   previous_content jsonb,
   restored_at timestamptz,
@@ -525,32 +528,39 @@ BEGIN
 END;
 $$;
 
--- The same lock as in the import, taken first: one publication at a time.
+-- The same lock as in the import, taken first: one publication at a time. The
+-- tables may also be written without the import and its lock (service_role), so
+-- nobody changes them between the comparison and the write.
 CREATE FUNCTION private.scmdb_publication_lock() RETURNS void
-LANGUAGE sql SET search_path = '' AS $$
-  SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('scmdb_blueprint_catalog:SCMDB:LIVE', 0))
+LANGUAGE plpgsql SET search_path = '' AS $$
+BEGIN
+  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('scmdb_blueprint_catalog:SCMDB:LIVE', 0));
+  LOCK TABLE public.scmdb_blueprint_datasets, public.scmdb_blueprint_catalog, public.scmdb_blueprint_reward_sources,
+    public.scmdb_fabricator_sources IN SHARE ROW EXCLUSIVE MODE;
+END;
+$$;
+
+CREATE FUNCTION private.scmdb_stored_sha256(p_dataset uuid) RETURNS text
+LANGUAGE sql STABLE SET search_path = '' AS $$
+  SELECT pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(private.scmdb_content(p_dataset)::text, 'UTF8')), 'hex')
 $$;
 
 -- The publication whose content is the active one. No row when the active
--- dataset was written by anything else since, such as a direct import of the
--- same version.
+-- dataset was written by anything else since: a direct import of the same version
+-- changes updated_at, an edit of a single row or document only the checksum.
 CREATE FUNCTION private.scmdb_active_publication() RETURNS SETOF private.scmdb_publications
 LANGUAGE sql STABLE SET search_path = '' AS $$
   SELECT l.* FROM public.scmdb_blueprint_datasets d
   CROSS JOIN LATERAL (SELECT p.* FROM private.scmdb_publications p
     WHERE p.dataset_id = d.id AND p.restored_at IS NULL ORDER BY p.id DESC LIMIT 1) l
-  WHERE d.source = 'SCMDB' AND d.channel = 'LIVE' AND d.status = 'ACTIVE' AND l.stored_at = d.updated_at
+  WHERE d.source = 'SCMDB' AND d.channel = 'LIVE' AND d.status = 'ACTIVE'
+    AND coalesce(l.returned_at, l.stored_at) = d.updated_at AND l.stored_sha256 = private.scmdb_stored_sha256(d.id)
 $$;
 
 CREATE FUNCTION private.scmdb_source_accept(p_history text[]) RETURNS void
 LANGUAGE sql SET search_path = '' AS $$
   INSERT INTO private.scmdb_source_head (revision, history) VALUES (p_history[1], p_history)
   ON CONFLICT (singleton) DO UPDATE SET revision = EXCLUDED.revision, history = EXCLUDED.history, accepted_at = clock_timestamp()
-$$;
-
-CREATE FUNCTION private.scmdb_stored_sha256(p_dataset uuid) RETURNS text
-LANGUAGE sql STABLE SET search_path = '' AS $$
-  SELECT pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(private.scmdb_content(p_dataset)::text, 'UTF8')), 'hex')
 $$;
 
 -- ---------------------------------------------------------------------------
@@ -660,20 +670,23 @@ BEGIN
     WHEN p_source_revision = ANY (v_head.history) THEN 'OLDER'
     WHEN v_head.revision = ANY (p_source_history) THEN 'NEWER'
     ELSE 'DIVERGED' END;
+  -- Both also for the same content: a run that ends well lets the next target follow.
+  IF v_source = 'OLDER' THEN
+    RAISE EXCEPTION 'SCMDB_PUBLISH_STALE' USING ERRCODE = '22023';
+  END IF;
+  -- The source history was rewritten. Only a newer build proves newer data then.
+  IF v_source = 'DIVERGED' AND v_version = v_active.version THEN
+    RAISE EXCEPTION 'SCMDB_PUBLISH_DIVERGED' USING ERRCODE = '22023';
+  END IF;
   v_before := private.scmdb_content(v_active.id);
 
-  -- The same content is never written again, whatever its source revision. A
-  -- newer revision is remembered all the same.
+  -- The same content is never written again. A newer revision is remembered all the same.
   IF v_before = v_content THEN
     IF v_source IN ('FIRST', 'NEWER') THEN
       PERFORM private.scmdb_source_accept(p_source_history);
     END IF;
     RETURN pg_catalog.jsonb_build_object('result', 'UNCHANGED', 'dataset_id', v_active.id, 'version', v_version,
       'publication_id', v_last.id, 'operation_id', v_last.operation_id, 'source', v_source);
-  END IF;
-
-  IF v_source = 'OLDER' THEN
-    RAISE EXCEPTION 'SCMDB_PUBLISH_STALE' USING ERRCODE = '22023';
   END IF;
 
   IF v_active.id IS NOT NULL THEN
@@ -686,10 +699,6 @@ BEGIN
     IF v_version <> v_active.version AND pg_catalog.split_part(v_version, '-live.', 2)::bigint
         = pg_catalog.split_part(v_active.version, '-live.', 2)::bigint THEN
       RAISE EXCEPTION 'SCMDB_PUBLISH_INCONSISTENT' USING ERRCODE = '22023';
-    END IF;
-    -- The source history was rewritten. Only a newer build proves newer data then.
-    IF v_source = 'DIVERGED' AND v_version = v_active.version THEN
-      RAISE EXCEPTION 'SCMDB_PUBLISH_DIVERGED' USING ERRCODE = '22023';
     END IF;
     -- Fewer than half of the blueprints or rewards is a cut-off source, not a
     -- game change. Every smaller difference is a regular one.
@@ -730,9 +739,6 @@ DECLARE
 BEGIN
   PERFORM private.scmdb_publisher_check();
   PERFORM private.scmdb_publication_lock();
-  -- service_role may also write these tables without the import and its lock.
-  LOCK TABLE public.scmdb_blueprint_datasets, public.scmdb_blueprint_catalog, public.scmdb_blueprint_reward_sources
-    IN SHARE ROW EXCLUSIVE MODE;
   SELECT * INTO v_publication FROM private.scmdb_publications p ORDER BY p.id DESC LIMIT 1 FOR UPDATE;
   IF v_publication.id IS DISTINCT FROM p_publication_id
     OR v_publication.operation_id IS DISTINCT FROM p_operation_id OR v_publication.restored_at IS NOT NULL
@@ -741,17 +747,16 @@ BEGIN
       WHERE d.id = v_publication.dataset_id AND d.status = 'ACTIVE') THEN
     RAISE EXCEPTION 'SCMDB_RESTORE_REFUSED' USING ERRCODE = '22023';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM private.scmdb_active_publication() a WHERE a.id = v_publication.id)
-    OR private.scmdb_stored_sha256(v_publication.dataset_id) IS DISTINCT FROM v_publication.stored_sha256 THEN
+  IF NOT EXISTS (SELECT 1 FROM private.scmdb_active_publication() a WHERE a.id = v_publication.id) THEN
     RAISE EXCEPTION 'SCMDB_RESTORE_CHANGED' USING ERRCODE = '22023';
   END IF;
   v_id := private.scmdb_activate(v_publication.previous_content);
   UPDATE private.scmdb_publications SET restored_at = pg_catalog.clock_timestamp(),
     restore_reason = pg_catalog.left(p_reason, 500), previous_content = NULL WHERE id = v_publication.id;
-  -- What was active before is active again, so its publication is the active one again.
-  UPDATE private.scmdb_publications SET stored_sha256 = private.scmdb_stored_sha256(v_id),
-    stored_at = (SELECT d.updated_at FROM public.scmdb_blueprint_datasets d WHERE d.id = v_id)
-  WHERE id = v_publication.previous_publication_id;
+  -- What was active before is active again. Its publication is the active one again only if it
+  -- was that before and the content is still the one it wrote; its own record stays as it is.
+  UPDATE private.scmdb_publications SET returned_at = (SELECT d.updated_at FROM public.scmdb_blueprint_datasets d WHERE d.id = v_id)
+  WHERE id = v_publication.previous_publication_id AND dataset_id = v_id AND stored_sha256 = private.scmdb_stored_sha256(v_id);
   RETURN pg_catalog.jsonb_build_object('result', 'RESTORED', 'dataset_id', v_id,
     'version', (SELECT d.version FROM public.scmdb_blueprint_datasets d WHERE d.id = v_id));
 END;

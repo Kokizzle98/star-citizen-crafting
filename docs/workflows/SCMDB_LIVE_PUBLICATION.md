@@ -38,8 +38,8 @@ The job summary names the cause. The last consistent state stays active.
 | Message | Meaning | Action |
 | --- | --- | --- |
 | `Source refused` | the source is incomplete or contradictory | none; the next run tries again |
-| `SCMDB_PUBLISH_STALE` | the source is older than the active data or than the newest revision seen, for example an old run started again | none |
-| `SCMDB_PUBLISH_DIVERGED` | the history of the source was rewritten and the version is the same | "Rewritten source history" below |
+| `SCMDB_PUBLISH_STALE` | the source is older than the active data or than the newest revision seen, also with the same content, for example an old run started again | none |
+| `SCMDB_PUBLISH_DIVERGED` | the history of the source was rewritten and the version is the same, also with the same content | "Rewritten source history" below |
 | `SCMDB_PUBLISH_INCOMPLETE` | more than half of the blueprints or rewards are missing | look at the source |
 | `SCMDB_PUBLISH_CHECK_FAILED` | the check found a difference or could not read the content; the last state is restored and was read back | find the cause, then as in the next line |
 | `SCMDB_PUBLISH_RESTORED_BEFORE` | exactly this content was taken back earlier | after the cause is clear, start by hand with `retry_restored` |
@@ -64,8 +64,8 @@ as it is; whoever changed it decides.
 ### Rewritten source history
 
 `private.scmdb_source_head` holds the newest accepted source revision and its ancestors. If SCMDB_DATA rewrites its history, a
-new revision is no longer a descendant. The active data stays, unchanged content stays green with a note, and the next newer
-game build is accepted without help. To accept a correction of the active version earlier, compare the new revision with the
+new revision is no longer a descendant. The active data stays, every run for the active version fails, also with
+unchanged content, and the next newer game build is accepted without help. To accept the new line earlier, compare the new revision with the
 active data and then, as the database owner: `DELETE FROM private.scmdb_source_head;`. The next run sets it again. Until then only
 an older build is refused, so do not start an old run again.
 

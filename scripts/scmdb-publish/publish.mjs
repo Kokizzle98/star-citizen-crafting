@@ -107,10 +107,6 @@ export async function publish({ rpc, target, content, manifest, retryRestored = 
     }
   }
 
-  if (answer.result === 'UNCHANGED' && ['OLDER', 'DIVERGED'].includes(answer.source)) {
-    report(`Note: this source revision is ${answer.source === 'OLDER' ? 'older than' : 'not a descendant of'} the newest accepted one; the content is the same`)
-  }
-
   let cause, state
   try {
     state = await read(true)

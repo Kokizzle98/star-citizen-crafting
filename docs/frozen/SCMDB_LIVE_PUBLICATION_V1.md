@@ -34,9 +34,9 @@ other table, any other data area of the mirror, PTU data, or a manual write by a
 - **SLP-03 Unchanged data is not written.** Changes are found by comparing the content, not by version or row count. A
   newer source revision with the same content is remembered, the content is not activated again.
 - **SLP-04 Never backwards.** Runs are serialized. An older build is refused, and so is every ancestor of the newest source
-  revision accepted so far, also one whose content was unchanged or was taken back later. The order comes from the Git
+  revision accepted so far, also one whose content is the active one, was unchanged or was taken back later. The order comes from the Git
   ancestry, never from commit times. A revision that is neither an ancestor nor a descendant (rewritten source history) is
-  refused for the active version; only a newer build is accepted from it, and its line counts from then on. For the
+  refused for the active version, also with the same content; only a newer build is accepted from it, and its line counts from then on. For the
   active version the database owner decides.
 - **SLP-05 Fail closed.** A missing LIVE, missing or mixed files, an empty dataset, a repeated GUID, an unresolved reference
   or a wrong checksum leaves the last consistent state in place. A content with fewer than half of the active blueprints
@@ -47,7 +47,8 @@ other table, any other data area of the mirror, PTU data, or a manual write by a
   the previous content was read back completely and is equal. Without that proof the run ends as UNKNOWN. A state of
   another run, or data this run has not written, is never taken back. Each run has its own operation ID, stored with its
   publication: the same content alone proves no authorship. Under the lock of the import the database also checks that the
-  dataset is unchanged since that publication; after a direct import or an edit it refuses the way back. Production never follows any of these ends. The same
+  dataset is unchanged since that publication; after a direct import or an edit it refuses the way back. Content that was
+  edited since belongs to no publication, neither in the status nor as the predecessor of the next one. Production never follows any of these ends. The same
   content is not published again until someone asks for it.
 - **SLP-08 Identity.** A blueprint is identified by source and GUID, never by name. A GUID that vanishes leaves the current
   offer; its internal ID, ownership and history stay. If it returns, it has the same internal ID.
