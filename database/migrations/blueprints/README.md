@@ -197,12 +197,16 @@ can follow everything of phase 1. It changes no data. Rules: `docs/frozen/SCMDB_
 | Function | Caller | Behaviour |
 | --- | --- | --- |
 | `get_scmdb_live_publication_v1(p_with_content)` | workflow with the token | the active dataset and its last publication, on request the complete stored content |
-| `publish_scmdb_live_v1(...)` | workflow with the token | checks one complete LIVE content, activates it through `sync_scmdb_blueprint_catalog` and compares the tables with it, all in one transaction; the same content is not written again |
-| `restore_scmdb_live_v1(p_publication_id, p_reason)` | workflow with the token | takes back exactly the newest publication |
+| `publish_scmdb_live_v1(...)` | workflow with the token | checks one complete LIVE content, activates it through `sync_scmdb_blueprint_catalog` and compares the tables with it, all in one transaction; the same content is not written again; takes the ancestry of the source revision and the operation ID of the run |
+| `restore_scmdb_live_v1(p_publication_id, p_operation_id, p_reason)` | workflow with the token | takes back exactly the newest publication, only for the operation that wrote it and only while the tables still hold what it wrote |
 | `private.scmdb_publisher_set(target, sha256)` | database owner | enters, replaces or withdraws (`NULL`) the token |
 
 - The three functions are executable for `anon`, the role of the publishable key. Without the header
   `x-vector-publish-token` whose SHA-256 is stored they refuse before anything else.
+- A direct import with `sync_scmdb_blueprint_catalog` stays possible for `service_role`. It makes no publication record; from
+  then on the publication fields of the status are null and the way back refuses with `SCMDB_RESTORE_CHANGED`.
+- `private.scmdb_source_head` holds the newest accepted source revision with its ancestors; it moves on unchanged content too
+  and does not go back with a restore.
 - `scmdb_fabricator_sources` holds the two documents the Fabricator reads, for the ACTIVE dataset only; readable when signed in.
 - One line of `sync_scmdb_blueprint_catalog` changes: a correction of the ACTIVE dataset keeps its status. Before, it left
   `ACTIVE` for a moment, and that ended an open acquisition release although the version stayed the same.

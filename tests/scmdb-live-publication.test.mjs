@@ -13,7 +13,7 @@ import {
   syncWindowMigration, verificationMigration,
 } from './blueprint-sync-fixture.mjs'
 import { helpers } from './blueprint-sync-scenarios.mjs'
-import { run, scenarios, setToken, state, status, token } from './scmdb-publication-scenarios.mjs'
+import { restore, run, scenarios, setToken, state, status, token } from './scmdb-publication-scenarios.mjs'
 
 const drivers = []
 async function start(migrations) {
@@ -49,7 +49,7 @@ test('006 needs only 001, and phase 1 can follow it; the first publication can b
   const x = await start([publicationMigration])
   const source = state('9.9.10-live.2')
   assert.equal((await run(x, source)).result, 'PUBLISHED')
-  await x.rpc('restore_scmdb_live_v1', { p_publication_id: (await status(x)).publication_id, p_reason: 'test' })
+  await restore(x, await status(x))
   assert.deepEqual([(await status(x)).version, (await status(x)).publication_id], [liveVersion, null])
   assert.equal((await x.sql('SELECT count(*)::int AS n FROM public.scmdb_fabricator_sources'))[0].n, 0)
   for (const migration of [syncMigration, syncSwitchMigration, syncWindowMigration, verificationMigration, createPlayerMigration]) {
@@ -80,7 +80,7 @@ test('prepare: everything comes from one LIVE revision, PTU is only noted', asyn
   const source = fileURLToPath(new URL('../data/scmdb', import.meta.url))
   const manifest = JSON.parse(await readFile(path.join(source, 'latest.json'), 'utf8'))
   const names = Object.values(manifest.channels.live.files)
-  const options = { revision: 'b'.repeat(40), committedAt: '2026-01-01T00:00:00Z' }
+  const options = { revision: 'b'.repeat(40), history: ['b'.repeat(40), 'a'.repeat(40)], committedAt: '2026-01-01T00:00:00Z' }
   const folder = async edit => {
     const dir = await mkdtemp(path.join(tmpdir(), 'scmdb-prepare-'))
     t.after(() => rm(dir, { recursive: true, force: true }))
@@ -111,6 +111,10 @@ test('prepare: everything comes from one LIVE revision, PTU is only noted', asyn
     await assert.rejects(prepareContent({ sourceDir: await folder(edit), ...options }), undefined, name)
   }
   await assert.rejects(prepareContent({ sourceDir: source, ...options, revision: 'main' }), /REVISION_INVALID/)
+  assert.deepEqual(full.manifest.source_history, options.history)
+  for (const history of [undefined, [], ['a'.repeat(40)], ['b'.repeat(40), 'x']]) {
+    await assert.rejects(prepareContent({ sourceDir: source, ...options, history }), /HISTORY_INVALID/)
+  }
 })
 
 test('client: only an answer of the database counts as a refusal', async () => {

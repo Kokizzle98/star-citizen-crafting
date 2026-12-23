@@ -5,7 +5,7 @@
 // `x.rpc(name, args, token)` calls like the workflow, `x.sql` is the superuser.
 
 import assert from 'node:assert/strict'
-import { createHash, randomBytes } from 'node:crypto'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { serializeSyncPayload } from '../scripts/scmdb-publish/payload-hash.mjs'
 import { prepareContent } from '../scripts/scmdb-publish/prepare.mjs'
@@ -16,7 +16,7 @@ export const token = randomBytes(32).toString('base64url')
 export const setToken = `SELECT private.scmdb_publisher_set('DEVELOP', '${createHash('sha256').update(token).digest('hex')}')`
 
 const mirror = JSON.parse((await prepareContent({
-  sourceDir: fileURLToPath(new URL('../data/scmdb', import.meta.url)), revision: 'a'.repeat(40), committedAt: '2026-01-01T00:00:00Z',
+  sourceDir: fileURLToPath(new URL('../data/scmdb', import.meta.url)), revision: 'a'.repeat(40), history: ['a'.repeat(40)], committedAt: '2026-01-01T00:00:00Z',
 })).content)
 
 /** The first contracts of the real mirror with everything they refer to; small and complete. */
@@ -36,7 +36,7 @@ const revisionOf = n => n.toString(16).padStart(40, '0')
 let committed = 0
 
 /** One small source state. `drop`: GUIDs that vanished; `change`: edits of catalog rows. */
-export function state(version, { drop = [], change = () => {}, revision = ++committed } = {}) {
+export function state(version, { drop = [], change = () => {}, revision = ++committed, ...source } = {}) {
   const blueprints = structuredClone(mirror.catalog.p_blueprints.filter(b => base.guids.has(b.source_guid) && !drop.includes(b.source_guid)))
   blueprints.forEach(change)
   const rewards = base.rewards
@@ -58,23 +58,31 @@ export function state(version, { drop = [], change = () => {}, revision = ++comm
       items: { ...documents.items, version, items: documents.items.items.slice(0, 5) },
     },
   }
-  return prepared(content, revision)
+  return prepared(content, revision, source)
 }
 
-/** Any content in the form of prepare.mjs. A higher `revision` is a later commit. */
-export function prepared(content, revision = ++committed) {
+/**
+ * Any content in the form of prepare.mjs. The commits form one line, so a higher `revision` is a later commit;
+ * `history` and `committedAt` replace its ancestors and its time.
+ */
+export function prepared(content, revision = ++committed, { history, committedAt } = {}) {
   const { bytes, sha256 } = serializeSyncPayload(content)
   return { content: bytes, manifest: {
     version: content.catalog.p_version, content_sha256: sha256, source_revision: revisionOf(revision),
-    source_committed_at: new Date(Date.UTC(2026, 0, 1) + revision * 1000).toISOString(),
+    source_history: history ?? Array.from({ length: revision }, (_, i) => revisionOf(revision - i)),
+    source_committed_at: committedAt ?? new Date(Date.UTC(2026, 0, 1) + revision * 1000).toISOString(),
   } }
 }
 
 export const run = (x, source, options = {}) =>
   publish({ rpc: x.rpc, target: 'DEVELOP', waits: [1, 1, 1], ...source, ...options })
-export const direct = (x, { content, manifest }, retry = false, key) => x.rpc('publish_scmdb_live_v1', {
+export const direct = (x, { content, manifest }, retry = false, key, operation = randomUUID()) => x.rpc('publish_scmdb_live_v1', {
   p_content: content.toString('utf8'), p_content_sha256: manifest.content_sha256, p_source_revision: manifest.source_revision,
-  p_source_committed_at: manifest.source_committed_at, p_retry_restored: retry }, key)
+  p_source_committed_at: manifest.source_committed_at, p_source_history: manifest.source_history, p_operation_id: operation,
+  p_retry_restored: retry }, key)
+/** Takes the active publication back, as the run that wrote it. */
+export const restore = async (x, { publication_id: id, operation_id: operation }) =>
+  x.rpc('restore_scmdb_live_v1', { p_publication_id: id, p_operation_id: operation, p_reason: 'test' })
 export const status = x => x.rpc('get_scmdb_live_publication_v1', { p_with_content: false })
 
 /** Everything a publication may touch, as one comparable value; `xmin` shows a write of the same value too. */
@@ -97,13 +105,13 @@ export const scenarios = {
     for (const wrong of [null, '', 'x', `${token}x`]) {
       await assert.rejects(x.rpc('get_scmdb_live_publication_v1', { p_with_content: false }, wrong), /SCMDB_PUBLISH_NOT_ALLOWED/)
       await assert.rejects(direct(x, source, false, wrong), /SCMDB_PUBLISH_NOT_ALLOWED/)
-      await assert.rejects(x.rpc('restore_scmdb_live_v1', { p_publication_id: 1, p_reason: 'x' }, wrong), /SCMDB_PUBLISH_NOT_ALLOWED/)
+      await assert.rejects(x.rpc('restore_scmdb_live_v1', { p_publication_id: 1, p_operation_id: randomUUID(), p_reason: 'x' }, wrong), /SCMDB_PUBLISH_NOT_ALLOWED/)
     }
     await assert.rejects(run(x, source, { target: 'PRODUCTION' }), /SCMDB_PUBLISH_WRONG_TARGET/)
     assert.equal(await footprint(x), before)
     const [rights] = await x.sql(`SELECT
-      has_function_privilege('authenticated', 'public.publish_scmdb_live_v1(text, text, text, timestamptz, boolean)', 'EXECUTE') AS a,
-      has_function_privilege('service_role', 'public.publish_scmdb_live_v1(text, text, text, timestamptz, boolean)', 'EXECUTE') AS s,
+      has_function_privilege('authenticated', 'public.publish_scmdb_live_v1(text, text, text, timestamptz, text[], uuid, boolean)', 'EXECUTE') AS a,
+      has_function_privilege('service_role', 'public.publish_scmdb_live_v1(text, text, text, timestamptz, text[], uuid, boolean)', 'EXECUTE') AS s,
       has_function_privilege('anon', 'private.scmdb_activate(jsonb)', 'EXECUTE') AS i,
       has_function_privilege('anon', 'private.scmdb_publisher_set(text, text)', 'EXECUTE') AS t,
       has_table_privilege('anon', 'public.scmdb_fabricator_sources', 'SELECT') AS n,
@@ -272,16 +280,17 @@ export const scenarios = {
     await assert.rejects(run(x, source), /SCMDB_PUBLISH_RESTORED_BEFORE/)
     assert.equal(await content(), before)
     assert.equal((await run(x, source, { retryRestored: true })).result, 'PUBLISHED')
-    const { publication_id: id } = await status(x)
-    await assert.rejects(x.rpc('restore_scmdb_live_v1', { p_publication_id: id - 1, p_reason: 'x' }), /SCMDB_RESTORE_REFUSED/)
+    const { publication_id: id, operation_id: operation } = await status(x)
+    await assert.rejects(restore(x, { publication_id: id - 1, operation_id: operation }), /SCMDB_RESTORE_REFUSED/)
     // A failed check of data that a later run has replaced does not undo the later run.
+    const early = state('5.2.0-live.750')
     const later = state('5.2.1-live.800')
     let reads = 0
     const overtaken = async (name, args) => {
       if (args.p_with_content && ++reads === 2) await direct(x, later)
       return x.rpc(name, args)
     }
-    await assert.rejects(run(x, state('5.2.0-live.750'), { rpc: overtaken }), /SCMDB_PUBLISH_OVERTAKEN/)
+    await assert.rejects(run(x, early, { rpc: overtaken }), /SCMDB_PUBLISH_OVERTAKEN/)
     assert.equal((await status(x)).version, '5.2.1-live.800')
   },
 
@@ -318,15 +327,16 @@ export const scenarios = {
         : error instanceof Unknown && /NOT restored/.test(error.message))
       if (how === 'before') {
         // The named publication can still be taken back afterwards.
-        await x.rpc(RESTORE, { p_publication_id: (await status(x)).publication_id, p_reason: 'test' })
+        await restore(x, await status(x))
       }
       assert.equal(await full(), start)
     }
 
     // A newer run in between is left as it is.
+    const slower = state('5.2.2-live.840', { drop: [extra[0]] })
     const newer = state('5.2.3-live.850', { drop: [extra[1]] })
     let reads = 0
-    await assert.rejects(run(x, state('5.2.2-live.840', { drop: [extra[0]] }), { ...once, rpc: async (name, args) => {
+    await assert.rejects(run(x, slower, { ...once, rpc: async (name, args) => {
       if (args.p_with_content && ++reads === 2) { await direct(x, newer); throw new Unclear('synthetic') }
       assert.notEqual(name, RESTORE)
       return x.rpc(name, args)
@@ -336,10 +346,167 @@ export const scenarios = {
     await direct(x, state('5.2.4-live.860'))
   },
 
+  async 'SCMDB-006-01: the request is lost, another caller publishes the same content, the check fails: it stays'(x) {
+    const version = '5.2.5-live.870'
+    for (const moment of ['before the state is read', 'before the repeat']) {
+      const source = state(version, { change: b => { if (b.source_guid === extra[0]) b.product_name = moment } })
+      const other = randomUUID()
+      let publishes = 0, reads = 0
+      const rpc = async (name, args) => {
+        if (name === 'publish_scmdb_live_v1') {
+          publishes++
+          if (publishes === (moment === 'before the repeat' ? 2 : 1)) await direct(x, source, false, undefined, other)
+          if (publishes === 1) throw new Unclear('synthetic')
+        }
+        if (args.p_with_content && ++reads > 1) throw new Unclear('synthetic')
+        assert.notEqual(name, 'restore_scmdb_live_v1', moment)
+        return x.rpc(name, args)
+      }
+      await assert.rejects(run(x, source, { rpc }), error => error instanceof Unknown && /takes nothing back/.test(error.message))
+      const now = await status(x)
+      assert.deepEqual([now.operation_id, now.content_sha256], [other, source.manifest.content_sha256])
+      // Not even its number is enough without the operation that wrote it.
+      const before = await footprint(x)
+      await assert.rejects(restore(x, { ...now, operation_id: randomUUID() }), /SCMDB_RESTORE_REFUSED/)
+      assert.equal(await footprint(x), before)
+    }
+  },
+
+  async 'a repeated request of the same operation never writes twice, whatever happened in between'(x) {
+    const source = state('5.2.6-live.880')
+    const operation = randomUUID()
+    const send = (s = source, retry = false) => direct(x, s, retry, undefined, operation)
+    const first = await send()
+    const print = await footprint(x)
+    const again = await send()
+    assert.deepEqual([again.result, again.publication_id], ['PUBLISHED', first.publication_id])
+    await assert.rejects(send(state('5.2.7-live.890')), /SCMDB_PUBLISH_INVALID/)
+    assert.equal(await footprint(x), print)
+    await restore(x, first)
+    const restored = await footprint(x)
+    await assert.rejects(send(source, true), /SCMDB_PUBLISH_RESTORED_BEFORE/)
+    assert.equal(await footprint(x), restored)
+  },
+
+  async 'SCMDB-006-02: a direct import of the same version after the publication is never taken back'(x) {
+    await openRelease(x.sql)
+    const full = () => x.rpc('get_scmdb_live_publication_v1', { p_with_content: true })
+    const names = ['p_source', 'p_channel', 'p_version', 'p_catalog_source_file', 'p_reward_source_file', 'p_blueprint_total', 'p_blueprint_valid',
+      'p_blueprint_review_required', 'p_reward_total', 'p_duplicate_source_rows', 'p_blueprints', 'p_rewards']
+    // The approved manual way: the import itself, as service_role.
+    const importDirectly = c => x.sql(`WITH r AS (SELECT set_config('role', 'service_role', true)) SELECT public.sync_scmdb_blueprint_catalog(
+      ${names.map((n, i) => `$${i + 1}${n.endsWith('s') && i > 9 ? '::jsonb' : ''}`).join(', ')}) FROM r`,
+    names.map((n, i) => i > 9 ? JSON.stringify(c[n]) : c[n]))
+    const named = name => b => { if (b.source_guid === extra[0]) b.product_name = name }
+    const version = '5.2.8-live.900'
+    const publicationA = state(version, { change: named('A') })
+    await run(x, publicationA)
+    const a = await status(x)
+    await openRelease(x.sql)
+
+    const b = await direct(x, state(version, { change: named('B') }))
+    const content = JSON.parse(state(version, { change: named('imported') }).content).catalog
+    await importDirectly(content)
+    const imported = await footprint(x)
+    await assert.rejects(restore(x, b), /SCMDB_RESTORE_CHANGED/)
+    assert.equal(await footprint(x), imported)
+    const now = await full()
+    assert.deepEqual([now.dataset_id, now.publication_id, now.operation_id, now.content_sha256], [b.dataset_id, null, null, null],
+      'no longer reported as the content of B')
+    assert.equal(now.content.catalog.p_blueprints.find(r => r.source_guid === extra[0]).product_name, 'imported')
+
+    // The content of B once more, but written by the import: still not the write of B.
+    await importDirectly(JSON.parse(state(version, { change: named('B') }).content).catalog)
+    await assert.rejects(restore(x, b), /SCMDB_RESTORE_CHANGED/)
+
+    // The same inside a run: the import comes between its write and its check.
+    let reads = 0
+    await assert.rejects(run(x, state(version, { change: named('C') }), { rpc: async (name, args) => {
+      if (args.p_with_content && ++reads === 2) { await importDirectly(content); throw new Unclear('synthetic') }
+      assert.notEqual(name, 'restore_scmdb_live_v1')
+      return x.rpc(name, args)
+    }, waits: [] }), /SCMDB_PUBLISH_OVERTAKEN/)
+    assert.equal((await full()).content.catalog.p_blueprints.find(r => r.source_guid === extra[0]).product_name, 'imported')
+
+    // A row edited without the import is found by the checksum.
+    const d = await direct(x, state(version, { change: named('D') }))
+    await x.sql(`UPDATE public.scmdb_blueprint_catalog SET product_name = 'edited' WHERE dataset_id = $1
+      AND blueprint_id = (SELECT id FROM public.blueprints WHERE source_guid = $2)`, [d.dataset_id, extra[0]])
+    await assert.rejects(restore(x, d), /SCMDB_RESTORE_CHANGED/)
+
+    // Without a foreign write the way back works, and what was active before is a known publication again.
+    await direct(x, publicationA).then(() => assert.fail('older revision'), error => assert.match(error.message, /STALE/))
+    const e = await direct(x, state(version, { change: named('E') }))
+    const f = await direct(x, state(version, { change: named('F') }))
+    await restore(x, f)
+    const back = await status(x)
+    assert.deepEqual([back.publication_id, back.operation_id], [e.publication_id, e.operation_id])
+    assert.notEqual(back.publication_id, a.publication_id)
+    assert.equal(await windowStatus(x), 'OPEN', 'the same version all the time')
+  },
+
+  async 'SCMDB-006-03: an older revision of the same version stays out, whatever the commit times say'(x) {
+    const version = '5.2.9-live.910'
+    const change = b => { if (b.source_guid === extra[0]) b.product_name = 'Y' }
+    const head = async () => (await x.sql('SELECT revision FROM private.scmdb_source_head'))[0].revision
+    const a = state(version)
+    // C lies between A and B, but its commit time is later than that of both.
+    const c = state(version, { change, committedAt: '2026-06-01T00:00:00Z' })
+    const b = state(version, { committedAt: '2025-06-01T00:00:00Z' })
+    assert.equal((await run(x, a)).result, 'PUBLISHED')
+    const before = await footprint(x)
+    assert.equal((await run(x, b)).result, 'UNCHANGED')
+    assert.equal(await footprint(x), before, 'X is not activated again')
+    assert.equal(await head(), b.manifest.source_revision, 'but B is known')
+    for (const retryRestored of [false, true]) await assert.rejects(run(x, c, { retryRestored }), /SCMDB_PUBLISH_STALE/)
+    assert.equal(await footprint(x), before)
+
+    // The same content from the older revision is still only the same content, and B stays the newest.
+    const lines = []
+    assert.equal((await run(x, a, { report: l => lines.push(l) })).result, 'UNCHANGED')
+    assert.ok(lines.some(l => /older than the newest accepted one/.test(l)))
+    assert.equal(await head(), b.manifest.source_revision)
+
+    // A rewritten history: neither before nor after B. The same version is refused, also with a later time.
+    const other = 'f'.repeat(38)
+    const rewritten = (v, n, options) => {
+      const source = state(v, options)
+      const own = [`${other}0${n}`, `${other}00`]
+      Object.assign(source.manifest, { source_revision: own[0], source_history: own, source_committed_at: '2026-07-01T00:00:00Z' })
+      return source
+    }
+    await assert.rejects(run(x, rewritten(version, 1, { change })), /SCMDB_PUBLISH_DIVERGED/)
+    assert.equal((await run(x, rewritten(version, 2))).result, 'UNCHANGED')
+    assert.deepEqual([await footprint(x), await head()], [before, b.manifest.source_revision])
+
+    // A true successor of B with an earlier time than B is published.
+    const d = state(version, { change, committedAt: '2025-01-01T00:00:00Z' })
+    assert.equal((await run(x, d)).result, 'PUBLISHED')
+    // A newer build is newer data also after a rewrite. From then on the new line counts, the old one does not.
+    assert.equal((await run(x, rewritten('5.2.9-live.920', 3))).result, 'PUBLISHED')
+    assert.equal(await head(), `${other}03`)
+    await assert.rejects(run(x, state('5.2.9-live.920', { change })), /SCMDB_PUBLISH_DIVERGED/)
+
+    // The way back takes the content back, not the knowledge of what is newest.
+    const e = rewritten('5.2.9-live.930', 4)
+    e.manifest.source_history.splice(1, 0, `${other}03`)
+    await direct(x, e)
+    await restore(x, await status(x))
+    assert.deepEqual([(await status(x)).version, await head()], ['5.2.9-live.920', `${other}04`])
+
+    const good = state('5.2.10-live.940')
+    for (const source_history of [null, [], [good.manifest.source_revision, 'main'], [b.manifest.source_revision, good.manifest.source_revision]]) {
+      await assert.rejects(direct(x, { ...good, manifest: { ...good.manifest, source_history } }), /SCMDB_PUBLISH_INVALID/)
+    }
+    // The operator step after a checked rewrite of the source history.
+    await x.sql('DELETE FROM private.scmdb_source_head')
+    assert.equal((await run(x, good)).result, 'PUBLISHED')
+  },
+
   async 'without a token nothing runs any more'(x) {
     await x.sql(`SELECT private.scmdb_publisher_set('DEVELOP', NULL)`)
     await assert.rejects(status(x), error => error instanceof Refused && /SCMDB_PUBLISH_NOT_ALLOWED/.test(error.message))
     await x.sql(setToken)
-    assert.equal((await status(x)).version, '5.2.4-live.860')
+    assert.equal((await status(x)).version, '5.2.10-live.940')
   },
 }

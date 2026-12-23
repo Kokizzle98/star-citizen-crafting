@@ -19,8 +19,11 @@ END;
 $$;
 
 DROP FUNCTION public.get_scmdb_live_publication_v1(boolean);
-DROP FUNCTION public.publish_scmdb_live_v1(text, text, text, timestamptz, boolean);
-DROP FUNCTION public.restore_scmdb_live_v1(bigint, text);
+DROP FUNCTION public.publish_scmdb_live_v1(text, text, text, timestamptz, text[], uuid, boolean);
+DROP FUNCTION public.restore_scmdb_live_v1(bigint, uuid, text);
+DROP FUNCTION private.scmdb_active_publication();
+DROP FUNCTION private.scmdb_stored_sha256(uuid);
+DROP FUNCTION private.scmdb_source_accept(text[]);
 DROP FUNCTION private.scmdb_activate(jsonb);
 DROP FUNCTION private.scmdb_content(uuid);
 DROP FUNCTION private.scmdb_publication_lock();
@@ -28,6 +31,7 @@ DROP FUNCTION private.scmdb_publisher_check();
 DROP FUNCTION private.scmdb_publisher_set(text, text);
 DROP TABLE private.scmdb_publications;
 DROP TABLE private.scmdb_publisher;
+DROP TABLE private.scmdb_source_head;
 DROP TABLE public.scmdb_fabricator_sources;
 DROP TABLE private.scmdb_before_006;
 

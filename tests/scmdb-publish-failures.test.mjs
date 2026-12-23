@@ -16,7 +16,7 @@ import { createClient, publish, Refused, Unclear, Unknown } from '../scripts/scm
 const content = (version, note = '') => ({ catalog: { p_version: version, note }, fabricator: null })
 const source = value => {
   const { bytes, sha256 } = serializeSyncPayload(value)
-  return { content: bytes, manifest: { version: value.catalog.p_version, content_sha256: sha256, source_revision: 'a'.repeat(40), source_committed_at: '2026-01-01T00:00:00Z' } }
+  return { content: bytes, manifest: { version: value.catalog.p_version, content_sha256: sha256, source_revision: 'a'.repeat(40), source_history: ['a'.repeat(40)], source_committed_at: '2026-01-01T00:00:00Z' } }
 }
 const OLD = content('1.0.0-live.1')
 const NEW = content('2.0.0-live.2')
@@ -29,27 +29,28 @@ const LOST = new Unclear('timeout')
  */
 function database(fault = () => {}, start = { id: 7, content: OLD }) {
   const db = { active: start, next: 8, calls: { state: 0, full: 0, publish: 0, restore: 0 }, saved: null }
-  db.write = value => { db.saved = db.active; db.active = { id: db.next++, content: value } }
+  db.write = (value, operation = 'foreign') => { db.saved = db.active; db.active = { id: db.next++, operation, content: value } }
   const answer = {
     get_scmdb_live_publication_v1: ({ p_with_content: full }) => ({
       target: 'DEVELOP', version: db.active.content?.catalog.p_version ?? null, publication_id: db.active.id,
-      content_sha256: db.active.content && serializeSyncPayload(db.active.content).sha256, dataset_id: 'd',
+      operation_id: db.active.operation ?? null, content_sha256: db.active.content && serializeSyncPayload(db.active.content).sha256, dataset_id: 'd',
       content: full ? structuredClone(db.active.content) : null,
     }),
-    publish_scmdb_live_v1: ({ p_content: text }) => {
+    publish_scmdb_live_v1: ({ p_content: text, p_operation_id: operation }) => {
+      if (operation === db.active.operation) return { result: 'PUBLISHED', publication_id: db.active.id }
       const same = serializeSyncPayload(db.active.content).bytes.toString() === text
-      if (!same) db.write(JSON.parse(text))
+      if (!same) db.write(JSON.parse(text), operation)
       return { result: same ? 'UNCHANGED' : 'PUBLISHED', publication_id: db.active.id }
     },
-    restore_scmdb_live_v1: ({ p_publication_id: id }) => {
-      if (id !== db.active.id || !db.saved) throw new Refused('SCMDB_RESTORE_REFUSED')
+    restore_scmdb_live_v1: ({ p_publication_id: id, p_operation_id: operation }) => {
+      if (id !== db.active.id || operation !== db.active.operation || !db.saved) throw new Refused('SCMDB_RESTORE_REFUSED')
       db.active = db.saved
       return { result: 'RESTORED', version: db.active.content.catalog.p_version }
     },
   }
   db.rpc = async (name, args) => {
     const kind = { publish_scmdb_live_v1: 'publish', restore_scmdb_live_v1: 'restore' }[name] ?? (args.p_with_content ? 'full' : 'state')
-    const how = fault(kind, ++db.calls[kind], db)
+    const how = fault(kind, ++db.calls[kind], db, args)
     if (how === 'before') throw LOST
     if (how === 'refuse') throw new Refused('synthetic refusal')
     const result = answer[name](args)
@@ -172,9 +173,31 @@ test('UNCHANGED takes nothing back, whether the content is unreadable or differe
 })
 
 test('a lost publication that finishes late still counts as the own one', async () => {
-  const late = (kind, n, d) => { if (kind === 'publish') { if (n === 1) return 'before'; d.write(NEW) } }
+  const late = (kind, n, d, args) => {
+    if (kind === 'publish') { if (n === 1) return 'before'; if (n === 2) d.write(NEW, args.p_operation_id) }
+  }
   assert.equal((await run(database(late))).result, 'PUBLISHED')
-  await ends(database((kind, n, d) => late(kind, n, d) || (kind === 'full' && (n === 2 || n === 3) && 'before')), 'KNOWN', /Restored/, OLD)
+  await ends(database((...call) => late(...call) || (call[0] === 'full' && (call[1] === 2 || call[1] === 3) && 'before')), 'KNOWN', /Restored/, OLD)
+})
+
+test('SCMDB-006-01: the request is lost and another caller publishes the same content: it is never taken back', async t => {
+  /** The request is lost; `when` is the moment in which the other caller writes. */
+  const foreign = (when, rest = () => {}) => (kind, n, d) => {
+    if (when(kind, n)) d.write(NEW)
+    return (kind === 'publish' && n === 1 && 'before') || rest(kind, n)
+  }
+  const moments = {
+    'before the state is read': (kind, n) => kind === 'publish' && n === 1,
+    'before the repeat': (kind, n) => kind === 'publish' && n === 2,
+  }
+  for (const [name, when] of Object.entries(moments)) await t.test(name, async () => {
+    const outage = database(foreign(when, (kind, n) => unreadable(kind, n) && 'before'))
+    await ends(outage, 'UNKNOWN', /written nothing and takes nothing back/, NEW)
+    assert.deepEqual([outage.calls.restore, outage.active.operation], [0, 'foreign'])
+    const fine = database(foreign(when))
+    assert.equal((await run(fine)).result, 'UNCHANGED', 'not reported as the own publication')
+    assert.equal(fine.active.operation, 'foreign')
+  })
 })
 
 test('a first publication has no predecessor to go back to', async () => {

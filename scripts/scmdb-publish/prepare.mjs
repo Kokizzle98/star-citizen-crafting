@@ -7,7 +7,7 @@
 // database, no secret. Anything incomplete, mixed or contradictory ends here.
 //
 // node scripts/scmdb-publish/prepare.mjs --source-dir <data folder> --revision <40 hex>
-//   --committed-at <ISO time> --out-dir <folder>
+//   --history-file <git rev-list of the revision> --committed-at <ISO time> --out-dir <folder>
 
 import { createHash } from 'node:crypto'
 import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises'
@@ -28,8 +28,12 @@ export function ptuStatus(manifest) {
     : { state: 'MISSING', version: null }
 }
 
-export async function prepareContent({ sourceDir, revision, committedAt }) {
+export async function prepareContent({ sourceDir, revision, history, committedAt }) {
   if (!/^[0-9a-f]{40}$/.test(revision ?? '')) throw new Error('SCMDB_PREPARE_REVISION_INVALID')
+  // The revision and all its ancestors: the database refuses a revision older than the newest it has seen.
+  if (!Array.isArray(history) || history[0] !== revision || !history.every(h => /^[0-9a-f]{40}$/.test(h))) {
+    throw new Error('SCMDB_PREPARE_HISTORY_INVALID')
+  }
   if (Number.isNaN(Date.parse(committedAt ?? ''))) throw new Error('SCMDB_PREPARE_COMMIT_TIME_INVALID')
   const source = pathToFileURL(path.resolve(sourceDir) + path.sep)
   const manifest = JSON.parse(await readFile(new URL('latest.json', source), 'utf8'))
@@ -60,6 +64,7 @@ export async function prepareContent({ sourceDir, revision, committedAt }) {
       version: payload.p_version,
       source: 'https://github.com/KrovaxCode/SCMDB_DATA',
       source_revision: revision,
+      source_history: history,
       source_committed_at: new Date(committedAt).toISOString(),
       content_sha256: sha256,
       content_bytes: bytes.length,
@@ -92,13 +97,14 @@ export function summary({ version, source_revision, content_sha256, totals, ptu 
 
 async function main() {
   const { values } = parseArgs({ options: {
-    'source-dir': { type: 'string' }, revision: { type: 'string' }, 'committed-at': { type: 'string' }, 'out-dir': { type: 'string' },
+    'source-dir': { type: 'string' }, revision: { type: 'string' }, 'history-file': { type: 'string' }, 'committed-at': { type: 'string' }, 'out-dir': { type: 'string' },
   } })
-  if (!values['source-dir'] || !values['out-dir']) throw new Error('USAGE: --source-dir, --revision, --committed-at and --out-dir are needed')
+  if (!values['source-dir'] || !values['history-file'] || !values['out-dir']) throw new Error('USAGE: --source-dir, --revision, --history-file, --committed-at and --out-dir are needed')
   const report = text => process.env.GITHUB_STEP_SUMMARY ? appendFile(process.env.GITHUB_STEP_SUMMARY, `${text}\n`) : undefined
   try {
     const { content, manifest } = await prepareContent({
-      sourceDir: values['source-dir'], revision: values.revision, committedAt: values['committed-at'],
+      sourceDir: values['source-dir'], revision: values.revision,
+      history: (await readFile(values['history-file'], 'utf8')).trim().split(/\s+/), committedAt: values['committed-at'],
     })
     await mkdir(values['out-dir'], { recursive: true })
     await writeFile(path.join(values['out-dir'], 'content.json'), content)

@@ -38,11 +38,12 @@ The job summary names the cause. The last consistent state stays active.
 | Message | Meaning | Action |
 | --- | --- | --- |
 | `Source refused` | the source is incomplete or contradictory | none; the next run tries again |
-| `SCMDB_PUBLISH_STALE` | the source is older than the active data | none |
+| `SCMDB_PUBLISH_STALE` | the source is older than the active data or than the newest revision seen, for example an old run started again | none |
+| `SCMDB_PUBLISH_DIVERGED` | the history of the source was rewritten and the version is the same | "Rewritten source history" below |
 | `SCMDB_PUBLISH_INCOMPLETE` | more than half of the blueprints or rewards are missing | look at the source |
 | `SCMDB_PUBLISH_CHECK_FAILED` | the check found a difference or could not read the content; the last state is restored and was read back | find the cause, then as in the next line |
 | `SCMDB_PUBLISH_RESTORED_BEFORE` | exactly this content was taken back earlier | after the cause is clear, start by hand with `retry_restored` |
-| `SCMDB_PUBLISH_OVERTAKEN` | another run is active; nothing was taken back | none |
+| `SCMDB_PUBLISH_OVERTAKEN` | another run or a direct import has changed the active state; nothing was taken back | none |
 | `SCMDB_PUBLISH_UNKNOWN`, `_NO_ANSWER` | the end state is not confirmed (exit code 3) | "Unknown state" below |
 | `SCMDB_PUBLISH_NOT_ALLOWED`, `_NOT_CONFIGURED`, `_WRONG_TARGET` | token, secrets or targets do not fit | check steps 3 and 4 |
 
@@ -57,6 +58,17 @@ whether it is the right one. Production has not been touched by a failure on `DE
 3. `SCMDB_PUBLISH_RESTORED_BEFORE`: the way back had worked, the previous content is active. Continue as in the table.
 4. Again unknown: set the variable `SCMDB_LIVE_PUBLISH_TARGETS` to nothing and look at the database first.
 
+If the log says `SCMDB_RESTORE_CHANGED`, the active dataset was changed after the publication by something else. It was left
+as it is; whoever changed it decides.
+
+### Rewritten source history
+
+`private.scmdb_source_head` holds the newest accepted source revision and its ancestors. If SCMDB_DATA rewrites its history, a
+new revision is no longer a descendant. The active data stays, unchanged content stays green with a note, and the next newer
+game build is accepted without help. To accept a correction of the active version earlier, compare the new revision with the
+active data and then, as the database owner: `DELETE FROM private.scmdb_source_head;`. The next run sets it again. Until then only
+an older build is refused, so do not start an old run again.
+
 **Stop:** delete the variable, or `SELECT private.scmdb_publisher_set('DEVELOP', NULL);` in the database.
 
 **Way back of the migration:** `006_live_catalog_publication_v1.rollback.sql`. The active catalog stays, the Fabricator reads the
@@ -64,7 +76,8 @@ mirror again. If the mirror is older than the active catalog, the Fabricator is 
 
 ## Diagnosis without writing
 
-`node scripts/scmdb-publish/prepare.mjs --source-dir <data> --revision <sha> --committed-at <time> --out-dir <folder>` or
+`node scripts/scmdb-publish/prepare.mjs --source-dir <data> --revision <sha> --history-file <file> --committed-at <time> --out-dir <folder>`
+(the file is the output of `git rev-list <sha>` of a complete, not shallow, clone) or
 `node scripts/sync-scmdb-blueprint-catalog.mjs --source-dir <data>`.
 
 ## The mirror in the repository

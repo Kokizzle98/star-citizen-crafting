@@ -15,7 +15,7 @@ import { prepareContent } from '../../../scripts/scmdb-publish/prepare.mjs'
 import { createClient } from '../../../scripts/scmdb-publish/publish.mjs'
 import { catalogSeed, openRelease, openWindow, publicationMigration, publicationRollback } from '../../blueprint-sync-fixture.mjs'
 import { helpers } from '../../blueprint-sync-scenarios.mjs'
-import { direct, extra, footprint, prepared, run, scenarios, setToken, state, status, token } from '../../scmdb-publication-scenarios.mjs'
+import { direct, extra, footprint, prepared, restore, run, scenarios, setToken, state, status, token } from '../../scmdb-publication-scenarios.mjs'
 import { httpDriver } from '../blueprint-sync/driver.mjs'
 import { startStack } from '../blueprint-sync/stack.mjs'
 
@@ -53,7 +53,7 @@ test('the shared scenarios over HTTP', async t => {
   for (const [name, scenario] of Object.entries(scenarios)) await t.test(name, () => scenario(x))
 
   await t.test('two runs at the same time: one writes, the other finds the same data', async () => {
-    const source = state('5.3.0-live.900')
+    const source = state('5.3.0-live.950')
     const results = await Promise.all([run(x, source), run(x, source)])
     assert.deepEqual(results.map(r => r.result).sort(), ['PUBLISHED', 'UNCHANGED'])
   })
@@ -73,6 +73,33 @@ test('the shared scenarios over HTTP', async t => {
     assert.equal((await status(x)).version, '5.4.0-live.1100')
   })
 
+  await t.test('SCMDB-006-02: an import that waits for the way back, and a way back that waits for an import', async () => {
+    const version = '5.4.1-live.1110'
+    const named = name => state(version, { change: b => { if (b.source_guid === extra[0]) b.product_name = name } })
+    const lock = `SELECT pg_advisory_xact_lock(hashtextextended('scmdb_blueprint_catalog:SCMDB:LIVE', 0))`
+    const { admin } = httpDriver(x.stack)
+    // async, because the client sends a request only when somebody waits for it.
+    const importDirectly = async source => await admin.rpc('sync_scmdb_blueprint_catalog', JSON.parse(source.content).catalog)
+    const shown = async () => (await x.sql(`SELECT c.product_name AS n FROM public.scmdb_blueprint_catalog c JOIN public.blueprints b
+      ON b.id = c.blueprint_id AND b.source_guid = $1 JOIN public.scmdb_blueprint_datasets d ON d.id = c.dataset_id AND d.status = 'ACTIVE'`, [extra[0]]))[0].n
+    const pause = () => new Promise(r => setTimeout(r, 1500))
+    await run(x, named('before'))
+    for (const first of ['import', 'restore']) {
+      const own = await direct(x, named(`own, ${first} first`))
+      const hold = await x.stack.transaction(lock)
+      const steps = { import: () => importDirectly(named('imported')), restore: () => restore(x, own).then(() => 'RESTORED', e => e.message) }
+      const one = steps[first]()
+      await pause()
+      const two = steps[first === 'import' ? 'restore' : 'import']()
+      await pause()
+      await hold.end('COMMIT')
+      const [imported, restored] = first === 'import' ? [await one, await two] : [await two, await one]
+      assert.equal(imported.error, null)
+      assert.match(restored, first === 'import' ? /SCMDB_RESTORE_CHANGED/ : /^RESTORED$/)
+      assert.equal(await shown(), 'imported', first)
+    }
+  })
+
   await t.test('an answer that is really cut off on the way', async () => {
     x.stack.control.dropNext = 'publish_scmdb_live_v1'
     const lines = []
@@ -84,8 +111,9 @@ test('the shared scenarios over HTTP', async t => {
 test('4.10.3 LIVE to the real next LIVE, with the program of the workflow', { skip: nextDir ? false : 'SCMDB_NEXT_DIR is not set' }, async t => {
   const x = await start()
   const { admin } = httpDriver(x.stack)
-  const old = await prepareContent({ sourceDir: mirrorDir, revision: '0'.repeat(40), committedAt: '2026-12-01T00:00:00Z' })
-  const next = await prepareContent({ sourceDir: nextDir, revision: '1'.repeat(40), committedAt: '2026-12-19T09:02:53Z' })
+  const old = await prepareContent({ sourceDir: mirrorDir, revision: '0'.repeat(40), history: ['0'.repeat(40)], committedAt: '2026-12-01T00:00:00Z' })
+  const revision = '1'.repeat(40)
+  const next = await prepareContent({ sourceDir: nextDir, revision, history: [revision, '0'.repeat(40)], committedAt: '2026-12-19T09:02:53Z' })
   t.diagnostic(JSON.stringify({ next: next.manifest }))
   // The start is what the hosted databases have today: imported by hand, before 006.
   assert.equal((await admin.rpc('sync_scmdb_blueprint_catalog', JSON.parse(old.content).catalog)).error, null)
@@ -157,14 +185,12 @@ test('4.10.3 LIVE to the real next LIVE, with the program of the workflow', { sk
   await t.test('correction at the same version, then a failed check goes back to it', async () => {
     const content = JSON.parse(next.content)
     content.catalog.p_blueprints.find(b => b.source_guid === extra[0]).product_name = 'Corrected'
-    const at = Date.parse(next.manifest.source_committed_at)
-    const fix = prepared(content)
-    fix.manifest.source_committed_at = new Date(at + 1000).toISOString()
+    const after = (n, ...before) => ({ history: [n.toString(16).padStart(40, '0'), ...before, revision] })
+    const fix = prepared(content, 0xa1, after(0xa1))
     assert.equal((await run(x, fix)).result, 'PUBLISHED')
     const stored = JSON.stringify((await x.rpc('get_scmdb_live_publication_v1', { p_with_content: true })).content)
     content.catalog.p_blueprints.find(b => b.source_guid === extra[0]).product_name = 'Second correction'
-    const bad = prepared(content)
-    bad.manifest.source_committed_at = new Date(at + 2000).toISOString()
+    const bad = prepared(content, 0xa2, after(0xa2, fix.manifest.source_revision))
     const wrong = async (name, args) => {
       const answer = await x.rpc(name, args)
       if (args.p_with_content) answer.content.catalog.p_rewards.pop()

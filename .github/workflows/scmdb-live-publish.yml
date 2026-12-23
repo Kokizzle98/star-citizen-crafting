@@ -50,10 +50,13 @@ jobs:
         run: |
           set -euo pipefail
           SOURCE="$RUNNER_TEMP/SCMDB_DATA"
-          git clone --quiet --depth 1 https://github.com/KrovaxCode/SCMDB_DATA.git "$SOURCE"
+          # All commits, but only the files of the newest one: the ancestry proves what is newer.
+          git clone --quiet --single-branch --filter=blob:none https://github.com/KrovaxCode/SCMDB_DATA.git "$SOURCE"
+          git -C "$SOURCE" rev-list HEAD > "$RUNNER_TEMP/history.txt"
           node scripts/scmdb-publish/prepare.mjs \
             --source-dir "$SOURCE/data" \
             --revision "$(git -C "$SOURCE" rev-parse HEAD)" \
+            --history-file "$RUNNER_TEMP/history.txt" \
             --committed-at "$(git -C "$SOURCE" log -1 --format=%cI)" \
             --out-dir "$RUNNER_TEMP/content"
       - uses: actions/upload-artifact@v4

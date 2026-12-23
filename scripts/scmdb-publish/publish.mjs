@@ -7,6 +7,7 @@
 // Exit codes: 0 published or unchanged and checked, 1 failed with a known state, 3 state UNKNOWN.
 // Environment: SCMDB_TARGET_URL, SCMDB_TARGET_KEY (publishable key), SCMDB_PUBLISH_TOKEN.
 
+import { randomUUID } from 'node:crypto'
 import { appendFile, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -76,24 +77,25 @@ export async function publish({ rpc, target, content, manifest, retryRestored = 
   if (before.target !== target) throw new Error(`SCMDB_PUBLISH_WRONG_TARGET: this database is ${before.target}, expected ${target}`)
   const previous = { publication: before.publication_id, version: before.version, sha256: hash(before) }
   report(`Active before: ${before.version ?? 'nothing'}`)
+  // Stored with the publication. Only this proves that a publication is the one of this run;
+  // another caller may publish the same content.
+  const operation = randomUUID()
 
   let answer
   for (let i = 0; !answer; i++) {
     try {
       answer = await rpc('publish_scmdb_live_v1', {
         p_content: text, p_content_sha256: manifest.content_sha256, p_source_revision: manifest.source_revision,
-        p_source_committed_at: manifest.source_committed_at, p_retry_restored: retryRestored,
+        p_source_committed_at: manifest.source_committed_at, p_source_history: manifest.source_history,
+        p_operation_id: operation, p_retry_restored: retryRestored,
       })
-      // A lost request that finished late makes its own repeat answer UNCHANGED.
-      if (i > 0 && answer.result === 'UNCHANGED' && answer.publication_id !== previous.publication) answer.result = 'PUBLISHED'
     } catch (error) {
       if (!(error instanceof Unclear)) throw error
       report(`${error.message}. Reading the actual state first.`)
       const state = await read(false).catch(failure => {
         throw new Unknown(`SCMDB_PUBLISH_UNKNOWN: no clear answer to the publication and the state is not readable (${failure.message}). ${RESUME}`)
       })
-      // Compare the publication, not only the checksum: the same content may have been active before.
-      if (state.content_sha256 === manifest.content_sha256 && state.publication_id !== previous.publication) {
+      if (state.operation_id === operation) {
         answer = { result: 'PUBLISHED', publication_id: state.publication_id, version: state.version }
         report('The publication had arrived.')
       } else if (i >= waits.length) {
@@ -103,6 +105,10 @@ export async function publish({ rpc, target, content, manifest, retryRestored = 
         await sleep(waits[i])
       }
     }
+  }
+
+  if (answer.result === 'UNCHANGED' && ['OLDER', 'DIVERGED'].includes(answer.source)) {
+    report(`Note: this source revision is ${answer.source === 'OLDER' ? 'older than' : 'not a descendant of'} the newest accepted one; the content is the same`)
   }
 
   let cause, state
@@ -124,23 +130,23 @@ export async function publish({ rpc, target, content, manifest, retryRestored = 
       throw new Unknown(`SCMDB_PUBLISH_UNKNOWN: ${cause}, and the active state is not readable (${failure.message}). Nothing was taken back. ${RESUME}`)
     })
   }
-  if (answer.result === 'UNCHANGED' || state.publication_id !== answer.publication_id) {
-    throw new Error(`SCMDB_PUBLISH_OVERTAKEN: another publication is active (${state.version}); it was left as it is`)
+  if (answer.result === 'UNCHANGED' || state.publication_id !== answer.publication_id || state.operation_id !== operation) {
+    throw new Error(`SCMDB_PUBLISH_OVERTAKEN: another state is active (${state.version}); it was left as it is`)
   }
-  await takeBack({ rpc, read, hash, answer, previous, cause, waits, report })
+  await takeBack({ rpc, read, hash, answer, operation, previous, cause, waits, report })
 }
 
 /**
  * Takes back exactly this publication and proves it. Always throws: CHECK_FAILED
  * when the predecessor is active again with its complete content, else UNKNOWN.
  */
-async function takeBack({ rpc, read, hash, answer, previous, cause, waits, report }) {
+async function takeBack({ rpc, read, hash, answer, operation, previous, cause, waits, report }) {
   const unknown = detail => new Unknown(`SCMDB_PUBLISH_UNKNOWN: ${cause}. ${detail} ${RESUME}`)
   if (previous.version === null) throw unknown('There is no earlier state to go back to; the new publication is still active, unchecked.')
   for (let i = 0; ; i++) {
     let failure = null
     try {
-      await rpc('restore_scmdb_live_v1', { p_publication_id: answer.publication_id, p_reason: cause })
+      await rpc('restore_scmdb_live_v1', { p_publication_id: answer.publication_id, p_operation_id: operation, p_reason: cause })
     } catch (error) {
       failure = error
       report(`${error.message}. Reading the actual state first.`)

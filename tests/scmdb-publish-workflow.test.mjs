@@ -36,6 +36,7 @@ test('PRODUCTION follows only a successful DEVELOP and gets the same content', (
   assert.match(jobs.production, /if: vars\.SCMDB_LIVE_PUBLISH_TARGETS == 'develop,production'\n/)
   assert.doesNotMatch(code, /always\(\)|failure\(\)|cancelled\(\)|continue-on-error/)
   assert.equal([...code.matchAll(/git clone/g)].length, 1, 'one source revision per run')
+  assert.doesNotMatch(code, /--depth|--shallow/, 'the ancestry of the source revision is complete')
   const same = block => block.slice(block.indexOf('    runs-on')).replaceAll('PRODUCTION', 'DEVELOP').replaceAll('production', 'develop').trim()
   assert.equal(same(jobs.production), same(jobs.develop), 'both targets run the same steps')
 })
