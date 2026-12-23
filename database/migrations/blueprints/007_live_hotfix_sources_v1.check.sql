@@ -28,19 +28,32 @@ FROM (
         FROM pg_catalog.aclexplode(coalesce(p.proacl, pg_catalog.acldefault('f', p.proowner))) a WHERE a.grantee <> p.proowner), 'none') AS callers
     FROM (VALUES
       ('private.blueprint_sync_fields(bigint, private.blueprint_release_windows, timestamptz)', '326b8fa4335b13b92bbdfd27e51038b2', '366bd8e351765475fbdf9daa50140202'),
-      ('public.prepare_blueprint_sync_v1(jsonb)', '4a0a9085b6ecf482fc4e428686ef2dce', 'e777ac39bf5c410a3a94a3b1c9eb4441'),
-      ('public.commit_blueprint_import_v1(jsonb, jsonb, jsonb, jsonb, jsonb, jsonb)', '02eb9d42d992a425fb9cea8da17b1ef8', 'bf58d95bd2b47f4d22ff329d7bf9f114')
+      ('public.prepare_blueprint_sync_v1(jsonb)', '4a0a9085b6ecf482fc4e428686ef2dce', 'aa8bcc2e3c722fd17f88784bb46ac1c7'),
+      ('public.commit_blueprint_import_v1(jsonb, jsonb, jsonb, jsonb, jsonb, jsonb)', '02eb9d42d992a425fb9cea8da17b1ef8', 'caedc690966c095b9a2d6b03a1551dab')
     ) AS s(signature, old, new)
     LEFT JOIN pg_catalog.pg_proc p ON p.oid = to_regprocedure(s.signature)
   ) x
 ) f
 CROSS JOIN (
-  SELECT count(o.found) > 0 AS objects, count(o.found) = 4 AS complete FROM (VALUES
+  SELECT count(o.found) > 0 AS objects, count(o.found) = 11 AS complete FROM (VALUES
     (to_regprocedure('private.blueprint_watcher_sources()')::text),
     (to_regprocedure('private.blueprint_catalog_revision(public.scmdb_blueprint_datasets)')::text),
     (to_regclass('private.blueprint_before_007')::text),
+    (to_regclass('private.blueprint_catalog_contents')::text),
+    (to_regprocedure('private.blueprint_catalog_changed()')::text),
     ((SELECT a.attname::text FROM pg_catalog.pg_attribute a WHERE a.attrelid = to_regclass('public.blueprint_read_pins')
-      AND a.attname = 'catalog_revision' AND NOT a.attisdropped))
+      AND a.attname = 'catalog_revision' AND NOT a.attisdropped)),
+    -- One row per trigger; a disabled one does not count.
+    ((SELECT g.tgname::text FROM pg_catalog.pg_trigger g WHERE g.tgrelid = to_regclass('public.scmdb_blueprint_catalog')
+      AND g.tgname = 'scmdb_blueprint_catalog_inserted' AND g.tgenabled = 'O')),
+    ((SELECT g.tgname::text FROM pg_catalog.pg_trigger g WHERE g.tgrelid = to_regclass('public.scmdb_blueprint_catalog')
+      AND g.tgname = 'scmdb_blueprint_catalog_updated' AND g.tgenabled = 'O')),
+    ((SELECT g.tgname::text FROM pg_catalog.pg_trigger g WHERE g.tgrelid = to_regclass('public.scmdb_blueprint_catalog')
+      AND g.tgname = 'scmdb_blueprint_catalog_deleted' AND g.tgenabled = 'O')),
+    ((SELECT g.tgname::text FROM pg_catalog.pg_trigger g WHERE g.tgrelid = to_regclass('public.scmdb_blueprint_catalog')
+      AND g.tgname = 'scmdb_blueprint_catalog_truncated' AND g.tgenabled = 'O')),
+    ((SELECT g.tgname::text FROM pg_catalog.pg_trigger g WHERE g.tgrelid = to_regclass('public.blueprints')
+      AND g.tgname = 'blueprints_guid_changed' AND g.tgenabled = 'O'))
   ) AS o(found)
 ) h
 CROSS JOIN (

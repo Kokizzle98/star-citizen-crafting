@@ -10,8 +10,8 @@ import { acquisition, openRelease, releaseIs, syntheticRecipe, uuid7 } from './b
 /** MONDE-01, the shared reference find; the other blueprints are synthetic. */
 export const MONDE = 'f43c9684-1a3a-4783-9469-4a61fe0ccc98'
 export const LIVE_5 = '5.0.0-live.13468618'
-const OTHER = 'abcdef01-0000-4000-8000-0000000000a1'
-const TWIN = 'abcdef01-0000-4000-8000-0000000000a2'
+export const OTHER = 'abcdef01-0000-4000-8000-0000000000a1'
+export const TWIN = 'abcdef01-0000-4000-8000-0000000000a2'
 const REVIEW = 'abcdef01-0000-4000-8000-0000000000a3'
 export const LIVE = 'GAME_LOG_LIVE'
 export const HOTFIX = 'GAME_LOG_HOTFIX'
@@ -178,6 +178,61 @@ export const scenarios = {
         assert.equal((await x.book(a.desktop, a.players[0], source, OTHER)).reason, 'UNKNOWN_BLUEPRINT')
         assert.equal((await x.book(a.desktop, a.players[0], source, TWIN)).effect, 'ADDED')
       }
+    })
+  },
+
+  async 'H4: catalog rows written directly end old pins as well, under the same dataset'(d, h) {
+    const x = hotfixHelpers(d, h)
+    const table = 'scmdb_blueprint_catalog'
+    const dataset = async () => (await d.sql(`SELECT to_jsonb(d) AS row FROM public.scmdb_blueprint_datasets d WHERE d.status = 'ACTIVE'`))[0].row
+    const blueprint = async guid => (await d.sql('SELECT id FROM public.blueprints WHERE source_guid = $1', [guid]))[0].id
+    await x.around(async () => {
+      // Another dataset, and a blueprint that is not in the active one.
+      await importCatalog(d, '4.9.0-live.13000000', [row(OTHER, 'Synthetic other'), row(TWIN, 'Synthetic twin')])
+      const elsewhere = { dataset_id: (await dataset()).id, blueprint_id: await blueprint(OTHER) }
+      await importCatalog(d, LIVE_5, catalog)
+      const active = { dataset_id: (await dataset()).id, blueprint_id: await blueprint(OTHER) }
+      const [{ stored }] = await d.sql(`SELECT to_jsonb(c) AS stored FROM public.scmdb_blueprint_catalog c
+        WHERE c.dataset_id = $1 AND c.blueprint_id = $2`, [active.dataset_id, active.blueprint_id])
+      const guid = value => d.sql('UPDATE public.blueprints SET source_guid = $1 WHERE id = $2', [value, active.blueprint_id])
+
+      const changes = {
+        'marked for review': [() => d.serverWrite(table, active, { review_state: 'REVIEW_REQUIRED', issues: ['CIG_DATA_ERROR'], cig_data_error: true }), false],
+        'another name': [() => d.serverWrite(table, active, { product_name: 'Synthetic corrected' }), true],
+        'another blueprint': [async () => d.serverWrite(table, active, { blueprint_id: await blueprint(TWIN) }), false],
+        'row removed': [() => d.serverWrite(table, active, null), false],
+        'removed and put back': [async () => { await d.serverWrite(table, active, null); await d.serverWrite(table, null, stored) }, true],
+        'another GUID': [() => guid('abcdef01-0000-4000-8000-0000000000a9'), false],
+      }
+      for (const [name, [change, remains]] of Object.entries(changes)) {
+        await openRelease(d.sql)
+        const a = await h.account('A-One')
+        const [before, start] = [await dataset(), await h.state(a.session)]
+        const waiting = await x.find(a.desktop, a.players[0], HOTFIX, OTHER)
+        const counts = await h.counts(a.user)
+        await change()
+        const now = await h.state(a.session)
+        assert.deepEqual(await dataset(), before, `${name}: the dataset row is untouched`)
+        assert.deepEqual([now.sync_generation, now.acquisition_window], [start.sync_generation, start.acquisition_window], name)
+        assert.notEqual(now.catalog_revision, start.catalog_revision, name)
+        await x.refuse(a.desktop, waiting, 'CATALOG_MISMATCH', 'RELOAD')
+        assert.deepEqual(await h.counts(a.user), counts, `${name}: nothing is booked`)
+        const fresh = await x.book(a.desktop, a.players[0], HOTFIX, OTHER)
+        assert.equal(remains ? fresh.effect : fresh.reason, remains ? 'ADDED' : 'UNKNOWN_BLUEPRINT', name)
+        await guid(OTHER)
+        await importCatalog(d, LIVE_5, catalog)
+      }
+
+      await openRelease(d.sql)
+      const a = await h.account('A-One')
+      const kept = await x.find(a.desktop, a.players[0], LIVE, OTHER)
+      const { catalog_revision } = await h.state(a.session)
+      await d.serverWrite(table, active, { product_name: stored.product_name })
+      await d.serverWrite(table, { ...active, product_name: 'Nobody' }, null)
+      await d.serverWrite(table, elsewhere, { product_name: 'Synthetic elsewhere' })
+      await importCatalog(d, LIVE_5, catalog)
+      assert.equal((await h.state(a.session)).catalog_revision, catalog_revision, 'no change of the active content')
+      assert.equal((await x.send(a.desktop, kept)).results[0].effect, 'ADDED')
     })
   },
 

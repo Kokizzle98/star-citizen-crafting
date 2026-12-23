@@ -77,13 +77,62 @@ LANGUAGE sql IMMUTABLE SET search_path = '' AS $$
   SELECT ARRAY['GAME_LOG_LIVE', 'GAME_LOG_HOTFIX']
 $$;
 
--- Changes with every import that writes the dataset, also at the same version.
--- An import of unchanged content writes nothing, so the value stays.
+-- Which content of a dataset the catalog holds now: a new random value with every
+-- change of its rows, whoever makes it, so no value ever comes back. A table of
+-- its own, because the publication of 006 locks the dataset and catalog tables;
+-- without a foreign key, because the rows of a deleted dataset are removed too.
+CREATE TABLE private.blueprint_catalog_contents (
+  dataset_id uuid PRIMARY KEY,
+  content_id uuid NOT NULL DEFAULT gen_random_uuid()
+);
+ALTER TABLE private.blueprint_catalog_contents ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON private.blueprint_catalog_contents FROM PUBLIC, anon, authenticated, service_role;
+
+-- Runs in the statement that writes the catalog, so both become visible together.
+-- service_role may write these rows directly; it needs no right on the table above.
+CREATE FUNCTION private.blueprint_catalog_changed() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  v_datasets uuid[];
+BEGIN
+  IF TG_OP = 'TRUNCATE' OR TG_TABLE_NAME = 'blueprints' THEN
+    UPDATE private.blueprint_catalog_contents SET content_id = pg_catalog.gen_random_uuid();
+    RETURN NULL;
+  ELSIF TG_OP = 'INSERT' THEN
+    v_datasets := ARRAY(SELECT DISTINCT n.dataset_id FROM new_rows n);
+  ELSIF TG_OP = 'DELETE' THEN
+    v_datasets := ARRAY(SELECT DISTINCT o.dataset_id FROM old_rows o);
+  ELSE
+    -- An update that leaves every row as it was is no change.
+    v_datasets := ARRAY(SELECT x.dataset_id FROM (TABLE old_rows EXCEPT TABLE new_rows) x
+      UNION SELECT y.dataset_id FROM (TABLE new_rows EXCEPT TABLE old_rows) y);
+  END IF;
+  INSERT INTO private.blueprint_catalog_contents (dataset_id)
+    SELECT d FROM pg_catalog.unnest(v_datasets) d ORDER BY d
+  ON CONFLICT (dataset_id) DO UPDATE SET content_id = pg_catalog.gen_random_uuid();
+  RETURN NULL;
+END;
+$$;
+CREATE TRIGGER scmdb_blueprint_catalog_inserted AFTER INSERT ON public.scmdb_blueprint_catalog
+  REFERENCING NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION private.blueprint_catalog_changed();
+CREATE TRIGGER scmdb_blueprint_catalog_updated AFTER UPDATE ON public.scmdb_blueprint_catalog
+  REFERENCING OLD TABLE AS old_rows NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION private.blueprint_catalog_changed();
+CREATE TRIGGER scmdb_blueprint_catalog_deleted AFTER DELETE ON public.scmdb_blueprint_catalog
+  REFERENCING OLD TABLE AS old_rows FOR EACH STATEMENT EXECUTE FUNCTION private.blueprint_catalog_changed();
+CREATE TRIGGER scmdb_blueprint_catalog_truncated AFTER TRUNCATE ON public.scmdb_blueprint_catalog
+  FOR EACH STATEMENT EXECUTE FUNCTION private.blueprint_catalog_changed();
+-- Another GUID on an existing blueprint. Rare, and it may touch every dataset.
+-- BEFORE: a commit takes the content first and the blueprint second.
+CREATE TRIGGER blueprints_guid_changed BEFORE UPDATE OF source, source_guid ON public.blueprints
+  FOR EACH STATEMENT EXECUTE FUNCTION private.blueprint_catalog_changed();
+INSERT INTO private.blueprint_catalog_contents (dataset_id) SELECT d.id FROM public.scmdb_blueprint_datasets d;
+
+-- One row by its key, also for every state request. NULL: nothing is known about
+-- the content, and nothing is taken over.
 CREATE FUNCTION private.blueprint_catalog_revision(p public.scmdb_blueprint_datasets) RETURNS text
 LANGUAGE sql STABLE SET search_path = '' AS $$
-  SELECT 'cat1_' || pg_catalog.left(pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(
-    p.id::text || ' ' || extract(epoch FROM p.updated_at)::text, 'UTF8')), 'hex'), 32)
-  WHERE p.id IS NOT NULL
+  SELECT 'cat1_' || pg_catalog.replace(c.content_id::text, '-', '')
+  FROM private.blueprint_catalog_contents c WHERE c.dataset_id = p.id
 $$;
 
 -- The additional fields of the answers of state and prepare, two of them new.
@@ -140,6 +189,7 @@ BEGIN
   SELECT * INTO v_dataset FROM public.scmdb_blueprint_datasets d
   WHERE d.source = 'SCMDB' AND d.channel = 'LIVE' AND d.status = 'ACTIVE' FOR SHARE;
   IF NOT FOUND THEN PERFORM private.blueprint_fail('CATALOG_MISMATCH', 'RELOAD'); END IF;
+  PERFORM 1 FROM private.blueprint_catalog_contents c WHERE c.dataset_id = v_dataset.id FOR SHARE; -- 007
   v_generation := v_account.sync_generation + private.blueprint_release_generation();
   v_window := private.blueprint_current_window();
   v_now := pg_catalog.clock_timestamp();
@@ -236,6 +286,8 @@ BEGIN
   -- Always dataset before counter, as in prepare. The share locks serialize this
   -- commit against a catalog change and against a change of the release.
   SELECT * INTO v_dataset FROM public.scmdb_blueprint_datasets d WHERE d.id = v_pin.dataset_id FOR SHARE;
+  -- 007: also against a direct change of catalog rows, which leaves the dataset row alone.
+  PERFORM 1 FROM private.blueprint_catalog_contents c WHERE c.dataset_id = v_pin.dataset_id FOR SHARE;
   v_generation := v_account.sync_generation + private.blueprint_release_generation();
   v_window := private.blueprint_current_window();
   v_now := pg_catalog.clock_timestamp();
@@ -258,8 +310,9 @@ BEGIN
     PERFORM private.blueprint_fail('REVISION_CONFLICT', 'RELOAD');
   END IF;
 
-  -- 007: a corrected content of the same version counts as another catalog.
+  -- 007: a changed content of the same version counts as another catalog.
   IF v_dataset.status IS DISTINCT FROM 'ACTIVE' OR v_dataset.version <> v_pin.dataset_version
+    OR v_pin.catalog_revision IS NULL
     OR v_pin.catalog_revision IS DISTINCT FROM private.blueprint_catalog_revision(v_dataset) THEN
     PERFORM private.blueprint_fail('CATALOG_MISMATCH', 'RELOAD');
   END IF;
@@ -289,7 +342,7 @@ END;
 $$;
 
 -- The replaced functions keep their owner and rights. Explicit for the new ones.
-REVOKE ALL ON FUNCTION private.blueprint_watcher_sources(),
+REVOKE ALL ON FUNCTION private.blueprint_watcher_sources(), private.blueprint_catalog_changed(),
   private.blueprint_catalog_revision(public.scmdb_blueprint_datasets) FROM PUBLIC, anon, authenticated, service_role;
 
 -- The API reads the changed functions right after the commit.

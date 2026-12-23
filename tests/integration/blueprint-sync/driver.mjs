@@ -63,6 +63,11 @@ export function httpDriver(stack) {
       const { data, error } = await admin.rpc(name, params)
       return error ? { error: { code: error.message, hint: error.hint, sqlstate: error.code } } : { data }
     },
+    async serverWrite(table, match, values) {
+      const rows = admin.from(table)
+      const { error } = await (!match ? rows.insert(values) : (values ? rows.update(values) : rows.delete()).match(match))
+      assert.equal(error, null)
+    },
     async select(session, table) {
       const response = await fetch(`${stack.url}/rest/v1/${table}?select=*`,
         { headers: { apikey: stack.anonKey, authorization: `Bearer ${session.token}` } })

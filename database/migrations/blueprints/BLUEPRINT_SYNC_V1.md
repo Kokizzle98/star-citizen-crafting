@@ -179,10 +179,13 @@ are the same as for LIVE; there is no list of HOTFIX builds. The answers of *Rea
 - Every other source, PTU included, is `INVALID_INPUT` / `NONE`, and nothing is stored.
 - The entry and its history keep the origin of the find that added it. The same blueprint from the other channel is
   `NO_CHANGE` and does not touch the origin. A removed blueprint stays removed for both.
-- `catalog_revision` is opaque and changes when the content of the active dataset is written again, also under the same
-  version. The desktop may use it to read its index again. A pin is bound to it: after a correction commit answers
-  `CATALOG_MISMATCH` / `RELOAD`, so a find is never booked by an assignment to a previous content. A pin from before 007 is
-  answered the same way.
+- `catalog_revision` is opaque and changes with every change of the catalog rows of the active dataset, also under the same
+  version and also when somebody writes them directly instead of through the import. It changes in the same write, and no
+  value comes back. An import or update that changes nothing keeps it. The desktop may use it to read its index again. A pin
+  is bound to it: after a change commit answers `CATALOG_MISMATCH` / `RELOAD`, so a find is never booked by an assignment to
+  a previous content. A pin from before 007 is answered the same way.
+- After the way back of 007 a find that was prepared but not yet sent is refused with `SYNC_GENERATION_CHANGED` / `DISCARD`,
+  one from HOTFIX with `INVALID_INPUT` / `NONE`. Stored answers can still be fetched.
 - That the release stays open during such a correction needs migration 006. Without it the import ends the release and an
   old pin is refused with `DISCARD`.
 - An automatic find is only booked when the catalog holds its GUID as `VALID`. An entry marked `REVIEW_REQUIRED` answers

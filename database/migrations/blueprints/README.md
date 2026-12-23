@@ -228,8 +228,11 @@ no stored entry, opens no release and moves no counter.
 - **After:** the check answers `AFTER_007`. Pins from before are answered with `CATALOG_MISMATCH` / `RELOAD`.
 - **Web:** the previous web version works with it, and the web of this commit works without it. The web text names HOTFIX, so
   deploy that web after 007.
+- **Catalog rows written directly:** triggers on `scmdb_blueprint_catalog` and on the GUID of `blueprints` give the dataset
+  a new revision in the same statement; no right changes. Whoever changes a dataset row and its catalog rows in one
+  transaction writes the dataset row first, as the import does.
 - **Way back:** `007_live_hotfix_sources_v1.rollback.sql`, at any time and before the way back of 004. HOTFIX finds are
-  refused from then on. Entries from HOTFIX stay owned with their origin; none is renamed to LIVE. While one exists the
+  refused from then on. Finds prepared but not yet sent are refused with `DISCARD`; new ones from LIVE work at once. Entries from HOTFIX stay owned with their origin; none is renamed to LIVE. While one exists the
   column rule keeps allowing both values and the check answers `BACK_WITH_HOTFIX`. 007 can be applied again.
 - To stop both sources at once without a way back: `SELECT private.blueprint_window_close();`.
 

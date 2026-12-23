@@ -5,7 +5,7 @@ import {
   syncWindowMigration, withoutHotfix,
 } from './blueprint-sync-fixture.mjs'
 import { helpers } from './blueprint-sync-scenarios.mjs'
-import { catalog, HOTFIX, hotfixHelpers, importCatalog, LIVE, LIVE_5, scenarios } from './live-hotfix-scenarios.mjs'
+import { catalog, HOTFIX, hotfixHelpers, importCatalog, LIVE, LIVE_5, OTHER, scenarios, TWIN } from './live-hotfix-scenarios.mjs'
 
 // Migration blueprints/007 in PGlite: H1 to H6, order, way back, check script.
 
@@ -25,7 +25,9 @@ const structure = async d => JSON.stringify(await d.sql(`SELECT
   (SELECT json_agg(a.attrelid::regclass::text || '.' || a.attname ORDER BY 1::text, a.attrelid::regclass::text, a.attname) FROM pg_attribute a
     JOIN pg_class c ON c.oid = a.attrelid WHERE c.relnamespace IN ('public'::regnamespace, 'private'::regnamespace) AND a.attnum > 0 AND NOT a.attisdropped) AS columns,
   (SELECT json_agg(c.conname || pg_get_constraintdef(c.oid) ORDER BY c.conrelid::regclass::text, c.conname)
-    FROM pg_constraint c WHERE c.connamespace IN ('public'::regnamespace, 'private'::regnamespace)) AS constraints`))
+    FROM pg_constraint c WHERE c.connamespace IN ('public'::regnamespace, 'private'::regnamespace)) AS constraints,
+  (SELECT json_agg(pg_get_triggerdef(g.oid) || g.tgenabled::text ORDER BY g.tgrelid::regclass::text, g.tgname)
+    FROM pg_trigger g WHERE NOT g.tgisinternal) AS triggers`))
 const refused = async (d, script, pattern) => {
   await assert.rejects(d.db.exec(script), pattern)
   await d.db.exec('ROLLBACK')
@@ -99,6 +101,49 @@ test('way back with HOTFIX entries: they stay owned with their origin, no new on
   assert.equal(await check(), 'AFTER_007')
   assert.equal((await x.entries(a.session, a.players[0]))[0].technical_source, HOTFIX)
   assert.equal((await x.book(a.desktop, a.players[0], HOTFIX)).result, 'NO_CHANGE')
+})
+
+test('way back after a correction of the same version: a waiting LIVE find is dropped, a new one is booked', async t => {
+  const { d, h, x, check } = await start(t, [...withoutHotfix, publicationMigration, hotfixMigration])
+  const a = await h.account('A-One')
+  const booked = await x.find(a.desktop, a.players[0], HOTFIX)
+  const answer = await x.send(a.desktop, booked)
+  const direct = await x.find(a.desktop, a.players[0], LIVE, OTHER)
+  await d.sql(`UPDATE public.scmdb_blueprint_catalog SET product_name = 'Synthetic corrected' WHERE product_name = 'Synthetic other'`)
+  const imported = await x.find(a.desktop, a.players[0], LIVE, OTHER)
+  // The name now belongs to TWIN; OTHER stays in the catalog, so 004 alone would book it.
+  await importCatalog(d, LIVE_5, [...catalog, { ...catalog[1], source_guid: TWIN }])
+  assert.equal((await h.state(a.session)).acquisition_window.status, 'OPEN')
+  const rows = () => d.sql(`SELECT (SELECT json_agg(s) FROM public.player_blueprint_states s) AS states,
+    (SELECT json_agg(e) FROM public.blueprint_events e) AS events, (SELECT json_agg(o) FROM public.blueprint_operations o) AS operations,
+    (SELECT json_agg(p.consumed_at) FROM public.blueprint_read_pins p WHERE p.consumed_at IS NOT NULL) AS used`)
+  const before = await rows()
+
+  await d.db.exec(hotfixRollback)
+  assert.equal(await check(), 'BACK_WITH_HOTFIX')
+  assert.equal((await h.state(a.session)).acquisition_window.status, 'OPEN')
+  for (const waiting of [direct, imported]) await x.refuse(a.desktop, waiting, 'SYNC_GENERATION_CHANGED', 'DISCARD')
+  assert.deepEqual(await rows(), before, 'nothing stored has changed')
+  assert.deepEqual(await x.send(a.desktop, booked), answer, 'a lost answer can still be fetched')
+  assert.equal((await x.entries(a.session, a.players[0]))[0].technical_source, HOTFIX)
+  assert.equal((await x.book(a.desktop, a.players[0], LIVE, TWIN)).effect, 'ADDED')
+
+  // Forward again: a pin from the time in between and the old ones stay refused.
+  const between = await x.find(a.desktop, a.players[0], LIVE, OTHER)
+  await d.db.exec(hotfixMigration)
+  await x.refuse(a.desktop, between, 'CATALOG_MISMATCH', 'RELOAD')
+  await x.refuse(a.desktop, imported, 'SYNC_GENERATION_CHANGED', 'DISCARD')
+  assert.equal((await x.book(a.desktop, a.players[0], HOTFIX, OTHER)).effect, 'ADDED')
+})
+
+test('the check notices a missing or disabled trigger of 007', async t => {
+  const { d, check } = await start(t)
+  for (const [table, trigger] of [['scmdb_blueprint_catalog', 'scmdb_blueprint_catalog_updated'], ['blueprints', 'blueprints_guid_changed']]) {
+    await d.db.exec(`ALTER TABLE public.${table} DISABLE TRIGGER ${trigger}`)
+    assert.equal(await check(), 'UNCLEAR', trigger)
+    await d.db.exec(`ALTER TABLE public.${table} ENABLE TRIGGER ${trigger}`)
+    assert.equal(await check(), 'AFTER_007')
+  }
 })
 
 test('007 stops at anything it does not know, and so does its way back', async t => {

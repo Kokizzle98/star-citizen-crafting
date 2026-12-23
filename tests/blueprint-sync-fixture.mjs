@@ -263,6 +263,18 @@ export async function createSyncDriver(migrations = [...withoutHotfix, hotfixMig
         return { error: { code: error.message, hint: error.hint, sqlstate: error.code } }
       }
     },
+    /** Direct table write as the web server: `match` null inserts, `values` null deletes. */
+    async serverWrite(table, match, values) {
+      const where = Object.keys(match ?? {}).map(k => `t.${k} = r.${k}`).join(' AND ')
+      const record = o => `jsonb_populate_record(NULL::public.${table}, $${o}::jsonb)`
+      const [text, params] = !match ? [`INSERT INTO public.${table} SELECT * FROM ${record(1)}`, [values]]
+        : !values ? [`DELETE FROM public.${table} t USING ${record(1)} r WHERE ${where}`, [match]]
+          : [`UPDATE public.${table} t SET ${Object.keys(values).map(k => `${k} = v.${k}`).join(', ')} FROM ${record(1)} r, ${record(2)} v WHERE ${where}`, [match, values]]
+      await db.transaction(async tx => {
+        await tx.exec('SET LOCAL ROLE service_role')
+        await tx.query(text, params.map(p => JSON.stringify(p)))
+      })
+    },
     /** Direct table read as the signed-in user. */
     async select(session, table) {
       try {

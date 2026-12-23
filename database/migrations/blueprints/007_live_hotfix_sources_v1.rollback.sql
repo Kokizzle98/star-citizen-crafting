@@ -3,8 +3,10 @@
 --
 -- Afterwards only LIVE finds are taken over, as with 004. Nothing that was stored
 -- changes: a HOTFIX entry stays owned and keeps its origin, it is never renamed
--- to LIVE. While such an entry exists, the table rule keeps allowing both values;
--- the functions no longer write the second one. 007 can be applied again.
+-- to LIVE. Finds that were prepared but not yet sent are dropped (DISCARD), because
+-- 004 cannot see that the catalog was corrected since. While a HOTFIX entry exists,
+-- the table rule keeps allowing both values; the functions no longer write the
+-- second one. 007 can be applied again.
 -- 007 goes back before 004.
 
 BEGIN;
@@ -20,8 +22,8 @@ BEGIN
   -- Anything else means a later migration builds on them.
   IF EXISTS (SELECT 1 FROM (VALUES
       ('private.blueprint_sync_fields(bigint, private.blueprint_release_windows, timestamptz)', '366bd8e351765475fbdf9daa50140202'),
-      ('public.prepare_blueprint_sync_v1(jsonb)', 'e777ac39bf5c410a3a94a3b1c9eb4441'),
-      ('public.commit_blueprint_import_v1(jsonb, jsonb, jsonb, jsonb, jsonb, jsonb)', 'bf58d95bd2b47f4d22ff329d7bf9f114')
+      ('public.prepare_blueprint_sync_v1(jsonb)', 'aa8bcc2e3c722fd17f88784bb46ac1c7'),
+      ('public.commit_blueprint_import_v1(jsonb, jsonb, jsonb, jsonb, jsonb, jsonb)', 'caedc690966c095b9a2d6b03a1551dab')
     ) AS f(signature, source)
     LEFT JOIN pg_catalog.pg_proc p ON p.oid = to_regprocedure(f.signature)
     WHERE p.oid IS NULL OR pg_catalog.md5(pg_catalog.replace(p.prosrc, E'\r', '')) <> f.source) THEN
@@ -50,9 +52,21 @@ BEGIN
 END;
 $$;
 
+-- A pin that was not used yet loses its counter, so the functions of 004 answer
+-- SYNC_GENERATION_CHANGED / DISCARD: prepared again, the find could still carry an
+-- assignment to an earlier content. Used pins and stored answers stay.
+UPDATE public.blueprint_read_pins SET sync_generation = NULL WHERE consumed_at IS NULL;
+
+DROP TRIGGER scmdb_blueprint_catalog_inserted ON public.scmdb_blueprint_catalog;
+DROP TRIGGER scmdb_blueprint_catalog_updated ON public.scmdb_blueprint_catalog;
+DROP TRIGGER scmdb_blueprint_catalog_deleted ON public.scmdb_blueprint_catalog;
+DROP TRIGGER scmdb_blueprint_catalog_truncated ON public.scmdb_blueprint_catalog;
+DROP TRIGGER blueprints_guid_changed ON public.blueprints;
+DROP FUNCTION private.blueprint_catalog_changed();
 DROP FUNCTION private.blueprint_watcher_sources();
 DROP FUNCTION private.blueprint_catalog_revision(public.scmdb_blueprint_datasets);
 ALTER TABLE public.blueprint_read_pins DROP COLUMN catalog_revision;
+DROP TABLE private.blueprint_catalog_contents;
 DROP TABLE private.blueprint_before_007;
 
 -- The API reads the changed functions right after the commit.

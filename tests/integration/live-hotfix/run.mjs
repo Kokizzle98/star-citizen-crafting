@@ -8,7 +8,7 @@ import { after, test } from 'node:test'
 import { prepareContent } from '../../../scripts/scmdb-publish/prepare.mjs'
 import { hotfixRollback, openRelease, publicationMigration } from '../../blueprint-sync-fixture.mjs'
 import { helpers } from '../../blueprint-sync-scenarios.mjs'
-import { catalog, HOTFIX, hotfixHelpers, importCatalog, LIVE, LIVE_5, MONDE, scenarios } from '../../live-hotfix-scenarios.mjs'
+import { catalog, HOTFIX, hotfixHelpers, importCatalog, LIVE, LIVE_5, MONDE, OTHER, scenarios } from '../../live-hotfix-scenarios.mjs'
 import { httpDriver } from '../blueprint-sync/driver.mjs'
 import { startStack } from '../blueprint-sync/stack.mjs'
 
@@ -64,6 +64,46 @@ test('LIVE and HOTFIX over HTTP, with 006', async t => {
     await change.end('COMMIT')
     assert.equal((await waiting).error.code, 'CATALOG_MISMATCH')
     assert.equal((await h.counts(a.user)).states, 0)
+    await importCatalog(d, LIVE_5, catalog)
+  })
+
+  await t.test('H4: a catalog row written directly at the same time: the commit sees it or was complete before', async () => {
+    const review = `UPDATE public.scmdb_blueprint_catalog c SET review_state = 'REVIEW_REQUIRED', issues = '{CIG_DATA_ERROR}'
+      FROM public.blueprints b WHERE b.id = c.blueprint_id AND b.source_guid = '${OTHER}'`
+    // The change is first: the commit waits for it and books nothing.
+    const a = await h.account('A-One')
+    const request = await x.find(a.desktop, a.players[0], HOTFIX, OTHER)
+    const change = await stack.transaction(review)
+    const waiting = d.rpc(a.desktop, 'commit_blueprint_import_v1', request)
+    await pause()
+    await change.end('COMMIT')
+    assert.equal((await waiting).error.code, 'CATALOG_MISMATCH')
+    assert.equal((await h.counts(a.user)).states, 0)
+    assert.equal((await x.book(a.desktop, a.players[0], HOTFIX, OTHER)).reason, 'UNKNOWN_BLUEPRINT')
+    await importCatalog(d, LIVE_5, catalog)
+
+    // The change is withdrawn: the commit goes on.
+    const again = await x.find(a.desktop, a.players[0], HOTFIX, OTHER)
+    const withdrawn = await stack.transaction(review)
+    const second = d.rpc(a.desktop, 'commit_blueprint_import_v1', again)
+    await pause()
+    await withdrawn.end('ROLLBACK')
+    assert.equal((await second).data.results[0].effect, 'ADDED')
+
+    // The commit is first: the change waits for it, so the booking belongs to the old content.
+    const b = await h.account('B-One')
+    const find = await x.find(b.desktop, b.players[0], LIVE, OTHER)
+    const hold = await stack.transaction('LOCK TABLE public.player_blueprint_states IN SHARE MODE', [])
+    const third = d.rpc(b.desktop, 'commit_blueprint_import_v1', find)
+    await pause()
+    let changed = false
+    const later = d.sql(review).then(() => { changed = true })
+    await pause()
+    assert.equal(changed, false)
+    await hold.end('COMMIT')
+    assert.equal((await third).data.results[0].effect, 'ADDED')
+    await later
+    assert.equal((await x.entries(b.session, b.players[0])).length, 1)
     await importCatalog(d, LIVE_5, catalog)
   })
 

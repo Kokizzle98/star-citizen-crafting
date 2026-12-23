@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Hands the prepared content from the prepare job to the publishing jobs
-// (docs/frozen/SCMDB_LIVE_PUBLICATION_V1.md, SLP-12). The repository is public and
+// (docs/frozen/SCMDB_LIVE_PUBLICATION_V1.md, SLP-14). The repository is public and
 // so are its workflow artifacts; therefore only an encrypted package leaves a job.
 //
 // The encryption is CMS (RFC 5652) of the preinstalled `openssl`: AES-256-GCM, the
