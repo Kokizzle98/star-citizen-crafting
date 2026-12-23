@@ -124,7 +124,7 @@ test('client: only an answer of the database counts as a refusal', async () => {
     return new Response(body, { status })
   } })('f', {})
   assert.deepEqual(await answer(200, '{"a":1}'), { a: 1 })
-  await assert.rejects(answer(400, '{"code":"22023","message":"SCMDB_X"}'), error => error instanceof Refused && /SCMDB_X/.test(error.message))
+  await assert.rejects(answer(400, '{"code":"22023","message":"SCMDB_PUBLISH_STALE"}'), error => error instanceof Refused && /22023 SCMDB_PUBLISH_STALE$/.test(error.message))
   for (const [status, body] of [[500, '{"code":"57014","message":"x"}'], [502, '<html>'], [429, '{"message":"x"}'], [200, '{"cut']]) {
     await assert.rejects(answer(status, body), error => error instanceof Unclear)
   }

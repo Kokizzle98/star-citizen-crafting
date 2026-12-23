@@ -13,7 +13,7 @@ import { after, before, test } from 'node:test'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { open, seal } from '../scripts/scmdb-publish/package.mjs'
 import { serializeSyncPayload } from '../scripts/scmdb-publish/payload-hash.mjs'
-import { publicMessage } from '../scripts/scmdb-publish/public-message.mjs'
+import { DATABASE_CODES, PublicError, publicMessage, SOURCE_CODES } from '../scripts/scmdb-publish/public-message.mjs'
 import { checkedOrigin, createClient, Refused } from '../scripts/scmdb-publish/publish.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -71,7 +71,7 @@ async function sourceRepository(name, edit = () => {}) {
   return dir
 }
 
-/** Stand-in for one database behind HTTP. `refuse`: the publication is refused with this message. */
+/** Stand-in for one database behind HTTP. `refuse`: the publication is refused with this message or error. */
 async function target(name) {
   const db = { requests: [], tokens: new Set(), published: null, refuse: null }
   const server = http.createServer(async (req, res) => {
@@ -83,7 +83,7 @@ async function target(name) {
     const args = JSON.parse(body)
     const send = (status, answer) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(answer))
     if (call === 'publish_scmdb_live_v1') {
-      if (db.refuse) return send(400, { code: '22023', message: db.refuse })
+      if (db.refuse) return send(400, typeof db.refuse === 'string' ? { code: '22023', message: db.refuse } : db.refuse)
       db.published = args
       return send(200, { result: 'PUBLISHED', publication_id: 1, version: JSON.parse(args.p_content).catalog.p_version })
     }
@@ -253,6 +253,16 @@ test('after a failed DEVELOP nothing is sent to PRODUCTION', { skip: skipRun }, 
   // A message that quotes a value is not repeated.
   servers.DEVELOP.refuse = `invalid input syntax: "${MARK}"`
   assert.match((await github({ targets: 'develop' })).summary, /FAILED: publish_scmdb_live_v1: 22023\n/)
+  // Nor is one with a known beginning; github() looks for MARK in log, summary and outputs.
+  for (const [code, message, shown] of [['PGRST202', MARK, 'PGRST202'], ['22023', `SCMDB_PUBLISH_STALE ${MARK}`, '22023'], [`PGRST202 ${MARK}`, 'x', 'unknown code']]) {
+    reset()
+    servers.DEVELOP.refuse = { code, message, details: MARK, hint: MARK }
+    const marked = await github({ targets: 'develop,production' })
+    assert.deepEqual(results(marked), ['success', 'failure', 'skipped'])
+    assert.ok(marked.summary.includes(`FAILED: publish_scmdb_live_v1: ${shown}\n`), marked.summary)
+    assert.ok(servers.DEVELOP.requests.includes('publish_scmdb_live_v1'))
+    assert.deepEqual(servers.PRODUCTION.requests, [])
+  }
 })
 
 test('a wrong target address ends the job before the token is sent', { skip: skipRun }, async () => {
@@ -345,9 +355,31 @@ test('messages of others are not repeated in the public log', async () => {
   let error
   try { JSON.parse(`${MARK} {`) } catch (e) { error = e }
   assert.equal(publicMessage(error), 'SyntaxError (details withheld, this log is public)')
-  assert.equal(publicMessage(new Error('SCMDB_X: y')), 'SCMDB_X: y')
+  assert.equal(publicMessage(new PublicError('SCMDB_X: y')), 'SCMDB_X: y')
+  for (const [message, kind] of [[`SCMDB_X ${MARK}`, 'Error'], [`USAGE ${MARK}`, 'Error'], [`FABRICATOR_X_${MARK}`, 'Error'],
+    [`SCMDB_BLUEPRINT_ROW_INVALID${MARK}`, 'Error'], [`SCMDB_BLUEPRINT_ROW_INVALID: ${MARK}`, 'SCMDB_BLUEPRINT_ROW_INVALID']]) {
+    assert.equal(publicMessage(new Error(message)), `${kind} (details withheld, this log is public)`)
+  }
+  assert.equal(publicMessage(Object.assign(new Error(MARK), { name: MARK, code: `E${MARK}` })), 'Error (details withheld, this log is public)')
   const answer = (status, body) => createClient({ url: 'https://example.invalid', key: 'k', token: 't', fetch: async () => new Response(JSON.stringify(body), { status }) })('f', {})
   await assert.rejects(answer(400, { code: '22P02', message: MARK }), e => e instanceof Refused && e.message === 'f: 22P02')
-  await assert.rejects(answer(404, { code: 'PGRST202', message: 'no function' }), /f: PGRST202 no function/)
+  await assert.rejects(answer(404, { code: 'PGRST202', message: MARK }), e => e.message === 'f: PGRST202')
   await assert.rejects(answer(502, { message: MARK }), e => e.message === 'f: HTTP 502')
+})
+
+test('the codes that may be shown are those of the code', async () => {
+  const read = file => readFile(path.join(root, file), 'utf8')
+  const sql = await read('database/migrations/blueprints/006_live_catalog_publication_v1.sql')
+  const raised = [...sql.matchAll(/RAISE EXCEPTION '([^']+)'/g)].map(m => m[1]).filter(m => !m.startsWith('SCMDB_PUBLICATION_'))
+  assert.deepEqual([...DATABASE_CODES].sort(), [...new Set(raised)].sort())
+  const thrown = (text, pattern, prefix = '') => [...text.matchAll(pattern)].map(m => prefix + m[1])
+  const literal = /new Error\(['`]([A-Z_]+)(?=[:'])/g
+  const source = [
+    ...(await Promise.all(['lib/blueprints/blueprint-dataset.ts', 'lib/blueprints/blueprint-extractor.ts', 'lib/blueprints/blueprint-reward-extractor.ts',
+      'scripts/scmdb-publish/payload-hash.mjs'].map(read))).flatMap(t => thrown(t, literal)),
+    ...thrown(await read('lib/blueprints/blueprint-sync-payload.ts'), /fail\('([A-Z_]+)'\)/g, 'SCMDB_BLUEPRINT_PAYLOAD_'),
+    ...thrown(await read('lib/fabricator/fabricator-live-source.ts'), /fail\('([A-Z_]+)'\)/g, 'FABRICATOR_SOURCE_'),
+  ]
+  assert.ok(source.length > 40)
+  assert.deepEqual(source.filter(c => !SOURCE_CODES.has(c)), [])
 })

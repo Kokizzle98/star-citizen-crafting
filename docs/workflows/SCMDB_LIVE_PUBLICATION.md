@@ -45,8 +45,11 @@ Production needs 006 only; the other migrations of phase 1 are not a condition f
 
 ## If a run fails
 
-The job summary names the cause. The last consistent state stays active. Messages of other programs, such as a JSON
-parser or PostgreSQL, are shortened to their kind or code, because they can quote the data and the log is public.
+The job summary names the cause. The last consistent state stays active. Texts of a database, a gateway or a parser are
+never shown, because they can quote the data and the log is public. What remains is the name of the called function, the
+SQLSTATE or `PGRST` code and, if the message is exactly one of the codes of migration 006, that code. Anything else reads
+`unknown code` or `details withheld`; the full text is then only in the logs of the database. `PGRST202` means that the
+function is missing: 006 is not applied, or the API has not reloaded its schema.
 
 | Message | Meaning | Action |
 | --- | --- | --- |

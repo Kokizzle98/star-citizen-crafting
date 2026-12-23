@@ -11,6 +11,7 @@ import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { serializeSyncPayload } from '../scripts/scmdb-publish/payload-hash.mjs'
+import { publicMessage } from '../scripts/scmdb-publish/public-message.mjs'
 import { createClient, publish, Refused, Unclear, Unknown } from '../scripts/scmdb-publish/publish.mjs'
 
 const content = (version, note = '') => ({ catalog: { p_version: version, note }, fabricator: null })
@@ -243,4 +244,78 @@ test('the program ends with an error in every failure, so the PRODUCTION job nev
     server.close()
     assert.match(await readFile(summary, 'utf8'), expected)
   }
+})
+
+const MARK = 'SYNTHETIC-CONTENT'
+/** Error answers with a text nobody may see, and what may be shown of them. */
+const marked = Object.entries({
+  PGRST202: { code: 'PGRST202', message: MARK },
+  22023: { code: '22023', message: `SCMDB_PUBLISH_STALE ${MARK}` },
+  '22P02': { code: '22P02', message: `invalid input syntax: "${MARK}"` },
+  'unknown code': { code: `PGRST202 ${MARK}`, message: 'x' },
+}).map(([shown, answer]) => [shown, { ...answer, details: MARK, hint: MARK }])
+
+test('the program shows no text of the other side in log, summary or outputs', async t => {
+  const script = fileURLToPath(new URL('../scripts/scmdb-publish/publish.mjs', import.meta.url))
+  const dir = await mkdtemp(path.join(tmpdir(), 'scmdb-public-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const { content: bytes, manifest } = source(NEW)
+  await writeFile(path.join(dir, 'content.json'), bytes)
+  await writeFile(path.join(dir, 'manifest.json'), JSON.stringify(manifest))
+  for (const [i, [shown, answer]] of marked.entries()) {
+    let calls = 0
+    const server = http.createServer((req, res) => {
+      calls++
+      req.resume().on('end', () => res.writeHead(400, { 'content-type': 'application/json' }).end(JSON.stringify(answer)))
+    })
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+    const url = `http://127.0.0.1:${server.address().port}`
+    const [summary, output] = ['md', 'out'].map(x => path.join(dir, `${i}.${x}`))
+    await writeFile(output, '')
+    const child = spawn(process.execPath, [script, '--target', 'DEVELOP', '--dir', dir], { env: { ...process.env, SCMDB_TARGET_URL: url,
+      SCMDB_TARGET_ORIGIN: url, SCMDB_TARGET_KEY: 'k', SCMDB_PUBLISH_TOKEN: 't', GITHUB_STEP_SUMMARY: summary, GITHUB_OUTPUT: output } })
+    let log = ''
+    for (const stream of [child.stdout, child.stderr]) stream.on('data', c => { log += c })
+    const code = await new Promise(resolve => child.on('close', resolve))
+    server.closeAllConnections()
+    server.close()
+    const [text, outputs] = [await readFile(summary, 'utf8'), await readFile(output, 'utf8')]
+    assert.deepEqual([calls, code], [1, 1], shown)
+    assert.ok([log, text].every(x => x.includes(`FAILED: get_scmdb_live_publication_v1: ${shown}\n`)), log)
+    assert.ok(![log, text, outputs].join().includes(MARK), shown)
+  }
+})
+
+test('nor do the lines about repeating, reading and taking back', async () => {
+  /** The stand-in behind the real client; `reply(kind, n)` replaces an answer by one of the other side. */
+  const attempt = async reply => {
+    const db = database()
+    const seen = []
+    const calls = {}
+    const fetch = async (url, { body }) => {
+      const [name, args] = [url.split('/').pop(), JSON.parse(body)]
+      const kind = { publish_scmdb_live_v1: 'publish', restore_scmdb_live_v1: 'restore' }[name] ?? (args.p_with_content ? 'full' : 'state')
+      const [status, answer] = reply(kind, calls[kind] = (calls[kind] ?? 0) + 1) || []
+      if (status >= 400) return new Response(JSON.stringify(answer), { status })
+      return new Response(JSON.stringify({ ...await db.rpc(name, args), ...answer }))
+    }
+    const rpc = createClient({ url: 'https://example.invalid', key: 'k', token: 't', fetch })
+    const error = await publish({ rpc, target: 'DEVELOP', ...source(NEW), waits: [0], report: line => seen.push(line) }).then(() => null, e => e)
+    seen.push(error ? publicMessage(error) : 'succeeded')
+    assert.ok(!seen.join().includes(MARK), seen.join('\n'))
+    return seen.join('\n')
+  }
+  for (const [shown, answer] of [...marked, ['HTTP 502', null]]) {
+    const wrong = answer ? [400, answer] : [502, { message: MARK, details: MARK }]
+    const text = `: ${shown}`
+    assert.ok((await attempt(kind => kind === 'publish' && wrong)).includes(`publish_scmdb_live_v1${text}`))
+    assert.ok((await attempt((kind, n) => kind === 'publish' ? [502, { message: MARK }] : kind === 'state' && wrong)).includes(`not readable (get_scmdb_live_publication_v1${text})`))
+    assert.match(await attempt((kind, n) => kind === 'full' && n > 1 && n < 4 && wrong), /CHECK_FAILED|UNKNOWN/)
+    assert.ok((await attempt((kind, n) => kind === 'restore' ? wrong : kind === 'full' && n === 2 && [200, { content: { [MARK]: MARK } }]))
+      .includes(`NOT restored (restore_scmdb_live_v1${text})`))
+  }
+  // Values of an answer that succeeded are not repeated either.
+  assert.match(await attempt(kind => kind === 'full' && [200, { target: MARK }]), /WRONG_TARGET: this database is an unknown one/)
+  assert.match(await attempt((kind, n) => kind === 'full' && n > 1 && [200, { version: MARK, publication_id: 99 }]), /OVERTAKEN: another state is active \(an unknown version\)/)
+  assert.match(await attempt(kind => kind === 'publish' && [200, { result: MARK }]), /^PUBLISHED: 2\.0\.0-live\.2/m)
 })

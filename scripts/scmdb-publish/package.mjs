@@ -22,7 +22,7 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { gunzipSync, gzipSync } from 'node:zlib'
 import { serializeSyncPayload } from './payload-hash.mjs'
-import { publicMessage } from './public-message.mjs'
+import { PublicError, publicMessage, publicVersion } from './public-message.mjs'
 
 const RECIPIENTS = { develop: ['DEVELOP'], 'develop,production': ['DEVELOP', 'PRODUCTION'] }
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex')
@@ -30,7 +30,7 @@ const sha256 = bytes => createHash('sha256').update(bytes).digest('hex')
 // What openssl says is never shown: it may name parts of its input.
 function openssl(args, failure) {
   const { status } = spawnSync('openssl', args, { stdio: 'ignore' })
-  if (status !== 0) throw new Error(failure)
+  if (status !== 0) throw new PublicError(failure)
 }
 
 /** Files with key material or readable content exist only as long as openssl runs. */
@@ -45,19 +45,19 @@ async function temporary(work) {
 
 function certificate(target, pem) {
   let parsed
-  try { parsed = new X509Certificate(pem ?? '') } catch { throw new Error(`SCMDB_PACKAGE_NOT_CONFIGURED: SCMDB_PACKAGE_CERT_${target} is not a certificate`) }
+  try { parsed = new X509Certificate(pem ?? '') } catch { throw new PublicError(`SCMDB_PACKAGE_NOT_CONFIGURED: SCMDB_PACKAGE_CERT_${target} is not a certificate`) }
   const { asymmetricKeyType: type, asymmetricKeyDetails: details } = parsed.publicKey
-  if (type !== 'rsa' || details.modulusLength < 3072) throw new Error(`SCMDB_PACKAGE_NOT_CONFIGURED: SCMDB_PACKAGE_CERT_${target} needs an RSA key of at least 3072 bits`)
+  if (type !== 'rsa' || details.modulusLength < 3072) throw new PublicError(`SCMDB_PACKAGE_NOT_CONFIGURED: SCMDB_PACKAGE_CERT_${target} needs an RSA key of at least 3072 bits`)
   return parsed
 }
 
 /** Returns the SHA-256 of the readable package. It covers the content and the manifest and goes to every target. */
 export async function seal({ dir, out, targets, certificates }) {
   const names = RECIPIENTS[targets]
-  if (!names) throw new Error('SCMDB_PACKAGE_TARGETS_INVALID')
+  if (!names) throw new PublicError('SCMDB_PACKAGE_TARGETS_INVALID')
   const parsed = names.map(name => certificate(name, certificates[name]))
   if (new Set(parsed.map(c => c.publicKey.export({ type: 'spki', format: 'pem' }))).size !== parsed.length) {
-    throw new Error('SCMDB_PACKAGE_NOT_CONFIGURED: both targets have the same key')
+    throw new PublicError('SCMDB_PACKAGE_NOT_CONFIGURED: both targets have the same key')
   }
   const plain = gzipSync(JSON.stringify({
     manifest: JSON.parse(await readFile(path.join(dir, 'manifest.json'), 'utf8')),
@@ -79,8 +79,8 @@ export async function seal({ dir, out, targets, certificates }) {
 
 /** Writes content.json and manifest.json as prepare.mjs did, or nothing. */
 export async function open({ file, dir, expected, key }) {
-  if (!/^[0-9a-f]{64}$/.test(expected ?? '')) throw new Error('SCMDB_PACKAGE_CHECKSUM_MISSING')
-  if (!key) throw new Error('SCMDB_PACKAGE_NOT_CONFIGURED: SCMDB_PACKAGE_KEY is missing')
+  if (!/^[0-9a-f]{64}$/.test(expected ?? '')) throw new PublicError('SCMDB_PACKAGE_CHECKSUM_MISSING')
+  if (!key) throw new PublicError('SCMDB_PACKAGE_NOT_CONFIGURED: SCMDB_PACKAGE_KEY is missing')
   const plain = await temporary(async work => {
     const [keyFile, plainFile] = ['key', 'plain'].map(name => path.join(work, name))
     await writeFile(keyFile, `${key.trim()}\n`, { mode: 0o600 })
@@ -88,9 +88,9 @@ export async function open({ file, dir, expected, key }) {
       'SCMDB_PACKAGE_OPEN_FAILED: wrong key or damaged package')
     return readFile(plainFile)
   })
-  if (sha256(plain) !== expected) throw new Error('SCMDB_PACKAGE_CHECKSUM_MISMATCH')
+  if (sha256(plain) !== expected) throw new PublicError('SCMDB_PACKAGE_CHECKSUM_MISMATCH')
   const { manifest, content } = JSON.parse(gunzipSync(plain).toString('utf8'))
-  if (serializeSyncPayload(JSON.parse(content)).sha256 !== manifest.content_sha256) throw new Error('SCMDB_PACKAGE_CONTENT_MISMATCH')
+  if (serializeSyncPayload(JSON.parse(content)).sha256 !== manifest.content_sha256) throw new PublicError('SCMDB_PACKAGE_CONTENT_MISMATCH')
   await mkdir(dir, { recursive: true })
   await writeFile(path.join(dir, 'content.json'), content)
   await writeFile(path.join(dir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`)
@@ -109,8 +109,8 @@ async function main() {
     console.log(`Sealed for ${env.TARGETS}. Package SHA-256: ${sum}`)
   } else if (command === 'open' && values.in && values.dir) {
     const manifest = await open({ file: values.in, dir: values.dir, expected: values['expect-sha256'], key: env.SCMDB_PACKAGE_KEY })
-    console.log(`Opened: ${manifest.version}. Package SHA-256: ${values['expect-sha256']}`)
-  } else throw new Error('USAGE: seal --dir --out, or open --in --dir --expect-sha256')
+    console.log(`Opened: ${publicVersion(manifest.version)}. Package SHA-256: ${values['expect-sha256']}`)
+  } else throw new PublicError('USAGE: seal --dir --out, or open --in --dir --expect-sha256')
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
