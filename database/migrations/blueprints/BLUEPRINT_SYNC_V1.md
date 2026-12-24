@@ -27,6 +27,7 @@ this file does not freeze it. The web pages and the migration belong together; o
 | `get_blueprint_state_v1` | yes | yes | read players and state; no pin, no write |
 | `prepare_blueprint_sync_v1` | yes | no | the same answer plus a read pin |
 | `commit_blueprint_import_v1` | yes | no | one automatic acquisition from LIVE, with migration 007 also from HOTFIX |
+| `get_blueprint_index_v1` (migration 009) | yes | no | the active LIVE catalog as a list to recognise finds by |
 | `get_crew_blueprint_view_v1` | yes | yes | holders in one crew, seen as one own player |
 | `end_desktop_session_v1` | yes | no | sign-out of the desktop client |
 | `set_blueprint_sync_v1` (migration 003) | no | yes | switch for the automatic takeover |
@@ -192,6 +193,33 @@ are the same as for LIVE; there is no list of HOTFIX builds. The answers of *Rea
   `UNKNOWN_BLUEPRINT`, now for LIVE as well.
 - A blueprint that leaves the catalog keeps its entry and history, but the crew view, which reads the active catalog, no
   longer shows it. When the GUID comes back, the entry counts again without a new event. This is no removal by the user.
+
+### Index
+
+Migration 009. Different versions of the catalog on the disk of the desktop and on the server do not prevent a takeover: the
+server looks up the `source_guid` in the active LIVE catalog and nothing else. So that the desktop recognises finds by the same
+catalog, it can fetch the index of it. Request `{"p_contract_version": 1, "p_known_revision": "cat1_…"}`, the second value `null`
+or absent without a copy:
+
+```json
+{ "schema_version": 1, "channel": "LIVE", "dataset": "9.9.9-live.1",
+  "catalog_revision": "cat1_d393e6fe6ed89e738e02c9f88ac3f50f", "count": 1, "sha256": "…", "unchanged": false,
+  "entries": [{ "source_guid": "abcdef01-0000-4000-8000-000000000001", "source_tag": "…", "product_entity_class": "…",
+    "product_name": "…", "review_state": "VALID" }] }
+```
+
+- One answer is one state of the catalog, complete, with the same `catalog_revision` as *Read* and *Prepare* at that moment.
+  With `unchanged: true` the known revision is still the current one, and `entries` is absent.
+- `entries` holds every blueprint, also `REVIEW_REQUIRED`: never booked, but it can make a name ambiguous. `product_name` is
+  English and may be `null`. The source has no localisation keys; the desktop connects its own by GUID.
+- `sha256` is over UTF-8 lines, fields separated by a tab, each line ended by a line feed: first `vector-blueprint-index-v1`,
+  `channel`, `dataset`, `catalog_revision`, `count`; then per entry in the given order (by GUID) `source_guid`, `source_tag`,
+  `product_entity_class`, `product_name` (empty for `null`), `review_state`.
+- A find goes on only when *Prepare* names the `catalog_revision` of the index it was recognised by. Otherwise the find ends and
+  is never prepared again; new finds work with the new index. A version that becomes active again has a new revision.
+- Only a running session of the desktop client may call it. The release and the switch do not matter for reading, and the index
+  allows nothing. Without an active catalog, or when rows of it are missing, it answers `CATALOG_MISMATCH` / `RELOAD`; the
+  desktop keeps its last checked copy. A server without 009 answers 404 with `PGRST202`; then the comparison of versions stays.
 
 ### Crew view
 

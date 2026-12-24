@@ -263,3 +263,20 @@ six functions name their rows instead. No data, right, table of the application 
 
 Tests: `tests/scmdb-safeupdate.test.mjs` (PGlite, without the extension) and `tests/integration/safeupdate/run.mjs` (PostgreSQL 17
 with the real one behind PostgREST).
+
+## 009 — index of the active catalog for the desktop
+
+`009_blueprint_index_v1.sql` is a repository migration, not applied to any hosted database. It needs 007. It adds one read
+function, `get_blueprint_index_v1`, and changes no data, no other function and no existing right. Contract:
+`BLUEPRINT_SYNC_V1.md`, section "Index".
+
+- State, prepare and commit stay as they are: they never compare a version of the client, only the GUID with the active catalog.
+- Why a function: the API cuts lists at its row limit without an error, several reads can mix two versions, and
+  `catalog_revision` is not in a readable table.
+- **Before:** run `009_blueprint_index_v1.check.sql` (reads only). It must answer `BEFORE_009`. **After:** `AFTER_009`.
+- **It stops**, without a change, when a function of 007 or 002 it uses is missing or a function of this name exists.
+- **Way back:** `009_blueprint_index_v1.rollback.sql`, at any time and before the way back of 007. The desktop then finds the
+  function missing. If 007 went first, the function only answers with an error.
+
+Tests: `tests/blueprint-index.test.mjs` (PGlite) and `tests/integration/blueprint-index/run.mjs` (HTTP). The desktop is
+simulated in both.

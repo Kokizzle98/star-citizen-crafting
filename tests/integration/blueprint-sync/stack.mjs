@@ -18,7 +18,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import { crewContractFixture, migration } from '../../blueprint-db-fixture.mjs'
-import { catalogSeed, createPlayerMigration, hotfixMigration, identityContractFixture, openWindow, publicationMigration, safeUpdateMigration, syncMigration, syncSwitchMigration, syncWindowMigration, verificationMigration } from '../../blueprint-sync-fixture.mjs'
+import { catalogSeed, createPlayerMigration, hotfixMigration, identityContractFixture, indexMigration, openWindow, publicationMigration, safeUpdateMigration, syncMigration, syncSwitchMigration, syncWindowMigration, verificationMigration } from '../../blueprint-sync-fixture.mjs'
 import { archivedCrewMigration, crewHostedFixture, crewMigration } from '../../crew-management-fixture.mjs'
 import { inventoryHostedFixture, inventoryMigrations } from '../../inventory-local-fixture.mjs'
 
@@ -46,9 +46,10 @@ const bind = (text, params = []) => text.replace(/\$(\d+)/g, (_, n) => literal(p
  * `corrected: false` leaves out blueprints/005, the state of DEVELOP after phase 1.
  * `hotfix: false` leaves out blueprints/007, a server that takes finds from LIVE only.
  * `publication: true` adds blueprints/006 and 008, the state of DEVELOP with the automatic publication.
+ * `index: true` adds blueprints/009 as well.
  */
 export async function startStack({
-  gatewayPort, siteUrl = 'http://127.0.0.1:3000', seedCatalog = true, previous = false, corrected = true, hotfix = corrected, publication = false,
+  gatewayPort, siteUrl = 'http://127.0.0.1:3000', seedCatalog = true, previous = false, corrected = true, hotfix = corrected, index = false, publication = index,
 } = {}) {
   const image = process.env.VECTOR_PG_IMAGE
   const pgBin = image ? null : required('VECTOR_PG_BIN')
@@ -153,6 +154,7 @@ export async function startStack({
       if (corrected) await script('postgres', createPlayerMigration)
       if (hotfix) await script('postgres', hotfixMigration)
       if (publication) await script('postgres', publicationMigration + safeUpdateMigration)
+      if (index) await script('postgres', indexMigration)
     }
     if (seedCatalog) await script('postgres', previous ? catalogSeed : `${catalogSeed}${openWindow};`)
 
@@ -161,9 +163,10 @@ export async function startStack({
       children.push(child)
     }
     start(path.join(authDir, 'auth'), ['serve'], authEnv, authDir)
+    // The row limit is the default of a hosted project; longer lists are cut without an error.
     start(postgrest, [], {
       PATH: process.env.PATH, PGRST_DB_URI: `postgres://authenticator@127.0.0.1:${pgPort}/postgres`,
-      PGRST_DB_SCHEMAS: 'public', PGRST_DB_ANON_ROLE: 'anon', PGRST_JWT_SECRET: secret, PGRST_JWT_AUD: '',
+      PGRST_DB_SCHEMAS: 'public', PGRST_DB_MAX_ROWS: '1000', PGRST_DB_ANON_ROLE: 'anon', PGRST_JWT_SECRET: secret, PGRST_JWT_AUD: '',
       PGRST_SERVER_HOST: '127.0.0.1', PGRST_SERVER_PORT: String(restPort), PGRST_LOG_LEVEL: 'crit',
     })
     await Promise.all([waitFor(`http://127.0.0.1:${authPort}/health`, 'Supabase Auth'), waitFor(`http://127.0.0.1:${restPort}/`, 'PostgREST')])
