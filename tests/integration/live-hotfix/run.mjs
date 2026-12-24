@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict'
 import { after, test } from 'node:test'
 import { prepareContent } from '../../../scripts/scmdb-publish/prepare.mjs'
-import { hotfixRollback, openRelease, publicationMigration } from '../../blueprint-sync-fixture.mjs'
+import { hotfixRollback, openRelease, publicationMigration, safeUpdateMigration } from '../../blueprint-sync-fixture.mjs'
 import { helpers } from '../../blueprint-sync-scenarios.mjs'
 import { catalog, HOTFIX, hotfixHelpers, importCatalog, LIVE, LIVE_5, MONDE, OTHER, scenarios } from '../../live-hotfix-scenarios.mjs'
 import { httpDriver } from '../blueprint-sync/driver.mjs'
@@ -25,9 +25,9 @@ async function start(options) {
 }
 const pause = () => new Promise(r => setTimeout(r, 400))
 
-test('LIVE and HOTFIX over HTTP, with 006', async t => {
+test('LIVE and HOTFIX over HTTP, with 006 and 008', async t => {
   const { stack, d, h, x } = await start()
-  await stack.migrate(publicationMigration)
+  await stack.migrate(publicationMigration + safeUpdateMigration)
   await importCatalog(d, LIVE_5, catalog)
   await openRelease(d.sql)
   for (const [name, run] of Object.entries(scenarios)) await t.test(name, () => run(d, h))
@@ -137,7 +137,7 @@ test('H1: a server without 007 over HTTP', async () => {
 })
 
 test('H2 and H3 with MONDE-01 in the real 5.0 LIVE catalog', { skip: nextDir ? false : 'SCMDB_NEXT_DIR is not set' }, async () => {
-  const { d, admin, h, x } = await start({ seedCatalog: false })
+  const { d, admin, h, x } = await start({ seedCatalog: false, publication: true })
   const revision = '1'.repeat(40)
   const { content } = await prepareContent({ sourceDir: nextDir, revision, history: [revision], committedAt: '2026-12-19T09:02:53Z' })
   assert.equal((await admin.rpc('sync_scmdb_blueprint_catalog', JSON.parse(content).catalog)).error, null)

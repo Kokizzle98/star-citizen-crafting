@@ -3,7 +3,9 @@
 // Nothing here can reach a hosted project; every value is created per run.
 //
 // Needed programs (paths by environment variable, see README.md):
-//   VECTOR_PG_BIN         directory with initdb, pg_ctl and psql
+//   VECTOR_PG_BIN         directory with initdb, pg_ctl and psql, or
+//   VECTOR_PG_IMAGE       the Docker image supabase/postgres:17.x (Linux). The sessions of
+//                         PostgREST then load safeupdate, as in a hosted project.
 //   VECTOR_POSTGREST_BIN  postgrest program
 //   VECTOR_AUTH_DIR       directory with the `auth` program and `migrations/`
 
@@ -16,7 +18,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import { crewContractFixture, migration } from '../../blueprint-db-fixture.mjs'
-import { catalogSeed, createPlayerMigration, hotfixMigration, identityContractFixture, openWindow, syncMigration, syncSwitchMigration, syncWindowMigration, verificationMigration } from '../../blueprint-sync-fixture.mjs'
+import { catalogSeed, createPlayerMigration, hotfixMigration, identityContractFixture, openWindow, publicationMigration, safeUpdateMigration, syncMigration, syncSwitchMigration, syncWindowMigration, verificationMigration } from '../../blueprint-sync-fixture.mjs'
 import { archivedCrewMigration, crewHostedFixture, crewMigration } from '../../crew-management-fixture.mjs'
 import { inventoryHostedFixture, inventoryMigrations } from '../../inventory-local-fixture.mjs'
 
@@ -43,11 +45,13 @@ const bind = (text, params = []) => text.replace(/\$(\d+)/g, (_, n) => literal(p
  * `previous: true` starts before migration 002, to test the switch with `migrate`.
  * `corrected: false` leaves out blueprints/005, the state of DEVELOP after phase 1.
  * `hotfix: false` leaves out blueprints/007, a server that takes finds from LIVE only.
+ * `publication: true` adds blueprints/006 and 008, the state of DEVELOP with the automatic publication.
  */
 export async function startStack({
-  gatewayPort, siteUrl = 'http://127.0.0.1:3000', seedCatalog = true, previous = false, corrected = true, hotfix = corrected,
+  gatewayPort, siteUrl = 'http://127.0.0.1:3000', seedCatalog = true, previous = false, corrected = true, hotfix = corrected, publication = false,
 } = {}) {
-  const pgBin = required('VECTOR_PG_BIN')
+  const image = process.env.VECTOR_PG_IMAGE
+  const pgBin = image ? null : required('VECTOR_PG_BIN')
   const postgrest = required('VECTOR_POSTGREST_BIN')
   const authDir = required('VECTOR_AUTH_DIR')
   const dir = await mkdtemp(path.join(tmpdir(), 'vector-stack-'))
@@ -57,10 +61,18 @@ export async function startStack({
 
   // PostgreSQL refuses to run as root; then its own system account is used.
   const asRoot = process.getuid?.() === 0
-  const pg = (program, args) => asRoot
+  const container = image && path.basename(dir).toLowerCase()
+  const data = image ? '/pg/data' : path.join(dir, 'data')
+  const logs = image ? '/pg' : dir
+  if (image) {
+    // The address is this machine's, so the other programs find it like a local server.
+    await run('docker', ['run', '-d', '--rm', '--name', container, '--network', 'host', '--tmpfs', '/pg:uid=100,gid=101,mode=700',
+      '--entrypoint', 'sleep', image, 'infinity'], { maxBuffer: 1 << 26 })
+  }
+  const pg = (program, args) => image ? run('docker', ['exec', '-u', 'postgres', container, program, ...args]) : asRoot
     ? run('runuser', ['-u', 'postgres', '--', path.join(pgBin, program), ...args], { cwd: dir })
     : run(path.join(pgBin, program), args, { cwd: dir })
-  if (asRoot) {
+  if (asRoot && !image) {
     const { stdout } = await run('id', ['-u', 'postgres'])
     await chown(dir, Number(stdout), -1)
   }
@@ -68,8 +80,10 @@ export async function startStack({
 
   const psqlArgs = (user, db = 'postgres') =>
     ['-X', '-q', '-A', '-t', '-v', 'ON_ERROR_STOP=1', '-h', '127.0.0.1', '-p', String(pgPort), '-U', user, '-d', db]
+  const psql = user => image ? spawn('docker', ['exec', '-i', container, 'psql', ...psqlArgs(user)])
+    : spawn(path.join(pgBin, 'psql'), psqlArgs(user))
   async function script(user, text) {
-    const child = spawn(path.join(pgBin, 'psql'), psqlArgs(user))
+    const child = psql(user)
     let out = '', err = ''
     child.stdout.on('data', c => { out += c })
     child.stderr.on('data', c => { err += c })
@@ -83,15 +97,16 @@ export async function startStack({
     gateway?.closeAllConnections()
     gateway?.close()
     for (const child of children) child.kill()
-    await pg('pg_ctl', ['-D', path.join(dir, 'data'), '-m', 'immediate', 'stop']).catch(() => {})
+    if (image) await run('docker', ['rm', '-f', container]).catch(() => {})
+    else await pg('pg_ctl', ['-D', data, '-m', 'immediate', 'stop']).catch(() => {})
     await rm(dir, { recursive: true, force: true })
   }
   let gateway
 
   try {
-    await pg('initdb', ['-D', path.join(dir, 'data'), '-U', 'supabase_admin', '-A', 'trust', '-E', 'UTF8', '--locale', 'C', '--no-sync'])
-    await pg('pg_ctl', ['-D', path.join(dir, 'data'), '-w', '-l', path.join(dir, 'pg.log'), '-o',
-      `-p ${pgPort} -c listen_addresses=127.0.0.1 -c unix_socket_directories=${dir} -c fsync=off`, 'start'])
+    await pg('initdb', ['-D', data, '-U', 'supabase_admin', '-A', 'trust', '-E', 'UTF8', '--locale', 'C', '--no-sync'])
+    await pg('pg_ctl', ['-D', data, '-w', '-l', path.join(logs, 'pg.log'), '-o',
+      `-p ${pgPort} -c listen_addresses=127.0.0.1 -c unix_socket_directories=${logs} -c fsync=off`, 'start'])
 
     // The same role split as in a hosted project: migrations run as `postgres`,
     // which is no superuser and does not own the auth schema.
@@ -105,7 +120,8 @@ export async function startStack({
       GRANT USAGE ON SCHEMA auth TO postgres, anon, authenticated, service_role;
       GRANT CREATE ON DATABASE postgres TO postgres, supabase_auth_admin;
       ALTER SCHEMA public OWNER TO postgres;
-      GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;`)
+      GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
+      ${image ? 'ALTER ROLE authenticator SET session_preload_libraries = safeupdate;' : ''}`)
 
     const authEnv = {
       PATH: process.env.PATH,
@@ -136,6 +152,7 @@ export async function startStack({
       for (const migration of inventoryMigrations) await script('postgres', migration)
       if (corrected) await script('postgres', createPlayerMigration)
       if (hotfix) await script('postgres', hotfixMigration)
+      if (publication) await script('postgres', publicationMigration + safeUpdateMigration)
     }
     if (seedCatalog) await script('postgres', previous ? catalogSeed : `${catalogSeed}${openWindow};`)
 
@@ -192,10 +209,14 @@ export async function startStack({
       anonKey: key('anon'),
       serviceKey: key('service_role'),
       control,
+      /** Whether the sessions of PostgREST refuse UPDATE and DELETE without WHERE. */
+      safeUpdate: Boolean(image),
       stop,
       authMigrations: (await readdir(path.join(authDir, 'migrations'))).length,
       /** Runs a migration file as the role that runs migrations in a hosted project. */
       migrate: text => script('postgres', text),
+      /** The same with safeupdate loaded into the session, for what is not called through PostgREST. */
+      guarded: text => script('supabase_admin', `LOAD 'safeupdate'; SET ROLE postgres;\n${text}`),
       /** Administrative SQL, as the superuser, for preparing and inspecting. */
       async sql(text, params) {
         const statement = bind(text, params)
@@ -206,7 +227,7 @@ export async function startStack({
       },
       /** An open transaction that holds its locks until `end` is called. */
       async transaction(text, params) {
-        const child = spawn(path.join(pgBin, 'psql'), psqlArgs('supabase_admin'))
+        const child = psql('supabase_admin')
         const reached = new Promise((resolve, reject) => {
           child.stdout.on('data', c => { if (String(c).includes('READY')) resolve() })
           child.stderr.on('data', c => reject(new Error(String(c))))

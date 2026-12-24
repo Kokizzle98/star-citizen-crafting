@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  createSyncDriver, hotfixCheck, hotfixMigration, hotfixRollback, openRelease, publicationMigration, syncMigration, syncSwitchMigration,
+  createSyncDriver, hotfixCheck, hotfixMigration, hotfixRollback, openRelease, publicationMigration, safeUpdateMigration, syncMigration, syncSwitchMigration,
   syncWindowMigration, withoutHotfix,
 } from './blueprint-sync-fixture.mjs'
 import { helpers } from './blueprint-sync-scenarios.mjs'
@@ -33,8 +33,8 @@ const refused = async (d, script, pattern) => {
   await d.db.exec('ROLLBACK')
 }
 
-for (const [name, more] of [['without 006', []], ['with 006', [publicationMigration]]]) test(`LIVE and HOTFIX, one state per player, ${name}`, async t => {
-  const { d, h } = await start(t, [...withoutHotfix, ...more, hotfixMigration])
+for (const [name, more] of [['without 006', []], ['with 006', [publicationMigration]], ['with 006 and 008', [publicationMigration, safeUpdateMigration]]]) test(`LIVE and HOTFIX, one state per player, ${name}`, async t => {
+  const { d, h } = await start(t, [...withoutHotfix, ...more.slice(0, 1), hotfixMigration, ...more.slice(1)])
   for (const [name, run] of Object.entries(scenarios)) await t.test(name, () => run(d, h))
 })
 
