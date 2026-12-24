@@ -1,7 +1,7 @@
 # VECTOR Dataset Pipeline v1
 
 **Status:** PROPOSED\
-**Version:** 1.2 (revision 5, 2026-11-19: reviewed acknowledgement of a `site-settings.json` hold added to §36.2 and §37.4 for `mirror-review-ack`, status unchanged; revision base `9f49c5d`. Revision 4, 2026-11-19: owner approval of the observation record path recorded in §31 and §38.3, status unchanged. Revision 3, 2026-11-19: §31 and §42 items 2 and 5 updated for `MIRROR-WORKFLOW-V2`, status unchanged; revision base `161697b`. Revision 2, 2026-11-19: owner decisions 19 to 22 recorded in §43 and followed up in §35.3, §36.2, §38.3 and §40.1, status unchanged; revision base `80dc6e0`. Revision 1, 2026-11-18: DB governance reference moved to v1.2 by GOV-2, no content change; revision base `9bf3c7f`)\
+**Version:** 1.2 (revision 6, 2026-12-22: regular LIVE data moved to FROZEN `SCMDB_LIVE_PUBLICATION_V1.md` in §35.2 and §35.3, missing PTU added as §35.4, status unchanged; revision base `fd16dac`. Revision 5, 2026-11-19: reviewed acknowledgement of a `site-settings.json` hold added to §36.2 and §37.4 for `mirror-review-ack`, status unchanged; revision base `9f49c5d`. Revision 4, 2026-11-19: owner approval of the observation record path recorded in §31 and §38.3, status unchanged. Revision 3, 2026-11-19: §31 and §42 items 2 and 5 updated for `MIRROR-WORKFLOW-V2`, status unchanged; revision base `161697b`. Revision 2, 2026-11-19: owner decisions 19 to 22 recorded in §43 and followed up in §35.3, §36.2, §38.3 and §40.1, status unchanged; revision base `80dc6e0`. Revision 1, 2026-11-18: DB governance reference moved to v1.2 by GOV-2, no content change; revision base `9bf3c7f`)\
 **Base commit:** `8f504ef` (`develop`, merge of PR #93)\
 **Authority Scope:** DATASET_PIPELINE\
 **Approved By:** pending project_owner approval\
@@ -1095,6 +1095,8 @@ Rules:
 
 Writing dataset, catalog or activation rows into Supabase Production is a persistent Production mutation under FROZEN `DB_ENVIRONMENT_GOVERNANCE_V1_3.md` `DB-ENV-04`. One precedent is the LIVE blueprint catalog sync recorded in `docs/PROJECT_STATE.md`.
 
+**Exception (owner decision 2026-12-22):** the regular publication of LIVE blueprints, rewards and Fabricator documents follows FROZEN `SCMDB_LIVE_PUBLICATION_V1.md`. Rules 1 and 3 do not apply to it. They apply to every other activation.
+
 Rules:
 
 1. Every Production activation needs a separate, named owner GO. The GO names the channel, the dataset identity (§33) and the target environment.
@@ -1106,6 +1108,12 @@ Rules:
 ### 35.3 Consistency between the paths
 
 The two paths are activated independently. For each channel, the dataset identity effective on each path must be recorded. A divergence, for example the mirror at one build while the database `ACTIVE` dataset is at another, must stay visible. It is never reconciled silently in either direction. Owner decision 20 (§43) fixes which path is authoritative: every consumer is assigned to exactly one activation path, `FILE_GIT` or `DATABASE`, in the domain register (§37.3). A consumer that reads `data/scmdb/` directly is `FILE_GIT`. A database-backed consumer, such as the blueprint catalog or the crew status, is `DATABASE`. A divergence between the two paths stays visible and is never aligned silently.
+
+Since 2026-12-22 the Fabricator is `DATABASE`: its documents are published together with the active catalog. It reads the mirror only while a database has no published documents, and only if the mirror matches the active dataset.
+
+### 35.4 PTU missing upstream
+
+SCMDB_DATA drops the PTU channel when a PTU version goes live. The mirror then keeps the last known PTU files and their entry in `latest.json` and records them as `STALE` in `local-mirror-manifest.json` (`scripts/scmdb-sync/retain-ptu.mjs`). LIVE is compared and proposed as usual. PTU data is never renamed to LIVE. A missing LIVE stays `HELD_FOR_REVIEW`.
 
 ## 36. VECTOR-required SCMDB source set
 

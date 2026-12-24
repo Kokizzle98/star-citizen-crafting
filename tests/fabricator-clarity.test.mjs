@@ -7,14 +7,13 @@ import { loadLibModule, readText } from './fabricator-fixture.mjs'
 // fabricator-ui.test.mjs (there is no component renderer in this repository).
 // No calculation, status text or data source is touched by this work package.
 
-const [workspace, quality, disclosure, css, topbar, label, pin] = await Promise.all([
+const [workspace, quality, disclosure, css, topbar, label] = await Promise.all([
   readText('components/fabricator/FabricatorWorkspace.tsx'),
   readText('components/fabricator/FabricatorQuality.tsx'),
   readText('components/fabricator/FabricatorDisclosure.tsx'),
   readText('app/globals.css'),
   readText('components/layout/VectorTopbar.tsx'),
   readText('components/layout/dataset-label.ts'),
-  readText('lib/blueprints/blueprint-sync-payload.ts'),
 ])
 const code = source => source.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '')
 
@@ -81,11 +80,11 @@ test('narrow widths: summaries wrap, bodies can shrink, no horizontal page scrol
   assert.match(css, /\.fabricator-disclosure__body \{\s*min-width: 0;/)
 })
 
-test('topbar shows LIVE with the game version from the existing pin, no PTU, no selection', () => {
-  assert.match(topbar, /import \{ SCMDB_BLUEPRINT_LIVE_SYNC_PIN \} from '@\/lib\/blueprints\/blueprint-sync-payload'/)
+test('topbar shows LIVE with the game version of the active dataset, no PTU, no selection', () => {
+  assert.match(topbar, /\.from\('scmdb_blueprint_datasets'\)[\s\S]*?\.eq\('channel', 'LIVE'\)\s*\.eq\('status', 'ACTIVE'\)/)
   assert.doesNotMatch(code(label), /\d+\.\d+\.\d+/, 'no hard-coded version in the label helper')
-  assert.match(pin, /version: '4\.10\.3-live\.13220821'/)
-  assert.match(topbar, /liveDatasetLabel\(SCMDB_BLUEPRINT_LIVE_SYNC_PIN\.version\)/)
+  assert.doesNotMatch(code(topbar), /\d+\.\d+\.\d+-live/, 'no version in the code')
+  assert.match(topbar, /liveDatasetLabel\(liveDataset\?\.version \?\? ''\)/)
   assert.match(topbar, /<strong className="vector-topbar__live">● \{datasetText\}<\/strong>/)
   assert.match(topbar, /const datasetText = dataset\.gameVersion \? `LIVE · \$\{dataset\.gameVersion\}` : 'LIVE'/)
   assert.match(topbar, /aria-label=\{`Dataset: \$\{datasetText\.replace\(' · ', ', Spielversion '\)\}\. Dataset-Auswahl folgt später\.`\}/)

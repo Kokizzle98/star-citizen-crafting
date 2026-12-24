@@ -107,11 +107,30 @@ test('module-level cache: the large documents are read and parsed once per proce
   await assert.rejects(traversal(), /FABRICATOR_SOURCE_MANIFEST_LIVE_FILES_INVALID/)
 })
 
-test('server read boundary: server-only, LIVE mirror plus guarded user-session read, no write, no admin client', async () => {
+test('published documents: prepared once per content, newest content only, failures retry, versions never mixed', async () => {
+  const documents = { blueprints: live.blueprintDocument, items: live.itemDocument }
+  const cached = cacheModule.createFabricatorDocumentCache()
+  let reads = 0
+  const read = async () => { reads += 1; return documents }
+  const [a, b] = await Promise.all([cached('one', VERSION, read), cached('one', VERSION, read)])
+  assert.equal(a, b)
+  assert.equal(reads, 1)
+  assert.equal(a.source.blueprints.length, 1634)
+  assert.equal(a.hierarchy.families.length, live.hierarchy.families.length)
+  assert.notEqual(await cached('two', VERSION, read), a, 'a correction of the same version is read again')
+  assert.equal(reads, 2)
+
+  await assert.rejects(cached('three', VERSION, async () => { throw new Error('connection') }), /connection/)
+  assert.equal((await cached('three', VERSION, read)).source.version, VERSION)
+  await assert.rejects(cached('four', '5.0.0-live.13468618', read), /FABRICATOR_SOURCE_DOCUMENT_VERSION_MISMATCH/)
+})
+
+test('server read boundary: server-only, published LIVE documents or the mirror, guarded user-session read, no write, no admin client', async () => {
   const reader = (await readText('lib/fabricator/fabricator-live-source-read.ts'))
     .split('\n').filter(line => !line.trim().startsWith('//')).join('\n')
   assert.match(reader, /^import 'server-only'/)
   assert.match(reader, /path\.join\(process\.cwd\(\), 'data', 'scmdb'\)/)
+  assert.match(reader, /\.from\('scmdb_fabricator_sources'\)/)
   assert.match(reader, /\.eq\('channel', 'LIVE'\)/)
   assert.match(reader, /\.eq\('status', 'ACTIVE'\)/)
   assert.match(reader, /guardFabricatorDataset\(/)

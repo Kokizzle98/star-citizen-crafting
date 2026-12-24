@@ -1,0 +1,60 @@
+// Logs, summaries and outputs of the workflow are public, the data is not
+// (docs/frozen/SCMDB_LIVE_PUBLICATION_V1.md, SLP-14). A database, a gateway or a
+// parser can quote its input in an error. So a text is shown only if this folder
+// wrote it (PublicError), and of all others only a code that is known exactly. A
+// known beginning proves nothing about the rest.
+
+/** An error whose message is written here: fixed words, and values only through the functions below. */
+export class PublicError extends Error {}
+
+/** What the functions of blueprints/006 answer, as the whole message. */
+export const DATABASE_CODES = new Set([
+  'SCMDB_BLUEPRINT_SYNC_CHANNEL_UNSUPPORTED', 'SCMDB_BLUEPRINT_SYNC_CLASSIFICATION_MISMATCH', 'SCMDB_BLUEPRINT_SYNC_COUNT_MISMATCH',
+  'SCMDB_BLUEPRINT_SYNC_DUPLICATE_COUNT_MISMATCH', 'SCMDB_BLUEPRINT_SYNC_DUPLICATE_REWARD_OCCURRENCE',
+  'SCMDB_BLUEPRINT_SYNC_DUPLICATE_SOURCE_GUID', 'SCMDB_BLUEPRINT_SYNC_INVALID_BLUEPRINT', 'SCMDB_BLUEPRINT_SYNC_INVALID_METADATA',
+  'SCMDB_BLUEPRINT_SYNC_INVALID_REWARD', 'SCMDB_BLUEPRINT_SYNC_REWARD_BLUEPRINT_UNRESOLVED',
+  'SCMDB_BLUEPRINT_SYNC_UNSTABLE_REWARD_ASSIGNMENT', 'SCMDB_PUBLISH_CHECKSUM_MISMATCH', 'SCMDB_PUBLISH_DIVERGED',
+  'SCMDB_PUBLISH_INCOMPLETE', 'SCMDB_PUBLISH_INCONSISTENT', 'SCMDB_PUBLISH_INVALID', 'SCMDB_PUBLISH_NOT_ALLOWED',
+  'SCMDB_PUBLISH_OVERTAKEN', 'SCMDB_PUBLISH_READBACK_MISMATCH', 'SCMDB_PUBLISH_RESTORED_BEFORE', 'SCMDB_PUBLISH_STALE',
+  'SCMDB_RESTORE_CHANGED', 'SCMDB_RESTORE_REFUSED',
+])
+
+/** What the code that reads the source throws (lib/blueprints, lib/fabricator, payload-hash.mjs). */
+export const SOURCE_CODES = new Set([
+  'SCMDB_BLUEPRINT_CLASSIFICATION_INVALID', 'SCMDB_BLUEPRINT_DATASET_INVALID', 'SCMDB_BLUEPRINT_DUPLICATE_GUID',
+  'SCMDB_BLUEPRINT_MANIFEST_INVALID', 'SCMDB_BLUEPRINT_PAYLOAD_NOT_SERIALIZABLE', 'SCMDB_BLUEPRINT_POOLS_INVALID',
+  'SCMDB_BLUEPRINT_POOL_INVALID', 'SCMDB_BLUEPRINT_RECIPE_INVALID', 'SCMDB_BLUEPRINT_REWARD_CONTRACT_INVALID',
+  'SCMDB_BLUEPRINT_REWARD_DATASET_INVALID', 'SCMDB_BLUEPRINT_REWARD_INVALID', 'SCMDB_BLUEPRINT_REWARD_MANIFEST_INVALID',
+  'SCMDB_BLUEPRINT_REWARD_POOL_UNRESOLVED', 'SCMDB_BLUEPRINT_REWARD_VERSION_MISMATCH', 'SCMDB_BLUEPRINT_ROW_INVALID',
+  'SCMDB_BLUEPRINT_SYNC_MANIFEST_CHANNEL_MISSING', 'SCMDB_BLUEPRINT_VERSION_MISMATCH',
+  'SCMDB_BLUEPRINT_PAYLOAD_CHANNEL_UNSUPPORTED', 'SCMDB_BLUEPRINT_PAYLOAD_COUNT_MISMATCH', 'SCMDB_BLUEPRINT_PAYLOAD_DATASET_MISMATCH',
+  'SCMDB_BLUEPRINT_PAYLOAD_DUPLICATE_COUNT_MISMATCH', 'SCMDB_BLUEPRINT_PAYLOAD_DUPLICATE_GUID',
+  'SCMDB_BLUEPRINT_PAYLOAD_DUPLICATE_OCCURRENCE', 'SCMDB_BLUEPRINT_PAYLOAD_EMPTY', 'SCMDB_BLUEPRINT_PAYLOAD_INVALID',
+  'SCMDB_BLUEPRINT_PAYLOAD_INVALID_GUID', 'SCMDB_BLUEPRINT_PAYLOAD_SOURCE_FILE_MISMATCH', 'SCMDB_BLUEPRINT_PAYLOAD_UNRESOLVED_REFERENCE',
+  'SCMDB_BLUEPRINT_PAYLOAD_VERSION_INVALID',
+  'FABRICATOR_SOURCE_BLUEPRINTS_DUPLICATE_GUID', 'FABRICATOR_SOURCE_BLUEPRINTS_INVALID', 'FABRICATOR_SOURCE_DOCUMENT_INVALID',
+  'FABRICATOR_SOURCE_DOCUMENT_VERSION_MISMATCH', 'FABRICATOR_SOURCE_ITEMS_DUPLICATE_ENTITY_CLASS', 'FABRICATOR_SOURCE_ITEMS_INVALID',
+  'FABRICATOR_SOURCE_MANIFEST_INVALID', 'FABRICATOR_SOURCE_MANIFEST_LIVE_FILES_INVALID', 'FABRICATOR_SOURCE_MANIFEST_LIVE_MISSING',
+  'FABRICATOR_SOURCE_MANIFEST_LIVE_VERSION_INVALID', 'FABRICATOR_SOURCE_POOLS_INVALID', 'FABRICATOR_SOURCE_PROPERTIES_INVALID',
+  'FABRICATOR_SOURCE_VOCABULARY_AMBIGUOUS', 'FABRICATOR_SOURCE_VOCABULARY_INVALID',
+])
+
+/** The code of an error answer: an SQLSTATE or one of PostgREST, plus the message if it is exactly one of ours. */
+export function publicDatabaseError(body) {
+  const code = /^(?:(?:\d[0-9A-Z]|F0|HV|P0|XX)[0-9A-Z]{3}|PGRST(?:\d{3}|X00))$/.test(body.code) ? body.code : 'unknown code'
+  return DATABASE_CODES.has(body.message) ? `${code} ${body.message}` : code
+}
+
+/** A LIVE version as the database names it. */
+export function publicVersion(version) {
+  if (version === null || version === undefined) return 'nothing'
+  return typeof version === 'string' && /^\d{1,4}\.\d{1,4}\.\d{1,4}-live\.\d{1,12}$/.test(version) ? version : 'an unknown version'
+}
+
+export function publicMessage(error) {
+  if (error instanceof PublicError) return error.message
+  const own = String(error?.message ?? '').split(':')[0]
+  const kind = SOURCE_CODES.has(own) ? own : ['SyntaxError', 'TypeError', 'RangeError'].includes(error?.name) ? error.name : 'Error'
+  const code = /^(?:E[A-Z]{2,15}|ERR_[A-Z_]{1,50})$/.test(error?.code) ? ` ${error.code}` : ''
+  return `${kind}${code} (details withheld, this log is public)`
+}

@@ -1,11 +1,18 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createSyncDriver, uuid7 } from './blueprint-sync-fixture.mjs'
+import { createSyncDriver, uuid7, withoutHotfix } from './blueprint-sync-fixture.mjs'
 import { helpers, scenarios } from './blueprint-sync-scenarios.mjs'
 
 // Contract tests of migration 002 in PGlite: one connection, so requests run
 // one after another and sessions are plain rows. Real sign-ins, parallel
 // requests and HTTP are covered by tests/integration/blueprint-sync.
+
+test('the same contract without 007, the state of a server that does not know HOTFIX', async t => {
+  const driver = await createSyncDriver(withoutHotfix)
+  t.after(() => driver.close())
+  const h = helpers(driver)
+  for (const [name, run] of Object.entries(scenarios)) await t.test(name, () => run(driver, h))
+})
 
 test('blueprint sync v1 database contract', async t => {
   const driver = await createSyncDriver()
@@ -48,8 +55,8 @@ test('blueprint sync v1 database contract', async t => {
     for (const r of rows) {
       assert.deepEqual([r.anon, r.authenticated, r.service_role], [false, r.schema === 'public', false], r.name)
       assert.deepEqual(r.config, ['search_path=""'], r.name)
-      // Its trigger also fires for the catalog sync, which runs as service_role.
-      assert.equal(r.definer, r.schema === 'public' || r.name === 'blueprint_count_dataset', r.name)
+      // These triggers also fire for writes of the catalog by service_role.
+      assert.equal(r.definer, r.schema === 'public' || ['blueprint_count_dataset', 'blueprint_catalog_changed'].includes(r.name), r.name)
       if (r.schema === 'public') assert.doesNotMatch(r.args.join(' '), /token|hash|secret|user_id/, r.name)
     }
   })

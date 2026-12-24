@@ -1,7 +1,7 @@
 # Phase 1: order of the migrations and what DEVELOP needs first
 
 Blueprints per player, crew management and inventory per player form one release with one web version. Steps 1
-to 7 are applied to DEVELOP (2026-12-22) and to no other hosted database, step 7b to none. Every environment needs its own approval
+to 7 are applied to DEVELOP (2026-12-22) and to no other hosted database, steps 7b to 7d to none. Every environment needs its own approval
 (`docs/frozen/DB_ENVIRONMENT_GOVERNANCE_V1_3.md`); this page approves nothing.
 
 ## Order
@@ -18,6 +18,8 @@ Already required: `blueprints/001`, `inventory/001` to `004`, `security/002`.
 | 6 | `crews/002_archived_crew_leave_v1.sql` | 5 | `002_archived_crew_leave_v1.rollback.sql`, at any time; who has left stays out |
 | 7 | `inventory/005_player_lots_and_private.sql` | 1, 5 | `005_rollback.sql`, only while no lot belongs to a player |
 | 7b | `blueprints/005_create_player_generated_handle.sql` | 1 | `005_create_player_generated_handle.rollback.sql`, at any time; creating players fails again |
+| 7c | `blueprints/006_live_catalog_publication_v1.sql` | `blueprints/001` | `006_live_catalog_publication_v1.rollback.sql`, at any time; not part of phase 1, needed only for the automatic LIVE data |
+| 7d | `blueprints/007_live_hotfix_sources_v1.sql` | 3 | `007_live_hotfix_sources_v1.rollback.sql`, at any time and before that of step 3; not part of phase 1, needed only for finds from HOTFIX |
 | 8 | web version of the same commit | 1 to 7 | the previous web shows ownership as unavailable and changes nothing |
 
 The local test stack applies the files in exactly this order. Every file is one transaction, checks what it needs first

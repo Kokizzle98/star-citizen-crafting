@@ -187,3 +187,54 @@ and every other function stay.
 
 Tests: `tests/player-creation.test.mjs`, `tests/integration/player-creation/run.mjs` (HTTP) and, on top of the package on
 PostgreSQL 17, `tests/integration/develop-package/run.mjs`.
+
+## 006 — automatic publication of the LIVE catalog
+
+`006_live_catalog_publication_v1.sql` is a repository migration, not applied to any hosted database. It needs only 001 and
+can follow everything of phase 1. It changes no data. Rules: `docs/frozen/SCMDB_LIVE_PUBLICATION_V1.md`, setup and operation:
+`docs/workflows/SCMDB_LIVE_PUBLICATION.md`.
+
+| Function | Caller | Behaviour |
+| --- | --- | --- |
+| `get_scmdb_live_publication_v1(p_with_content)` | workflow with the token | the active dataset and its last publication, on request the complete stored content |
+| `publish_scmdb_live_v1(...)` | workflow with the token | checks one complete LIVE content, activates it through `sync_scmdb_blueprint_catalog` and compares the tables with it, all in one transaction; the same content is not written again; an older or, for the active version, unrelated source revision is refused also with the same content; takes the ancestry of the source revision and the operation ID of the run |
+| `restore_scmdb_live_v1(p_publication_id, p_operation_id, p_reason)` | workflow with the token | takes back exactly the newest publication, only for the operation that wrote it and only while the tables still hold what it wrote |
+| `private.scmdb_publisher_set(target, sha256)` | database owner | enters, replaces or withdraws (`NULL`) the token |
+
+- The three functions are executable for `anon`, the role of the publishable key. Without the header
+  `x-vector-publish-token` whose SHA-256 is stored they refuse before anything else.
+- A direct import with `sync_scmdb_blueprint_catalog` stays possible for `service_role`. It makes no publication record; from
+  then on the publication fields of the status are null and the way back refuses with `SCMDB_RESTORE_CHANGED`. The same holds
+  after a direct edit of a row or a Fabricator document. The next publication keeps the edited content as its predecessor,
+  without assigning it to an earlier publication. The status therefore reads the complete content on every call.
+- `private.scmdb_source_head` holds the newest accepted source revision with its ancestors; it moves on unchanged content too
+  and does not go back with a restore.
+- `scmdb_fabricator_sources` holds the two documents the Fabricator reads, for the ACTIVE dataset only; readable when signed in.
+- One line of `sync_scmdb_blueprint_catalog` changes: a correction of the ACTIVE dataset keeps its status. Before, it left
+  `ACTIVE` for a moment, and that ended an open acquisition release although the version stayed the same.
+- **It stops**, without a change, when the import is not the one of 001 or 006 is already there.
+- **Way back:** `006_live_catalog_publication_v1.rollback.sql`, at any time. The active catalog stays.
+
+## 007 — LIVE and HOTFIX finds in one state
+
+`007_live_hotfix_sources_v1.sql` is a repository migration, not applied to any hosted database. It needs 004 and is
+independent of 006; both orders work. It lets a commit name `GAME_LOG_HOTFIX` as well as `GAME_LOG_LIVE`, stores what was
+named, and binds a pin to the content of the catalog. Contract: `BLUEPRINT_SYNC_V1.md`, section "LIVE and HOTFIX". It changes
+no stored entry, opens no release and moves no counter.
+
+- **Before:** run `007_live_hotfix_sources_v1.check.sql` (reads only). It must answer `BEFORE_007`.
+- **It stops**, without a change, when one of the three replaced functions is not the one of 004, when the rule of the
+  origin column differs, or when 007 is already there.
+- **After:** the check answers `AFTER_007`. Pins from before are answered with `CATALOG_MISMATCH` / `RELOAD`.
+- **Web:** the previous web version works with it, and the web of this commit works without it. The web text names HOTFIX, so
+  deploy that web after 007.
+- **Catalog rows written directly:** triggers on `scmdb_blueprint_catalog` and on the GUID of `blueprints` give the dataset
+  a new revision in the same statement; no right changes. Whoever changes a dataset row and its catalog rows in one
+  transaction writes the dataset row first, as the import does.
+- **Way back:** `007_live_hotfix_sources_v1.rollback.sql`, at any time and before the way back of 004. HOTFIX finds are
+  refused from then on. Finds prepared but not yet sent are refused with `DISCARD`; new ones from LIVE work at once. Entries from HOTFIX stay owned with their origin; none is renamed to LIVE. While one exists the
+  column rule keeps allowing both values and the check answers `BACK_WITH_HOTFIX`. 007 can be applied again.
+- To stop both sources at once without a way back: `SELECT private.blueprint_window_close();`.
+
+Tests: `tests/live-hotfix.test.mjs` (PGlite) and `tests/integration/live-hotfix/run.mjs` (HTTP); programs as in
+`tests/integration/blueprint-sync/README.md`. The desktop is simulated in both.

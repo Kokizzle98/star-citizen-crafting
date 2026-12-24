@@ -5,11 +5,11 @@
 
 import assert from 'node:assert/strict'
 import { openRelease } from '../../blueprint-sync-fixture.mjs'
-import { buildPinnedLivePayload } from '../../../scripts/sync-scmdb-blueprint-catalog.mjs'
+import { buildLivePayload } from '../../../scripts/sync-scmdb-blueprint-catalog.mjs'
 
 export async function loadLiveCatalog(stack, admin) {
   assert.match(stack.url, /^http:\/\/127\.0\.0\.1:\d+$/, 'only the local stack')
-  const { payload } = await buildPinnedLivePayload()
+  const { payload } = await buildLivePayload()
   const { error } = await admin.rpc('sync_scmdb_blueprint_catalog', payload)
   assert.equal(error, null, error?.message)
   await openRelease(stack.sql)

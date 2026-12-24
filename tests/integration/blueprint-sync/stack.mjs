@@ -16,7 +16,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import { crewContractFixture, migration } from '../../blueprint-db-fixture.mjs'
-import { catalogSeed, createPlayerMigration, identityContractFixture, openWindow, syncMigration, syncSwitchMigration, syncWindowMigration, verificationMigration } from '../../blueprint-sync-fixture.mjs'
+import { catalogSeed, createPlayerMigration, hotfixMigration, identityContractFixture, openWindow, syncMigration, syncSwitchMigration, syncWindowMigration, verificationMigration } from '../../blueprint-sync-fixture.mjs'
 import { archivedCrewMigration, crewHostedFixture, crewMigration } from '../../crew-management-fixture.mjs'
 import { inventoryHostedFixture, inventoryMigrations } from '../../inventory-local-fixture.mjs'
 
@@ -42,9 +42,10 @@ const bind = (text, params = []) => text.replace(/\$(\d+)/g, (_, n) => literal(p
 /**
  * `previous: true` starts before migration 002, to test the switch with `migrate`.
  * `corrected: false` leaves out blueprints/005, the state of DEVELOP after phase 1.
+ * `hotfix: false` leaves out blueprints/007, a server that takes finds from LIVE only.
  */
 export async function startStack({
-  gatewayPort, siteUrl = 'http://127.0.0.1:3000', seedCatalog = true, previous = false, corrected = true,
+  gatewayPort, siteUrl = 'http://127.0.0.1:3000', seedCatalog = true, previous = false, corrected = true, hotfix = corrected,
 } = {}) {
   const pgBin = required('VECTOR_PG_BIN')
   const postgrest = required('VECTOR_POSTGREST_BIN')
@@ -134,6 +135,7 @@ export async function startStack({
       await script('postgres', inventoryHostedFixture)
       for (const migration of inventoryMigrations) await script('postgres', migration)
       if (corrected) await script('postgres', createPlayerMigration)
+      if (hotfix) await script('postgres', hotfixMigration)
     }
     if (seedCatalog) await script('postgres', previous ? catalogSeed : `${catalogSeed}${openWindow};`)
 

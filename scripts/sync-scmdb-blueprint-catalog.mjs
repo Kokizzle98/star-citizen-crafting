@@ -2,6 +2,10 @@
 // Owner-side runner for the LIVE SCMDB blueprint catalog sync (Blueprint
 // Ownership / Tracking PR 3, runner gates of K1 work package WP-C).
 //
+// Diagnosis and exception path. Regular LIVE datasets are published by
+// .github/workflows/scmdb-live-publish.yml (scripts/scmdb-publish/), without
+// this runner.
+//
 //   Dry run (default, no network, no database, no secret needed):
 //     node scripts/sync-scmdb-blueprint-catalog.mjs
 //   It prints the SHA-256 of the reproducibly serialized payload, which the
@@ -17,7 +21,7 @@
 //     node --env-file=.env.local scripts/sync-scmdb-blueprint-catalog.mjs \
 //       --postcheck --expect-version ... --expect-payload-sha256 ... --expect-target "..."
 //
-// The runner reads only the repository-pinned LIVE mirror in data/scmdb/,
+// The runner reads the LIVE dataset of data/scmdb/, or of --source-dir <folder>,
 // builds the payload with lib/blueprints/blueprint-sync-payload.ts and, with
 // --apply, makes exactly one call: the RPC sync_scmdb_blueprint_catalog().
 // It never writes a table directly and never retries. Every gate (version,
@@ -37,11 +41,13 @@
 // file must never be imported by app/**, components/** or any other bundled
 // code.
 
-import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import ts from 'typescript'
+import { canonicalJson, serializeSyncPayload } from './scmdb-publish/payload-hash.mjs'
+
+export { canonicalJson, serializeSyncPayload }
 
 const DEFAULT_ROOT = new URL('../', import.meta.url)
 const SYNC_RPC = 'sync_scmdb_blueprint_catalog'
@@ -70,10 +76,11 @@ const COMPARISON_LIMITS = 'limits: dataset row, ACTIVE state and row counts only
 
 /**
  * Loads a repository TypeScript module by transpiling it and its relative
- * imports. Type-only imports disappear during transpilation; value imports
- * are rewritten to the transpiled dependency.
+ * imports and returns its URL. Type-only imports disappear during
+ * transpilation; value imports are rewritten to the transpiled dependency,
+ * plain JavaScript imports to their file.
  */
-async function loadTsModule(root, relativePath, cache = new Map()) {
+export async function loadTsModule(root, relativePath, cache = new Map()) {
   if (cache.has(relativePath)) return cache.get(relativePath)
   const source = await readFile(new URL(relativePath, root), 'utf8')
   let output = ts.transpileModule(source, {
@@ -81,8 +88,10 @@ async function loadTsModule(root, relativePath, cache = new Map()) {
   }).outputText
   const specifiers = new Set([...output.matchAll(/from\s+(['"])(\.{1,2}\/[^'"]+)\1/g)].map(m => m[2]))
   for (const specifier of specifiers) {
-    const dependency = path.posix.join(path.posix.dirname(relativePath), `${specifier}.ts`)
-    const url = await loadTsModule(root, dependency, cache)
+    const dependency = path.posix.join(path.posix.dirname(relativePath), specifier)
+    const url = specifier.endsWith('.js')
+      ? new URL(dependency, root).href
+      : await loadTsModule(root, `${dependency}.ts`, cache)
     output = output.replaceAll(`'${specifier}'`, JSON.stringify(url)).replaceAll(`"${specifier}"`, JSON.stringify(url))
   }
   const url = `data:text/javascript;base64,${Buffer.from(output).toString('base64')}`
@@ -106,14 +115,19 @@ export async function loadBlueprintSyncModules(root = DEFAULT_ROOT) {
     // Policy-free field mapping, exposed for database contract tests only;
     // run() never calls it.
     mapScmdbBlueprintSyncRows: payload.mapScmdbBlueprintSyncRows,
-    SCMDB_BLUEPRINT_LIVE_SYNC_PIN: payload.SCMDB_BLUEPRINT_LIVE_SYNC_PIN,
   }
 }
 
-/** Reads one channel of the mirrored SCMDB data through the PR 1 readers. */
-export async function readScmdbBlueprintChannel(channel, { root = DEFAULT_ROOT, modules } = {}) {
+/**
+ * Reads one channel of the SCMDB data through the PR 1 readers. `source` is the
+ * folder URL of the data (default: the mirror of the repository); the reading
+ * code always comes from `root`.
+ */
+export async function readScmdbBlueprintChannel(channel, {
+  root = DEFAULT_ROOT, modules, source = new URL('data/scmdb/', root),
+} = {}) {
   const m = modules ?? await loadBlueprintSyncModules(root)
-  const readJson = async file => JSON.parse(await readFile(new URL(`data/scmdb/${file}`, root), 'utf8'))
+  const readJson = async file => JSON.parse(await readFile(new URL(file, source), 'utf8'))
   const manifest = await readJson('latest.json')
   const files = manifest?.channels?.[String(channel).toLowerCase()]?.files
   if (!files) throw new Error('SCMDB_BLUEPRINT_SYNC_MANIFEST_CHANNEL_MISSING')
@@ -122,50 +136,11 @@ export async function readScmdbBlueprintChannel(channel, { root = DEFAULT_ROOT, 
   return { catalog, rewards }
 }
 
-/** Builds the payload of the repository-pinned LIVE dataset; fails closed. */
-export async function buildPinnedLivePayload({ root = DEFAULT_ROOT, modules } = {}) {
+/** Builds the payload of the LIVE dataset in `source`; fails closed. */
+export async function buildLivePayload({ root = DEFAULT_ROOT, modules, source } = {}) {
   const m = modules ?? await loadBlueprintSyncModules(root)
-  const { catalog, rewards } = await readScmdbBlueprintChannel('LIVE', { root, modules: m })
-  return { payload: m.buildScmdbBlueprintSyncPayload(catalog, rewards), pin: m.SCMDB_BLUEPRINT_LIVE_SYNC_PIN }
-}
-
-// --- Reproducible payload serialization --------------------------------------
-
-/**
- * Serializes a value to canonical JSON: object keys sorted by UTF-16 code
- * unit order, array order kept, no whitespace, standard JSON string and
- * number formatting. The same payload always gives the same bytes, whatever
- * the key insertion order. Fails closed on anything JSON cannot represent
- * exactly (undefined, functions, non-finite numbers, non-plain objects).
- */
-export function canonicalJson(value) {
-  if (value === null) return 'null'
-  switch (typeof value) {
-    case 'boolean':
-      return value ? 'true' : 'false'
-    case 'string':
-      return JSON.stringify(value)
-    case 'number':
-      if (!Number.isFinite(value)) throw new Error('SCMDB_BLUEPRINT_PAYLOAD_NOT_SERIALIZABLE: non-finite number')
-      return JSON.stringify(value)
-    case 'object': {
-      if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`
-      const proto = Object.getPrototypeOf(value)
-      if (proto !== Object.prototype && proto !== null) {
-        throw new Error('SCMDB_BLUEPRINT_PAYLOAD_NOT_SERIALIZABLE: non-plain object')
-      }
-      const keys = Object.keys(value).sort()
-      return `{${keys.map(key => `${JSON.stringify(key)}:${canonicalJson(value[key])}`).join(',')}}`
-    }
-    default:
-      throw new Error(`SCMDB_BLUEPRINT_PAYLOAD_NOT_SERIALIZABLE: ${typeof value}`)
-  }
-}
-
-/** The canonical UTF-8 bytes of a payload and their SHA-256 (64 lowercase hex). */
-export function serializeSyncPayload(payload) {
-  const bytes = Buffer.from(canonicalJson(payload), 'utf8')
-  return { bytes, sha256: createHash('sha256').update(bytes).digest('hex') }
+  const { catalog, rewards } = await readScmdbBlueprintChannel('LIVE', { root, modules: m, source })
+  return { payload: m.buildScmdbBlueprintSyncPayload(catalog, rewards) }
 }
 
 // --- Command line ------------------------------------------------------------
@@ -178,6 +153,7 @@ export function parseArgs(argv) {
     expectPayloadSha256: null,
     expectTarget: null,
     datasetId: null,
+    sourceDir: null,
     channel: 'LIVE',
     help: false,
   }
@@ -209,6 +185,9 @@ export function parseArgs(argv) {
       case '--dataset-id':
         options.datasetId = value(flag, inline)
         break
+      case '--source-dir':
+        options.sourceDir = value(flag, inline)
+        break
       case '--channel':
         options.channel = value(flag, inline)
         break
@@ -224,8 +203,8 @@ export function parseArgs(argv) {
 }
 
 const HELP = `Usage:
-  node scripts/sync-scmdb-blueprint-catalog.mjs [--expect-payload-sha256 <64 hex>]
-      Dry run: reads the pinned LIVE mirror, builds and validates the payload
+  node scripts/sync-scmdb-blueprint-catalog.mjs [--source-dir <folder>] [--expect-payload-sha256 <64 hex>]
+      Dry run: reads the LIVE dataset of the mirror or of the given folder, builds and validates the payload
       and prints its SHA-256. No network, no database, no secret.
 
   node --env-file=.env.local scripts/sync-scmdb-blueprint-catalog.mjs --apply \\
@@ -401,19 +380,23 @@ export async function run({
     return EXIT_USAGE
   }
 
+  const source = options.sourceDir === null ? undefined : pathToFileURL(path.resolve(options.sourceDir) + path.sep)
+
   try {
     const modules = await loadBlueprintSyncModules(root)
-    const pin = modules.SCMDB_BLUEPRINT_LIVE_SYNC_PIN
+    // The version bound by the caller is compared with the one in the source.
+    const { payload } = await buildLivePayload({ root, modules, source })
+    const version = payload.p_version
 
     let url = ''
     let targetName = ''
     if (connected) {
       if (options.expectVersion === null) {
-        err(`USAGE: ${mode} requires --expect-version ${pin.version}`)
+        err(`USAGE: ${mode} requires --expect-version ${version}`)
         return EXIT_USAGE
       }
-      if (options.expectVersion !== pin.version) {
-        err(`SCMDB_BLUEPRINT_SYNC_VERSION_MISMATCH: expected ${JSON.stringify(options.expectVersion)}, repository pin is ${JSON.stringify(pin.version)}`)
+      if (options.expectVersion !== version) {
+        err(`SCMDB_BLUEPRINT_SYNC_VERSION_MISMATCH: expected ${JSON.stringify(options.expectVersion)}, the source has ${JSON.stringify(version)}`)
         return EXIT_USAGE
       }
       if (options.expectPayloadSha256 === null) {
@@ -441,9 +424,7 @@ export async function run({
       }
     }
 
-    // Build, validate and hash before any client exists; a failure stops here.
-    const { payload } = await buildPinnedLivePayload({ root, modules })
-    if (payload.p_version !== pin.version) throw new Error('SCMDB_BLUEPRINT_PAYLOAD_PIN_MISMATCH')
+    // Built, validated and hashed before any client exists.
     const serialized = serializeSyncPayload(payload)
     if (options.expectPayloadSha256 !== null && serialized.sha256 !== options.expectPayloadSha256) {
       err(`SCMDB_BLUEPRINT_SYNC_PAYLOAD_SHA256_MISMATCH: bound ${options.expectPayloadSha256}, built ${serialized.sha256}; nothing was called`)
@@ -467,7 +448,7 @@ export async function run({
       out(`payload sha256: ${serialized.sha256}`)
       if (options.expectPayloadSha256 !== null) out('payload sha256: matches the bound value')
       out('payload: valid')
-      out(`Writing needs a separate owner GO and: --apply --expect-version ${pin.version} --expect-payload-sha256 ${serialized.sha256} --expect-target "<target display name>"`)
+      out(`Writing needs a separate owner GO and: --apply --expect-version ${version} --expect-payload-sha256 ${serialized.sha256} --expect-target "<target display name>"`)
       return EXIT_OK
     }
 

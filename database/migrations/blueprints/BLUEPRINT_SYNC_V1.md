@@ -26,7 +26,7 @@ this file does not freeze it. The web pages and the migration belong together; o
 | --- | --- | --- | --- |
 | `get_blueprint_state_v1` | yes | yes | read players and state; no pin, no write |
 | `prepare_blueprint_sync_v1` | yes | no | the same answer plus a read pin |
-| `commit_blueprint_import_v1` | yes | no | one automatic LIVE acquisition |
+| `commit_blueprint_import_v1` | yes | no | one automatic acquisition from LIVE, with migration 007 also from HOTFIX |
 | `get_crew_blueprint_view_v1` | yes | yes | holders in one crew, seen as one own player |
 | `end_desktop_session_v1` | yes | no | sign-out of the desktop client |
 | `set_blueprint_sync_v1` (migration 003) | no | yes | switch for the automatic takeover |
@@ -163,6 +163,36 @@ SELECT private.blueprint_window_extend('<later end, UTC>');
 SELECT private.blueprint_window_close();
 ```
 
+### LIVE and HOTFIX
+
+Migration 007. HOTFIX is a second place a find may come from. Catalog, release, counter, revision and the entry per player
+are the same as for LIVE; there is no list of HOTFIX builds. The answers of *Read* and *Prepare* carry two more fields:
+
+```json
+{ "supported_watcher_sources": ["GAME_LOG_LIVE", "GAME_LOG_HOTFIX"],
+  "catalog_revision": "cat1_d393e6fe6ed89e738e02c9f88ac3f50f" }
+```
+
+- `supported_watcher_sources` lists what a commit accepts as `technical_source` of a `WATCHER` entry. Without the field
+  only `GAME_LOG_LIVE` is accepted. A HOTFIX find is never sent again as LIVE. The list opens nothing: the switch and the
+  release decide, and `acquisition_window.channel` stays `LIVE`.
+- Every other source, PTU included, is `INVALID_INPUT` / `NONE`, and nothing is stored.
+- The entry and its history keep the origin of the find that added it. The same blueprint from the other channel is
+  `NO_CHANGE` and does not touch the origin. A removed blueprint stays removed for both.
+- `catalog_revision` is opaque and changes with every change of the catalog rows of the active dataset, also under the same
+  version and also when somebody writes them directly instead of through the import. It changes in the same write, and no
+  value comes back. An import or update that changes nothing keeps it. The desktop may use it to read its index again. A pin
+  is bound to it: after a change commit answers `CATALOG_MISMATCH` / `RELOAD`, so a find is never booked by an assignment to
+  a previous content. A pin from before 007 is answered the same way.
+- After the way back of 007 a find that was prepared but not yet sent is refused with `SYNC_GENERATION_CHANGED` / `DISCARD`,
+  one from HOTFIX with `INVALID_INPUT` / `NONE`. Stored answers can still be fetched.
+- That the release stays open during such a correction needs migration 006. Without it the import ends the release and an
+  old pin is refused with `DISCARD`.
+- An automatic find is only booked when the catalog holds its GUID as `VALID`. An entry marked `REVIEW_REQUIRED` answers
+  `UNKNOWN_BLUEPRINT`, now for LIVE as well.
+- A blueprint that leaves the catalog keeps its entry and history, but the crew view, which reads the active catalog, no
+  longer shows it. When the GUID comes back, the entry counts again without a new event. This is no removal by the user.
+
 ### Crew view
 
 Request `{"p_contract_version": 1, "p_group_id": "…", "p_game_account_id": "…"}`. The player is named because
@@ -219,8 +249,8 @@ next call, not when the access token expires. A session from an OAuth client cou
 `private.blueprint_desktop_client`. That table starts empty, so no desktop session works before it is filled.
 Prepare and commit accept only a session of that desktop client. A web session, another OAuth client and an ended
 session get `AUTH_REQUIRED` / `RELOGIN` in both, before a pin is issued and before a stored answer is repeated. The
-origin `WATCHER` / `GAME_LOG_LIVE` therefore follows from the way the entry came in; the two fields in the request
-are only checked and prove nothing. The web adds blueprints with `set_blueprint_state_v1` (`MANUAL` / `WEB_UI`).
+origin `WATCHER` therefore follows from the way the entry came in. The two fields in the request are only checked and
+prove nothing: whether a find came from LIVE or HOTFIX is the statement of the desktop. The web adds blueprints with `set_blueprint_state_v1` (`MANUAL` / `WEB_UI`).
 The device link for assets is no Supabase session and never reaches these functions.
 
 An access token remains an ordinary user token for everything outside this contract, under the existing row

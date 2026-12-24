@@ -1,0 +1,169 @@
+name: SCMDB LIVE Publication
+
+# docs/frozen/SCMDB_LIVE_PUBLICATION_V1.md
+#
+# Publishes the LIVE blueprint catalog, its rewards and the Fabricator documents of one
+# SCMDB_DATA revision: first to DEVELOP, and only after a successful check there the same
+# content to PRODUCTION. No commit, no pull request, no merge, no migration, no deployment.
+# The jobs with a token can call three database functions and nothing else.
+#
+# This repository is public, and so are logs, summaries, artifacts and caches. The data itself
+# therefore leaves a job only encrypted for the targets, and without a target not at all.
+#
+# Repository variable SCMDB_LIVE_PUBLISH_TARGETS:
+#   unset or anything else    prepare and check only, nothing is written
+#   "develop"                 DEVELOP only
+#   "develop,production"      DEVELOP, then PRODUCTION
+
+on:
+  schedule:
+    # Once a day, after the mirror run
+    - cron: "47 3 * * *"
+  workflow_dispatch:
+    inputs:
+      retry_restored:
+        description: "Publish again although exactly this content was taken back after a failed check"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scmdb-live-publish
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Prepare one LIVE content
+    # The published code is the reviewed code of develop, never that of another branch.
+    if: github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      package_sha256: ${{ steps.seal.outputs.package_sha256 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Read one source revision and build the content
+        shell: bash
+        run: |
+          set -euo pipefail
+          SOURCE="$RUNNER_TEMP/SCMDB_DATA"
+          # All commits, but only the files of the newest one: the ancestry proves what is newer.
+          git clone --quiet --single-branch --filter=blob:none https://github.com/KrovaxCode/SCMDB_DATA.git "$SOURCE"
+          git -C "$SOURCE" rev-list HEAD > "$RUNNER_TEMP/history.txt"
+          node scripts/scmdb-publish/prepare.mjs \
+            --source-dir "$SOURCE/data" \
+            --revision "$(git -C "$SOURCE" rev-parse HEAD)" \
+            --history-file "$RUNNER_TEMP/history.txt" \
+            --committed-at "$(git -C "$SOURCE" log -1 --format=%cI)" \
+            --out-dir "$RUNNER_TEMP/content"
+      - name: Encrypt the content for the targets
+        id: seal
+        if: vars.SCMDB_LIVE_PUBLISH_TARGETS == 'develop' || vars.SCMDB_LIVE_PUBLISH_TARGETS == 'develop,production'
+        shell: bash
+        env:
+          TARGETS: ${{ vars.SCMDB_LIVE_PUBLISH_TARGETS }}
+          SCMDB_PACKAGE_CERT_DEVELOP: ${{ vars.SCMDB_PACKAGE_CERT_DEVELOP }}
+          SCMDB_PACKAGE_CERT_PRODUCTION: ${{ vars.SCMDB_PACKAGE_CERT_PRODUCTION }}
+        run: |
+          set -euo pipefail
+          node scripts/scmdb-publish/package.mjs seal --dir "$RUNNER_TEMP/content" --out "$RUNNER_TEMP/scmdb-live.cms"
+      - uses: actions/upload-artifact@v4
+        if: steps.seal.outcome == 'success'
+        with:
+          name: scmdb-live-encrypted
+          path: ${{ runner.temp }}/scmdb-live.cms
+          retention-days: 1
+          if-no-files-found: error
+
+  develop:
+    name: DEVELOP
+    needs: prepare
+    if: vars.SCMDB_LIVE_PUBLISH_TARGETS == 'develop' || vars.SCMDB_LIVE_PUBLISH_TARGETS == 'develop,production'
+    runs-on: ubuntu-latest
+    # Long enough for every repeated read and the way back; a killed job could not report its end state.
+    timeout-minutes: 120
+    environment: scmdb-develop
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/scmdb-publish
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/download-artifact@v4
+        with:
+          name: scmdb-live-encrypted
+          path: ${{ runner.temp }}
+      - name: Decrypt the content of this run
+        shell: bash
+        env:
+          SCMDB_PACKAGE_KEY: ${{ secrets.SCMDB_PACKAGE_KEY_DEVELOP }}
+          PACKAGE_SHA256: ${{ needs.prepare.outputs.package_sha256 }}
+        run: |
+          set -euo pipefail
+          node scripts/scmdb-publish/package.mjs open --in "$RUNNER_TEMP/scmdb-live.cms" --dir "$RUNNER_TEMP/content" --expect-sha256 "$PACKAGE_SHA256"
+      - name: Publish, read back, compare
+        shell: bash
+        env:
+          SCMDB_TARGET_URL: ${{ secrets.SUPABASE_DEVELOP_URL }}
+          SCMDB_TARGET_ORIGIN: ${{ secrets.SCMDB_TARGET_ORIGIN_DEVELOP }}
+          SCMDB_TARGET_KEY: ${{ secrets.SUPABASE_DEVELOP_ANON_KEY }}
+          SCMDB_PUBLISH_TOKEN: ${{ secrets.SCMDB_PUBLISH_TOKEN_DEVELOP }}
+          RETRY_RESTORED: ${{ github.event_name == 'workflow_dispatch' && inputs.retry_restored }}
+        run: |
+          set -euo pipefail
+          ARGS=()
+          if [ "$RETRY_RESTORED" = "true" ]; then ARGS=(--retry-restored); fi
+          node scripts/scmdb-publish/publish.mjs --target DEVELOP --dir "$RUNNER_TEMP/content" "${ARGS[@]}"
+
+  production:
+    name: PRODUCTION
+    needs: [prepare, develop]
+    # Without success() in the condition GitHub adds it: a failed or skipped DEVELOP ends here.
+    if: vars.SCMDB_LIVE_PUBLISH_TARGETS == 'develop,production'
+    runs-on: ubuntu-latest
+    # Long enough for every repeated read and the way back; a killed job could not report its end state.
+    timeout-minutes: 120
+    environment: scmdb-production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/scmdb-publish
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/download-artifact@v4
+        with:
+          name: scmdb-live-encrypted
+          path: ${{ runner.temp }}
+      - name: Decrypt the content of this run
+        shell: bash
+        env:
+          SCMDB_PACKAGE_KEY: ${{ secrets.SCMDB_PACKAGE_KEY_PRODUCTION }}
+          PACKAGE_SHA256: ${{ needs.prepare.outputs.package_sha256 }}
+        run: |
+          set -euo pipefail
+          node scripts/scmdb-publish/package.mjs open --in "$RUNNER_TEMP/scmdb-live.cms" --dir "$RUNNER_TEMP/content" --expect-sha256 "$PACKAGE_SHA256"
+      - name: Publish, read back, compare
+        shell: bash
+        env:
+          SCMDB_TARGET_URL: ${{ secrets.SUPABASE_PRODUCTION_URL }}
+          SCMDB_TARGET_ORIGIN: ${{ secrets.SCMDB_TARGET_ORIGIN_PRODUCTION }}
+          SCMDB_TARGET_KEY: ${{ secrets.SUPABASE_PRODUCTION_ANON_KEY }}
+          SCMDB_PUBLISH_TOKEN: ${{ secrets.SCMDB_PUBLISH_TOKEN_PRODUCTION }}
+          RETRY_RESTORED: ${{ github.event_name == 'workflow_dispatch' && inputs.retry_restored }}
+        run: |
+          set -euo pipefail
+          ARGS=()
+          if [ "$RETRY_RESTORED" = "true" ]; then ARGS=(--retry-restored); fi
+          node scripts/scmdb-publish/publish.mjs --target PRODUCTION --dir "$RUNNER_TEMP/content" "${ARGS[@]}"

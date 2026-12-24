@@ -3,13 +3,14 @@ import { liveFilesFromManifest, prepareFabricatorLiveSource } from './fabricator
 import { buildFabricatorProductHierarchy, type FabricatorProductHierarchy } from './fabricator-product-family'
 import type { FabricatorLiveSource } from './fabricator-types'
 
-// Module-level cache for the prepared LIVE mirror (Fabricator F1).
+// Caches of the prepared LIVE source (Fabricator F1).
 //
-// The mirror is pinned in the repository and therefore immutable for the
-// lifetime of one server process (one deployment). The large JSON documents
-// are read and parsed once per process; only the prepared domain model is
-// kept, never the raw documents. A failed load is not cached, so the next
-// request retries instead of serving a permanent error.
+// Regular source: the two SCMDB documents published with the active catalog.
+// They change without a deployment, so the prepared model is kept per
+// content_id and only for the newest one. The mirror in the repository is read
+// only while the database has no published source; it is immutable for the
+// lifetime of one server process. The raw documents are never kept and a failed
+// load is not cached.
 
 export type FabricatorPreparedSource = {
   source: FabricatorLiveSource
@@ -20,6 +21,37 @@ export type FabricatorPreparedSource = {
 export type ScmdbTextReader = (fileName: string) => Promise<string>
 
 const SAFE_FILE = /^[A-Za-z0-9_.-]+\.json$/
+
+function prepare(manifest: unknown, blueprintDocument: unknown, itemDocument: unknown): FabricatorPreparedSource {
+  const source = prepareFabricatorLiveSource(manifest, blueprintDocument, itemDocument)
+  const hierarchy = buildFabricatorProductHierarchy(source.blueprints, source.items, {
+    fingerprint: (blueprint, item) => functionalFingerprint(source, blueprint, item),
+  })
+  return { source, hierarchy }
+}
+
+export type FabricatorDocuments = { blueprints: unknown; items: unknown }
+
+/** The published documents of one LIVE version; both must carry exactly that version. */
+export function prepareFabricatorDocuments(version: string, documents: FabricatorDocuments): FabricatorPreparedSource {
+  const files = { crafting_blueprints: `crafting_blueprints-${version}.json`, crafting_items: `crafting_items-${version}.json` }
+  return prepare({ channels: { live: { version, files } } }, documents.blueprints, documents.items)
+}
+
+/** Keeps the prepared source of the newest content_id; `read` runs once per content. */
+export function createFabricatorDocumentCache() {
+  let current: { contentId: string; pending: Promise<FabricatorPreparedSource> } | null = null
+  return (contentId: string, version: string, read: () => Promise<FabricatorDocuments>): Promise<FabricatorPreparedSource> => {
+    if (current?.contentId !== contentId) {
+      const entry = { contentId, pending: read().then(documents => prepareFabricatorDocuments(version, documents)) }
+      current = entry
+      entry.pending.catch(() => {
+        if (current === entry) current = null
+      })
+    }
+    return current!.pending
+  }
+}
 
 export function createFabricatorLiveSourceLoader(readText: ScmdbTextReader): () => Promise<FabricatorPreparedSource> {
   let pending: Promise<FabricatorPreparedSource> | null = null
@@ -33,11 +65,7 @@ export function createFabricatorLiveSourceLoader(readText: ScmdbTextReader): () 
     const manifest = await read('latest.json')
     const files = liveFilesFromManifest(manifest)
     const [blueprintDocument, itemDocument] = await Promise.all([read(files.blueprintFile), read(files.itemFile)])
-    const source = prepareFabricatorLiveSource(manifest, blueprintDocument, itemDocument)
-    const hierarchy = buildFabricatorProductHierarchy(source.blueprints, source.items, {
-      fingerprint: (blueprint, item) => functionalFingerprint(source, blueprint, item),
-    })
-    return { source, hierarchy }
+    return prepare(manifest, blueprintDocument, itemDocument)
   }
 
   return () => {

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readdir, readFile } from 'node:fs/promises'
 import test from 'node:test'
 import {
-  buildPinnedLivePayload, parseArgs, run, serializeSyncPayload,
+  buildLivePayload, parseArgs, run, serializeSyncPayload,
 } from '../scripts/sync-scmdb-blueprint-catalog.mjs'
 
 // Blueprint PR 3: contract of the owner-side runner
@@ -15,7 +15,7 @@ const URL_ = 'https://example.invalid'
 const TARGET = 'DEVELOP - Synthetic Test Target'
 const ENV = { NEXT_PUBLIC_SUPABASE_URL: URL_, SUPABASE_SECRET_KEY: SECRET, VECTOR_SUPABASE_TARGET_NAME: TARGET }
 const DATASET_ID = '11111111-2222-4333-8444-555555555555'
-const { payload: PAYLOAD } = await buildPinnedLivePayload()
+const { payload: PAYLOAD } = await buildLivePayload()
 const SHA = serializeSyncPayload(PAYLOAD).sha256
 const APPLY = ['--apply', '--expect-version', VERSION, '--expect-payload-sha256', SHA, '--expect-target', TARGET]
 
@@ -213,7 +213,7 @@ test('PR 3 runner: the only database call in the runner is the sync RPC', async 
   // The apply path sends only the fail-closed builder's output.
   const runBody = code.slice(code.indexOf('export async function run('))
   assert.doesNotMatch(runBody, /mapScmdbBlueprintSyncRows/)
-  assert.match(runBody, /buildPinnedLivePayload/)
+  assert.match(runBody, /buildLivePayload/)
   // The secret is only read on the apply path and only from the given env.
   assert.equal([...code.matchAll(/SUPABASE_SECRET_KEY/g)].length >= 1, true)
   assert.doesNotMatch(code, /process\.env\.SUPABASE_SECRET_KEY/)

@@ -18,7 +18,7 @@
 import { readFile } from 'node:fs/promises'
 import { PGlite } from '@electric-sql/pglite'
 import {
-  buildPinnedLivePayload, loadBlueprintSyncModules, readScmdbBlueprintChannel,
+  buildLivePayload, loadBlueprintSyncModules, readScmdbBlueprintChannel,
 } from '../scripts/sync-scmdb-blueprint-catalog.mjs'
 
 export const migration = await readFile(
@@ -140,7 +140,7 @@ export async function addBlueprint(db, n) {
 // function itself rejects a real PTU payload. Its rows come from the same
 // policy-free mapping; the sync path can never build a PTU payload.
 export async function realPayload(channel) {
-  if (channel === 'LIVE') return fromRpcParams((await buildPinnedLivePayload()).payload)
+  if (channel === 'LIVE') return fromRpcParams((await buildLivePayload()).payload)
   const modules = await loadBlueprintSyncModules()
   const { catalog, rewards } = await readScmdbBlueprintChannel(channel, { modules })
   const rows = modules.mapScmdbBlueprintSyncRows(catalog, rewards)

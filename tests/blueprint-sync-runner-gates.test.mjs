@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  buildPinnedLivePayload, canonicalJson, loadBlueprintSyncModules, postcheckDataset, run, serializeSyncPayload,
+  buildLivePayload, canonicalJson, loadBlueprintSyncModules, postcheckDataset, run, serializeSyncPayload,
 } from '../scripts/sync-scmdb-blueprint-catalog.mjs'
 
 // K1 work package WP-C: runner gates of scripts/sync-scmdb-blueprint-catalog.mjs
@@ -13,7 +13,7 @@ const SECRET = 'synthetic-test-secret-value-not-a-key'
 const TARGET = 'DEVELOP - Synthetic Test Target'
 const ENV = { NEXT_PUBLIC_SUPABASE_URL: 'https://example.invalid', SUPABASE_SECRET_KEY: SECRET, VECTOR_SUPABASE_TARGET_NAME: TARGET }
 const DATASET_ID = '11111111-2222-4333-8444-555555555555'
-const { payload: PAYLOAD } = await buildPinnedLivePayload()
+const { payload: PAYLOAD } = await buildLivePayload()
 const SHA = serializeSyncPayload(PAYLOAD).sha256
 const OTHER_SHA = 'a'.repeat(64)
 const bind = ({ sha = SHA, target = TARGET, version = VERSION } = {}) =>
@@ -49,8 +49,8 @@ async function exec(argv, { env = ENV, createClient, rpcTimeoutMs } = {}) {
 
 test('WP-C T-01: the payload built twice from the identical mirror has identical bytes and SHA-256', async () => {
   // Two independent module loads and builds, no shared cache.
-  const first = await buildPinnedLivePayload({ modules: await loadBlueprintSyncModules() })
-  const second = await buildPinnedLivePayload({ modules: await loadBlueprintSyncModules() })
+  const first = await buildLivePayload({ modules: await loadBlueprintSyncModules() })
+  const second = await buildLivePayload({ modules: await loadBlueprintSyncModules() })
   const a = serializeSyncPayload(first.payload)
   const b = serializeSyncPayload(second.payload)
   assert.ok(a.bytes.equals(b.bytes))
