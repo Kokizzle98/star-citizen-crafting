@@ -238,3 +238,28 @@ no stored entry, opens no release and moves no counter.
 
 Tests: `tests/live-hotfix.test.mjs` (PGlite) and `tests/integration/live-hotfix/run.mjs` (HTTP); programs as in
 `tests/integration/blueprint-sync/README.md`. The desktop is simulated in both.
+
+## 008 — publication with safeupdate
+
+`008_safeupdate_publication_v1.sql` is a repository migration. It needs 004, 006 and 007 and comes after them. Without it the
+automatic publication and every direct import that changes the active dataset fail in a hosted project with SQLSTATE 21000: the
+API loads `safeupdate`, which refuses `UPDATE` and `DELETE` without `WHERE`, also inside functions. The protection stays;
+six functions name their rows instead. No data, right, table of the application or trigger changes, and no answer.
+
+| Function | Rows |
+| --- | --- |
+| `private.blueprint_count_dataset`, `blueprint_window_open`, `blueprint_window_close` | the one row of the counter |
+| `private.scmdb_publisher_set` | the one row of the token |
+| `private.scmdb_activate` | the documents of every LIVE dataset, also when the new content has none |
+| `private.blueprint_catalog_changed` | after a changed GUID or `TRUNCATE`: the revision of every dataset that exists |
+
+- **Before:** run `008_safeupdate_publication_v1.check.sql` (reads only). It must answer `BEFORE_008`.
+- **It stops**, without a change, when one of the six functions is not the one of 004, 006 or 007, or when 008 is already there.
+- **After:** the check answers `AFTER_008`; the check of 007 still answers `AFTER_007`.
+- **Way back:** `008_safeupdate_publication_v1.rollback.sql`, at any time and before the ways back of 007, 006 and 004. All data
+  stays. If 006 or 007 was taken back first, it only cleans up. Whoever applies one of them again afterwards takes 008 back and
+  applies it again; until then the check answers `UNCLEAR`.
+- New functions: no `UPDATE` or `DELETE` without `WHERE`. `tests/scmdb-safeupdate.test.mjs` finds one in any function.
+
+Tests: `tests/scmdb-safeupdate.test.mjs` (PGlite, without the extension) and `tests/integration/safeupdate/run.mjs` (PostgreSQL 17
+with the real one behind PostgREST).

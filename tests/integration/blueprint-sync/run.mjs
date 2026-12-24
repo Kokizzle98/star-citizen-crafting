@@ -29,7 +29,7 @@ const v1 = { p_contract_version: 1 }
 let stack, d, h, admin, post, claims, password
 
 before(async () => {
-  stack = await startStack()
+  stack = await startStack({ publication: true })
   ;({ d, admin, post, claims, password } = httpDriver(stack))
   h = helpers(d)
 })

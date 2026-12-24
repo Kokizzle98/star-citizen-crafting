@@ -13,7 +13,7 @@ import { after, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { prepareContent } from '../../../scripts/scmdb-publish/prepare.mjs'
 import { createClient } from '../../../scripts/scmdb-publish/publish.mjs'
-import { catalogSeed, openRelease, openWindow, publicationMigration, publicationRollback } from '../../blueprint-sync-fixture.mjs'
+import { catalogSeed, openRelease, openWindow, publicationMigration, publicationRollback, safeUpdateMigration, safeUpdateRollback } from '../../blueprint-sync-fixture.mjs'
 import { helpers } from '../../blueprint-sync-scenarios.mjs'
 import { direct, extra, footprint, prepared, restore, run, scenarios, setToken, state, status, token } from '../../scmdb-publication-scenarios.mjs'
 import { httpDriver } from '../blueprint-sync/driver.mjs'
@@ -37,7 +37,7 @@ async function start() {
 after(() => Promise.all(stacks.map(s => s.stop())))
 
 async function active(x) {
-  await x.stack.migrate(publicationMigration)
+  await x.stack.migrate(publicationMigration + safeUpdateMigration)
   await x.sql(setToken)
   await x.stack.migrate(`NOTIFY pgrst, 'reload schema'`)
   for (let i = 0; ; i++) {
@@ -124,13 +124,14 @@ test('the shared scenarios over HTTP', async t => {
 
 test('4.10.3 LIVE to the real next LIVE, with the program of the workflow', { skip: nextDir ? false : 'SCMDB_NEXT_DIR is not set' }, async t => {
   const x = await start()
-  const { admin } = httpDriver(x.stack)
   const old = await prepareContent({ sourceDir: mirrorDir, revision: '0'.repeat(40), history: ['0'.repeat(40)], committedAt: '2026-12-01T00:00:00Z' })
   const revision = '1'.repeat(40)
   const next = await prepareContent({ sourceDir: nextDir, revision, history: [revision, '0'.repeat(40)], committedAt: '2026-12-19T09:02:53Z' })
   t.diagnostic(JSON.stringify({ next: next.manifest }))
   // The start is what the hosted databases have today: imported by hand, before 006.
-  assert.equal((await admin.rpc('sync_scmdb_blueprint_catalog', JSON.parse(old.content).catalog)).error, null)
+  // Not over the API: with safeupdate that works from 008 on.
+  await x.stack.migrate(`SELECT public.sync_scmdb_blueprint_catalog(${Object.entries(JSON.parse(old.content).catalog).map(([k, v]) =>
+    `${k} => '${(typeof v === 'object' ? JSON.stringify(v) : String(v)).replaceAll("'", "''")}'`).join(', ')});`)
   await openRelease(x.sql)
   const a = await x.h.account('Next-One')
   const kept = (await x.sql(`SELECT id FROM public.blueprints WHERE source_guid = $1`, [extra[0]]))[0].id
@@ -232,7 +233,7 @@ test('4.10.3 LIVE to the real next LIVE, with the program of the workflow', { sk
   })
 
   await t.test('the migration can be taken back, the catalog stays', async () => {
-    await x.stack.migrate(publicationRollback)
+    await x.stack.migrate(safeUpdateRollback + publicationRollback)
     const [row] = await x.sql(`SELECT version, blueprint_total FROM public.scmdb_blueprint_datasets WHERE status = 'ACTIVE'`)
     assert.deepEqual([row.version, row.blueprint_total], [next.manifest.version, next.manifest.totals.blueprints])
     assert.deepEqual(await holding(), owned)

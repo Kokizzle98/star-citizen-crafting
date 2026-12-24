@@ -18,8 +18,9 @@ again when the content changes. No deployment is needed.
 The order matters. The switch comes last.
 
 1. Merge the change to `develop`.
-2. Apply `blueprints/006_live_catalog_publication_v1.sql` to `DEVELOP`, later to Production (its own owner approval). It needs only
-   `001` and changes no data.
+2. Apply `blueprints/006_live_catalog_publication_v1.sql` to `DEVELOP`, later to Production (its own owner approval), then
+   `004` and `007` if they are missing, and `008_safeupdate_publication_v1.sql`. Without 008 the publication fails with `21000`.
+   None of them changes data.
 3. For each target create a random token of at least 32 bytes. Enter its SHA-256 as the database owner:
    `SELECT private.scmdb_publisher_set('DEVELOP', '<64 hex>');` and on the other database `'PRODUCTION'` with another token.
 4. In GitHub create the environments `scmdb-develop` and `scmdb-production`, each limited to the branch `develop` and without
@@ -41,7 +42,7 @@ The order matters. The switch comes last.
 No step repeats per update: afterwards every run works without anybody. To replace a key pair, store both parts, then start a
 new run; a run in between fails without a change.
 
-Production needs 006 only; the other migrations of phase 1 are not a condition for the data.
+Production needs 006 and 008, and 008 builds on 004 and 007 with what they need (`database/migrations/PHASE1_ORDER.md`).
 
 ## If a run fails
 
@@ -113,5 +114,5 @@ is missing upstream it keeps the last known PTU files and notes `channelStatus.p
 
 `npm test` (`tests/scmdb-live-publication.test.mjs`, `tests/scmdb-publish-workflow.test.mjs`, `tests/scmdb-publish-transport.test.mjs`, which runs the
 steps of the workflow file with a synthetic source and keys made for the test) and
-`tests/integration/scmdb-publish/run.mjs` on PostgreSQL and PostgREST; programs as in
+`tests/integration/scmdb-publish/run.mjs` and `tests/integration/safeupdate/run.mjs` on PostgreSQL and PostgREST; programs as in
 `tests/integration/blueprint-sync/README.md`, plus `SCMDB_NEXT_DIR` with the `data` folder of a newer SCMDB_DATA checkout.

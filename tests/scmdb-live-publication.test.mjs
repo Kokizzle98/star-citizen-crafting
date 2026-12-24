@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { prepareContent, ptuStatus } from '../scripts/scmdb-publish/prepare.mjs'
 import { createClient, Refused, Unclear } from '../scripts/scmdb-publish/publish.mjs'
 import {
-  createPlayerMigration, createSyncDriver, liveVersion, publicationMigration, publicationRollback, syncMigration, syncSwitchMigration,
+  createPlayerMigration, createSyncDriver, liveVersion, publicationMigration, publicationRollback, safeUpdateMigration, syncMigration, syncSwitchMigration,
   syncWindowMigration, verificationMigration,
 } from './blueprint-sync-fixture.mjs'
 import { helpers } from './blueprint-sync-scenarios.mjs'
@@ -19,7 +19,7 @@ const drivers = []
 async function start(migrations) {
   const d = await createSyncDriver(migrations)
   drivers.push(d)
-  if (!migrations) await d.db.exec(publicationMigration)
+  if (!migrations) await d.db.exec(publicationMigration + safeUpdateMigration)
   await d.sql(setToken)
   return {
     d, sql: d.sql, h: helpers(d),

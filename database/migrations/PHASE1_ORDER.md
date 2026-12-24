@@ -20,6 +20,7 @@ Already required: `blueprints/001`, `inventory/001` to `004`, `security/002`.
 | 7b | `blueprints/005_create_player_generated_handle.sql` | 1 | `005_create_player_generated_handle.rollback.sql`, at any time; creating players fails again |
 | 7c | `blueprints/006_live_catalog_publication_v1.sql` | `blueprints/001` | `006_live_catalog_publication_v1.rollback.sql`, at any time; not part of phase 1, needed only for the automatic LIVE data |
 | 7d | `blueprints/007_live_hotfix_sources_v1.sql` | 3 | `007_live_hotfix_sources_v1.rollback.sql`, at any time and before that of step 3; not part of phase 1, needed only for finds from HOTFIX |
+| 7e | `blueprints/008_safeupdate_publication_v1.sql` | 3, 7c, 7d | `008_safeupdate_publication_v1.rollback.sql`, at any time and before those of 7d, 7c and step 3; not part of phase 1, without it the automatic LIVE data fails on a hosted database |
 | 8 | web version of the same commit | 1 to 7 | the previous web shows ownership as unavailable and changes nothing |
 
 The local test stack applies the files in exactly this order. Every file is one transaction, checks what it needs first
