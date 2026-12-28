@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { keptFilters } from '@/lib/players/player-view-store'
 import { TermHelp } from '@/components/help/TermHelp'
 import { submitBlueprintOwnership } from '@/app/vector/blueprints/actions'
 import {
@@ -134,8 +135,17 @@ export function BlueprintCatalogView({ rows, own, crew, currentUserId, loadedAt 
   const revisionRef = useRef(own ? knownRevision(own.revision, currentUserId, loadedAt) : 0)
   // Each change needs the revision of the one before, so they are sent in order.
   const queueRef = useRef<Promise<void>>(Promise.resolve())
-  const [filters, setFilters] = useState<BlueprintFilters>(EMPTY_BLUEPRINT_FILTERS)
-  const [sort, setSort] = useState<BlueprintSort>('NAME_ASC')
+  // The catalog is the same for every player: a change of the player keeps search, filters and order.
+  const [filters, setFilters] = useState<BlueprintFilters>(() => {
+    const kept = keptFilters.take('blueprint-filters', EMPTY_BLUEPRINT_FILTERS)
+    // "Verfügbare" cannot be chosen without the data of a crew.
+    return kept.ownership === 'CREW' && !crewKnown ? { ...kept, ownership: '' } : kept
+  })
+  const [sort, setSort] = useState<BlueprintSort>(() => keptFilters.take('blueprint-sort', 'NAME_ASC'))
+  useEffect(() => {
+    keptFilters.save('blueprint-filters', filters)
+    keptFilters.save('blueprint-sort', sort)
+  }, [filters, sort])
   const [limit, setLimit] = useState(BLUEPRINT_DISPLAY_STEP)
   const [pendingIds, setPendingIds] = useState<ReadonlySet<string>>(() => new Set())
   const [announcement, setAnnouncement] = useState<Announcement | null>(null)

@@ -7,7 +7,7 @@ import test from 'node:test'
 // Inventory UI tests; there is no component renderer in this repository).
 
 const read = path => readFile(new URL(`../${path}`, import.meta.url), 'utf8')
-const [page, view, sidebar, dashboard, css, messages, bar, assign, actions, choice] = await Promise.all([
+const [page, view, sidebar, dashboard, css, messages, bar, assign, actions] = await Promise.all([
   read('app/vector/blueprints/page.tsx'),
   read('components/blueprints/BlueprintCatalogView.tsx'),
   Promise.all([read('components/layout/VectorSidebar.tsx'), read('components/layout/navigation.ts')]).then(parts => parts.join('\n')),
@@ -17,13 +17,12 @@ const [page, view, sidebar, dashboard, css, messages, bar, assign, actions, choi
   read('components/blueprints/BlueprintPlayerBar.tsx'),
   read('components/blueprints/UnassignedBlueprints.tsx'),
   read('app/vector/blueprints/actions.ts'),
-  read('components/blueprints/PlayerChoice.tsx'),
 ])
 const code = source => source.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '')
 
 test('page requires a session, reads through the boundary and covers every catalog state', () => {
   assert.match(page, /await requireUser\(\)/)
-  assert.match(page, /getBlueprintPageData\(searchParams\?\.player\)/)
+  assert.match(page, /requestedPlayer\(searchParams\?\.player\)[\s\S]*getBlueprintPageData\(wanted\.id\)/)
   assert.match(page, /own=\{own\.status === 'success' && own\.target !== null/)
   assert.match(page, /BLUEPRINT_OWN_READ_ERROR/)
   assert.match(page, /currentUserId=\{user\.id\}/)
@@ -81,9 +80,9 @@ test('ownership toggle: confirmed update only, per-row pending, double action gu
 })
 
 test('entries without a player stay reachable and are assigned only after preview and confirmation', () => {
-  assert.match(bar, /<PlayerChoice path="\/vector\/blueprints" [^>]*unassigned=\{own\.unassigned\}/)
-  assert.match(choice, /if \(unassigned > 0\) choices\.push\(\{ id: UNASSIGNED,/)
-  assert.match(bar, /own\.players\.length === 1 && own\.unassigned > 0/, 'one player needs the choice too')
+  assert.match(bar, /own\.players\.length > 0 && own\.unassigned > 0 &&/, 'one player needs the way too')
+  assert.match(bar, /\?player=\$\{UNASSIGNED\}`\} prefetch=\{false\}>Nicht zugeordnet \(\{own\.unassigned\}\)/)
+  assert.match(bar, /Zurück zu deinem Player/)
   assert.match(page, /revision=\{own\.revision\}/)
   // Only the preview can send; it names what moves, what stays and who will see it.
   assert.equal(assign.match(/action=\{assignBlueprints\}/g).length, 1)

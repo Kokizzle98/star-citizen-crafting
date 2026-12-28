@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import type { AvailableGroup } from '@/lib/groups/crew-context'
+import { headerChoice } from '@/lib/players/player-view-store'
 import { useScopeChange } from '@/components/layout/useScopeChange'
 import { setActiveCrew } from '@/lib/groups/set-active-crew'
 import { crewChangeText, rememberActiveCrew } from '@/lib/groups/active-crew-change'
@@ -78,6 +79,11 @@ export function CrewSelector({ userId, activeGroupId, availableGroups, failed: r
       setSaving(false)
     }
   }
+
+  // Suggestions on a page ("Zu Crew … wechseln") use this selection.
+  const change = useRef(changeCrew)
+  useEffect(() => { change.current = changeCrew })
+  useEffect(() => headerChoice.registerCrew((groupId) => void change.current(groupId)), [])
 
   return (
     <div className="vector-topbar__control vector-topbar__crew vector-topbar__crew-choice"

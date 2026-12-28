@@ -1,6 +1,7 @@
 import 'server-only'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { UNASSIGNED, parseAccountState, parseCrewView, selectTarget } from '@/lib/players/player-state'
+import { fabricatorOwnership, type FabricatorOwnership } from '@/lib/fabricator/fabricator-ownership'
 import {
   BLUEPRINT_READ_PAGE_SIZE,
   BLUEPRINT_UI_CHANNEL,
@@ -82,17 +83,48 @@ async function readCrew(
     : { status: 'read_error' }
 }
 
+async function readActiveDataset(supabase: Supabase) {
+  const { data, error } = await supabase
+    .from('scmdb_blueprint_datasets')
+    .select('id,source,channel,version,status,blueprint_total')
+    .eq('source', BLUEPRINT_UI_SOURCE)
+    .eq('channel', BLUEPRINT_UI_CHANNEL)
+    .eq('status', 'ACTIVE')
+  return activeBlueprintDatasetResult(data, error)
+}
+
+/** Only who has which blueprint, by its tag, for the Fabricator. */
+export async function getFabricatorOwnership(requestedPlayer: unknown): Promise<FabricatorOwnership> {
+  try {
+    const supabase = createSupabaseServerClient()
+    const active = await readActiveDataset(supabase)
+    if (active.status !== 'success') return { status: 'read_error' }
+    const { dataset } = active
+    const [pages, own] = await Promise.all([
+      readAllPages(
+        (from, to) => supabase
+          .from('scmdb_blueprint_catalog')
+          .select('blueprint_id,source_tag')
+          .eq('dataset_id', dataset.id)
+          .order('blueprint_id', { ascending: true })
+          .range(from, to),
+        BLUEPRINT_READ_PAGE_SIZE,
+        Math.ceil(dataset.blueprintTotal / BLUEPRINT_READ_PAGE_SIZE) + 1,
+      ),
+      readOwn(supabase, requestedPlayer),
+    ])
+    if (!pages.ok) return { status: 'read_error' }
+    return fabricatorOwnership(pages.rows as { blueprint_id: string; source_tag: string }[], own, await readCrew(supabase, own, dataset.version))
+  } catch {
+    return { status: 'read_error' }
+  }
+}
+
 export async function getBlueprintPageData(requestedPlayer?: unknown): Promise<BlueprintPageData> {
   try {
     const supabase = createSupabaseServerClient()
 
-    const { data: datasets, error: datasetError } = await supabase
-      .from('scmdb_blueprint_datasets')
-      .select('id,source,channel,version,status,blueprint_total')
-      .eq('source', BLUEPRINT_UI_SOURCE)
-      .eq('channel', BLUEPRINT_UI_CHANNEL)
-      .eq('status', 'ACTIVE')
-    const datasetResult = activeBlueprintDatasetResult(datasets, datasetError)
+    const datasetResult = await readActiveDataset(supabase)
     if (datasetResult.status !== 'success') {
       return { ...unavailable, catalog: datasetResult }
     }

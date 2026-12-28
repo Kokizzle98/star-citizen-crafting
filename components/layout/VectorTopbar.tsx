@@ -6,6 +6,10 @@ import { getCrewContext } from '@/lib/groups/crew-context'
 import { getMyCrews } from '@/lib/crews/crew-read'
 import { CrewEntry } from '@/components/crews/CrewEntry'
 import { CrewSelector } from '@/components/layout/CrewSelector'
+import { ContextStrip } from '@/components/players/ContextStrip'
+import { ContextWatch } from '@/components/players/ContextWatch'
+import { PlayerSelector } from '@/components/players/PlayerSelector'
+import { getContextStamp, getOwnPlayers, rememberedPlayer, toOwnPlayers } from '@/lib/players/player-view-read'
 import { UnitControl } from '@/components/layout/UnitPreference'
 import { liveDatasetLabel } from '@/components/layout/dataset-label'
 import { HelpCenter } from '@/components/help/HelpCenter'
@@ -20,6 +24,7 @@ export async function VectorTopbar() {
   if (!user) {
     return (
       <header className="vector-topbar vector-topbar--anonymous">
+        <ContextWatch userId={null} stamp={null} />
         <Link className="vector-topbar__login" href="/login">
           Anmelden
         </Link>
@@ -29,7 +34,9 @@ export async function VectorTopbar() {
 
   const [
     { data: profile },
-    { data: games, error: gamesError },
+    games,
+    remembered,
+    stamp,
     { data: appRole },
     crewContext,
     myCrews,
@@ -41,13 +48,9 @@ export async function VectorTopbar() {
       .eq('id', user.id)
       .maybeSingle(),
 
-    supabase
-      .from('game_accounts')
-      .select('id, handle, verification_status, is_primary')
-      .eq('user_id', user.id)
-      .eq('game_code', 'STAR_CITIZEN')
-      .is('revoked_at', null),
-
+    getOwnPlayers(user.id),
+    rememberedPlayer(),
+    getContextStamp(),
     supabase.rpc('get_my_app_role'),
     getCrewContext(user.id),
     getMyCrews(),
@@ -63,15 +66,8 @@ export async function VectorTopbar() {
 
   // Only a crew that is stored as active counts; the fallback crew has no data behind it.
   const activeGroup = crewContext.status === 'active' ? crewContext.activeGroup : null
-  // Without a main player several players are only counted, never guessed.
-  const shownPlayer = games?.find((game) => game.is_primary) ?? (games?.length === 1 ? games[0] : null)
   const recheck = games?.some((game) => game.verification_status === 'CONFLICT') ?? false
-  const playerText = gamesError
-    ? 'Nicht geladen'
-    : shownPlayer?.handle ?? (games?.length ? `${games.length} Player` : 'Kein Player')
-  const playerState = shownPlayer?.handle
-    ? shownPlayer.verification_status === 'VERIFIED' ? 'bestätigt' : 'unbestätigt'
-    : null
+  const players = toOwnPlayers(games)
   const dataset = liveDatasetLabel(liveDataset?.version ?? '')
   const datasetText = dataset.gameVersion ? `LIVE · ${dataset.gameVersion}` : 'LIVE'
 
@@ -80,19 +76,17 @@ export async function VectorTopbar() {
     'VECTOR Account'
 
   return (
+    <>
     <header className="vector-topbar">
+      <ContextWatch key={`watch:${user.id}`} userId={user.id} stamp={stamp} />
       <div className="vector-topbar__context">
-        <Link
-          href="/account/security"
-          className="vector-topbar__control vector-topbar__player"
-          title="Dein Spielcharakter. Öffnet Account &amp; Sicherheit."
-        >
-          <span className="vector-topbar__control-text">
-            <span>PLAYER</span>
-            <strong>{playerText}</strong>
-            {playerState && <span className="vector-topbar__player-state">{playerState}</span>}
-          </span>
-        </Link>
+        <PlayerSelector
+          key={`player:${user.id}`}
+          userId={user.id}
+          players={players}
+          failed={games === null}
+          remembered={remembered}
+        />
 
         <CrewSelector
           key={user.id}
@@ -133,5 +127,7 @@ export async function VectorTopbar() {
         recheckNeeded={recheck}
       />
     </header>
+    <ContextStrip key={`strip:${user.id}`} userId={user.id} players={players} />
+    </>
   )
 }

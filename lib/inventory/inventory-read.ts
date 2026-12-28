@@ -15,6 +15,16 @@ export async function getOwnInventory(player: string | null): Promise<OwnInvento
   }
 }
 
+/**
+ * Mein Inventar for the player the page should show. A remembered player that
+ * is no longer an own one is dropped; a player named in the address is not
+ * replaced by another one.
+ */
+export async function getShownInventory(wanted: { id: string | null; remembered: boolean }): Promise<OwnInventoryResult> {
+  const result = await getOwnInventory(wanted.id)
+  return wanted.remembered && wanted.id !== null && result.status === 'player_not_allowed' ? getOwnInventory(null) : result
+}
+
 /** Shared lots of the active crew. The database leaves private lots out before anything is added up. */
 export async function getCrewInventory(): Promise<CrewInventoryResult> {
   try {

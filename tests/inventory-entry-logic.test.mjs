@@ -43,7 +43,7 @@ test('the visibility texts are the agreed ones', () => {
 
 test('quick entry: names the player, shows who sees the lot before saving, starts shared', async () => {
   const form = await readText('components/inventory/AddInventoryLotForm.tsx')
-  assert.match(form, /useState\(false\)[\s\S]*const \[isPrivate, setIsPrivate\] = useState\(false\)/)
+  assert.match(form, /const emptyFields = [\s\S]*?isPrivate: false \}\)/)
   assert.match(form, /role="switch" checked=\{isPrivate\} aria-describedby="lot-private-text"/)
   assert.match(form, /id="lot-private-text" aria-live="polite">\{visibilityText\(isPrivate\)\}/)
   assert.ok(form.indexOf('lot-private-text"') < form.indexOf('>Speichern</button>'))

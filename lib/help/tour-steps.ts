@@ -40,7 +40,7 @@ export function buildTour(crew: CrewStatus, features: FeatureState): TourStep[] 
       id: 'player-crew', route: null,
       targets: ['.vector-topbar__player', '.vector-topbar__crew-choice', '[data-tour="meine-crews"]'],
       title: 'Player und Crew',
-      text: `„Player“ ist dein Spielcharakter. ${crewText(crew, features)}`,
+      text: `„Player“ ist dein Spielcharakter. Hast du mehrere, wählst du hier, wessen Daten alle Seiten zeigen. ${crewText(crew, features)}`,
     },
     {
       id: 'blueprints', route: '/vector/blueprints',
