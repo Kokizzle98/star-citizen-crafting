@@ -7,6 +7,7 @@ import { RsiGuide } from '@/components/help/RsiGuide'
 import { FEATURES } from '@/lib/help/feature-state'
 import { DESKTOP_HELP, TERM_ORDER, guides, helpTerms, pageHelp, type CrewStatus } from '@/lib/help/help-content'
 import { rememberDecision, shouldOffer, type TourDecision } from '@/lib/help/tour-logic'
+import { overview } from '@/lib/overview/overview-store'
 import { buildTour } from '@/lib/help/tour-steps'
 
 const TERMS = helpTerms(FEATURES)
@@ -38,6 +39,13 @@ export function HelpCenter({ userId, crewStatus }: { userId: string; crewStatus:
   useEffect(() => {
     setOffered(shouldOffer(userId, Date.now(), browserStorage('localStorage'), browserStorage('sessionStorage')))
   }, [userId])
+
+  // The overview asks for nothing that the tour is about to show.
+  const busy = helpOpen || touring || (offered && inApp)
+  useEffect(() => {
+    overview.set({ tour: busy })
+    return () => overview.set({ tour: false })
+  }, [busy])
 
   // The keys of the page rest while the help is open (native listener: it has
   // to stop the event before it reaches the document, where they are handled).

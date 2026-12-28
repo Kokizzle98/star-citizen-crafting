@@ -20,12 +20,12 @@ const GUARD_MESSAGES: Record<string, string> = {
   DATASET_AMBIGUOUS: 'Der aktive LIVE Blueprint-Katalog ist nicht eindeutig.',
 }
 
-type Props = { searchParams?: { player?: string | string[] } }
+type Props = { searchParams?: { player?: string | string[]; blueprint?: string | string[] } }
 
 export default async function FabricatorPage({ searchParams }: Props) {
   await requireUser()
   const own = await getPlayerView(searchParams?.player)
-  const [data, ownership] = await Promise.all([getFabricatorWorkspaceData(), getFabricatorOwnership(own?.view?.id ?? null)])
+  const [data, ownership] = await Promise.all([getFabricatorWorkspaceData(searchParams?.blueprint), getFabricatorOwnership(own?.view?.id ?? null)])
 
   return (
     <div className="vector-dashboard fabricator-page" data-crew-data>
@@ -47,7 +47,7 @@ export default async function FabricatorPage({ searchParams }: Props) {
       {own?.view && ownership.status === 'success' && ownership.crew.status === 'not_joined' &&
         <CrewAccessHint view={own.view} players={own.players} path="/vector/fabricator" />}
 
-      {data.status === 'ready' && <FabricatorWorkspace catalog={data.catalog} crew={data.crew} ownership={ownership} />}
+      {data.status === 'ready' && <FabricatorWorkspace catalog={data.catalog} crew={data.crew} ownership={ownership} linked={data.linked} />}
       {data.status === 'guard_failed' && (
         <p role="alert" className="fabricator-notice fabricator-notice--error">
           Fabricator nicht verfügbar: {GUARD_MESSAGES[data.guard.status] ?? 'Der LIVE-Datensatz konnte nicht bestätigt werden.'}

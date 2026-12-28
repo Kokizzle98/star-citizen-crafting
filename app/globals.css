@@ -2494,6 +2494,18 @@ html[data-account-change] :is(.vector-content, .vector-topbar__context, .vector-
 }
 .vector-context-strip button:focus-visible, .context-action:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
 .context-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+
+/* Overview: the one recommendation */
+.next-step { margin-top: 1.25rem; padding: 1rem 1.25rem; border: 1px solid var(--line); border-left: 3px solid var(--cyan); border-radius: .55rem; background: var(--panel); overflow-wrap: anywhere; }
+.next-step[data-step='draft'], .next-step[data-step='blocked'] { border-left-color: var(--warning); }
+.next-step h2 { margin: .2rem 0 .4rem; font-size: 1.3rem; }
+.next-step p { margin: 0 0 .75rem; }
+.next-step .next-step__tag { margin: 0; color: var(--muted); font-size: .75rem; letter-spacing: .06em; }
+.next-step .context-action { background: rgba(25, 216, 237, .18); }
+.next-step__quiet { min-height: 44px; }
+.next-step details { margin-top: .5rem; color: var(--muted); }
+.next-step summary { width: fit-content; min-height: 44px; padding: .65rem 0; cursor: pointer; }
+#fabricator-detail-title { scroll-margin-top: 6rem; }
 .fabricator-ownership dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: .5rem; margin: 1rem 0; }
 .fabricator-ownership dl > div { padding: .6rem .75rem; border: 1px solid var(--line); border-radius: .5rem; }
 .fabricator-ownership dt { color: var(--muted); font-size: .75rem; }

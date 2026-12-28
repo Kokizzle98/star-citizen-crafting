@@ -155,7 +155,7 @@ test('pages ask for no player of their own; the header has no fallback to the ma
   assert.doesNotMatch(topbar, /is_primary/)
   assert.match(topbar, /<PlayerSelector[\s\S]*<CrewSelector/)
   for (const page of ['app/vector/inventory/page.tsx', 'app/vector/inventory/crew/page.tsx', 'app/vector/blueprints/page.tsx',
-    'app/vector/fabricator/page.tsx', 'components/players/NextStep.tsx']) {
+    'app/vector/fabricator/page.tsx', 'components/overview/NextStep.tsx']) {
     const source = await readText(page)
     assert.match(source, /<PlayerScope player=/, page)
     assert.doesNotMatch(source, /PlayerChoice|<select/, page)

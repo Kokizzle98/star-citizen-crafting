@@ -113,6 +113,7 @@ const PAGE_HELP: readonly { path: string; exact?: boolean; title: string; steps:
     path: '/vector', exact: true, title: 'Übersicht',
     steps: () => [
       'Öffne ein Modul über seine Karte oder über die Navigation links.',
+      '„Nächster Schritt“ schlägt genau eine Sache vor, die gerade zu dir passt. Von allein passiert dabei nichts.',
       'Der blaue Balken in der Navigation zeigt, wo du gerade bist.',
       'Oben stehen dein Player und deine aktive Crew. Bei mehreren wechselst du dort, für alle Seiten auf einmal.',
       'Ein anderer Player ändert nur, was du siehst. Deine Crew und wer Funde aus dem Spiel bekommt, bleiben gleich.',

@@ -1,7 +1,7 @@
 'use client'
 
 import { QualityChip } from '@/components/quality/QualityChip'
-import { Fragment, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import {
   blueprintBaselines,
   type FabricatorCatalog,
@@ -37,6 +37,7 @@ import {
   type FabricatorCraftabilityFilterValue,
   type FabricatorFilters,
 } from '@/lib/fabricator/fabricator-search'
+import type { FabricatorPlace } from '@/lib/fabricator/fabricator-link'
 import type { FabricatorCrewResult } from '@/lib/fabricator/fabricator-workspace-read'
 import { availablePreset } from '@/lib/fabricator/fabricator-preset'
 import { affectedProperties } from '@/lib/fabricator/fabricator-stats'
@@ -112,16 +113,26 @@ function StatusBadge({ status }: { status: keyof typeof FABRICATOR_CRAFTABILITY_
   )
 }
 
-export function FabricatorWorkspace({ catalog, crew, ownership }: {
+export function FabricatorWorkspace({ catalog, crew, ownership, linked }: {
   catalog: FabricatorCatalog
   crew: FabricatorCrewResult
   ownership: Ownership
+  /** Blueprint a link leads to. */
+  linked: FabricatorPlace | 'missing' | null
 }) {
   const [filters, setFilters] = useState<FabricatorFilters>(EMPTY_FABRICATOR_FILTERS)
   const [limit, setLimit] = useState(FABRICATOR_DISPLAY_STEP)
   const [activeIndex, setActiveIndex] = useState(-1)
-  const [selection, setSelection] = useState<Selection | null>(null)
+  const [selection, setSelection] = useState<Selection | null>(linked === 'missing' ? null : linked)
   const listRef = useRef<HTMLUListElement>(null)
+
+  // Whoever follows a link to a recipe starts there; on a phone it is below the list.
+  const opened = useRef(linked !== null && linked !== 'missing')
+  useEffect(() => {
+    if (!opened.current) return
+    opened.current = false
+    document.getElementById('fabricator-detail-title')?.focus()
+  }, [])
 
   const crewAvailable = crew.status === 'success'
   const lotsByMaterial = useMemo(() => indexCrewLots(crew.status === 'success' ? crew.lots : []), [crew])
@@ -218,6 +229,12 @@ export function FabricatorWorkspace({ catalog, crew, ownership }: {
     <section className="fabricator-workspace" aria-label="Fabricator">
       {crew.status !== 'success' && (
         <p className="fabricator-notice" role="status">{CREW_NOTICES[crew.status]}</p>
+      )}
+
+      {linked === 'missing' && (
+        <p className="fabricator-notice" role="status">
+          Dieser Blueprint ist im aktiven LIVE-Katalog nicht enthalten. Du kannst links ein Produkt wählen.
+        </p>
       )}
 
       <div className="fabricator-workspace__panes">
@@ -357,7 +374,7 @@ function FabricatorDetail({ family, selection, onChange, catalog, recipeResults,
         <FabricatorVisual categoryKey={family.categoryKey} categoryLabel={categoryLabel} />
         <div className="fabricator-hero__body">
           <p className="eyebrow">{categoryLabel}{family.kind === 'ARMOR_SET' ? ' · Armor-Set' : ''}</p>
-          <h2 id="fabricator-detail-title">{family.title}</h2>
+          <h2 id="fabricator-detail-title" tabIndex={-1}>{family.title}</h2>
           {family.titleDetail && <p className="fabricator-muted">Produktlinie von {family.titleDetail}</p>}
           <dl className="fabricator-hero__meta">
             {family.variants.length > 1 && <><dt>Variante</dt><dd>{variantLabel(variant)}</dd></>}

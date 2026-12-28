@@ -1,7 +1,7 @@
 ﻿import Link from 'next/link'
 import { requireUser } from '@/lib/auth/authorization'
 import { GettingStartedHint } from '@/components/help/CrewStateHint'
-import { NextStep } from '@/components/players/NextStep'
+import { NextStep } from '@/components/overview/NextStep'
 
 export const metadata = {
   title: 'Übersicht',
