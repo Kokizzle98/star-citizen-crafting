@@ -24,7 +24,8 @@ The last test makes the switch from the previous version live behind PostgREST, 
 
 `desktop.mjs` holds the desktop sign-in, `live-catalog.mjs` loads the LIVE catalog of the repository mirror. To run
 the web app against the stack, see `../local`. `stack.mjs` can also be imported;
-`previous: true` starts it before migration 002, `publication: true` adds 006 and 008.
+`previous: true` starts it before migration 002, `publication: true` adds 006 and 008,
+`index: true` 009 as well.
 
 What it does not show: the behaviour of a hosted project, its settings and its Auth version. The public RSI
 profile is always simulated.

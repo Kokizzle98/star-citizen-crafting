@@ -50,6 +50,10 @@ export const [safeUpdateMigration, safeUpdateRollback, safeUpdateCheck] = await 
   ['.sql', '.rollback.sql', '.check.sql'].map(end => readFile(
     new URL(`../database/migrations/blueprints/008_safeupdate_publication_v1${end}`, import.meta.url), 'utf8')))
 
+export const [indexMigration, indexRollback, indexCheck] = await Promise.all(
+  ['.sql', '.rollback.sql', '.check.sql'].map(end => readFile(
+    new URL(`../database/migrations/blueprints/009_blueprint_index_v1${end}`, import.meta.url), 'utf8')))
+
 export const verificationMigration = await readFile(
   new URL('../database/migrations/identity/001_rsi_profile_verification.sql', import.meta.url),
   'utf8',
