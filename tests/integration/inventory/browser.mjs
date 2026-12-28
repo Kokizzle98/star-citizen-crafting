@@ -188,6 +188,8 @@ test('acceptance matrix with three accounts, two players and two crews', async t
     const seen = async () => {
       await pa.reload()
       await pa.locator('.fabricator-filters').waitFor()
+      // While the header settles the player, the page hides its data on purpose.
+      await pa.waitForFunction(() => document.querySelector('main').innerText !== '')
       return [await pa.locator('main').innerText(), await i.mine(a.session, a1), await i.total(b, red)]
     }
     const before = await seen()
