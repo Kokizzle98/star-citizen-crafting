@@ -18,7 +18,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import { crewContractFixture, migration } from '../../blueprint-db-fixture.mjs'
-import { catalogSeed, createPlayerMigration, hotfixMigration, identityContractFixture, indexMigration, openWindow, publicationMigration, safeUpdateMigration, syncMigration, syncSwitchMigration, syncWindowMigration, verificationMigration } from '../../blueprint-sync-fixture.mjs'
+import { catalogSeed, contentSessionMigration, createPlayerMigration, hotfixMigration, identityContractFixture, indexMigration, openWindow, publicationMigration, safeUpdateMigration, syncMigration, syncSwitchMigration, syncWindowMigration, verificationMigration } from '../../blueprint-sync-fixture.mjs'
 import { archivedCrewMigration, crewHostedFixture, crewMigration } from '../../crew-management-fixture.mjs'
 import { inventoryHostedFixture, inventoryMigrations } from '../../inventory-local-fixture.mjs'
 
@@ -47,9 +47,10 @@ const bind = (text, params = []) => text.replace(/\$(\d+)/g, (_, n) => literal(p
  * `hotfix: false` leaves out blueprints/007, a server that takes finds from LIVE only.
  * `publication: true` adds blueprints/006 and 008, the state of DEVELOP with the automatic publication.
  * `index: true` adds blueprints/009 as well.
+ * `content: true` adds blueprints/010 as well.
  */
 export async function startStack({
-  gatewayPort, siteUrl = 'http://127.0.0.1:3000', seedCatalog = true, previous = false, corrected = true, hotfix = corrected, index = false, publication = index,
+  gatewayPort, siteUrl = 'http://127.0.0.1:3000', seedCatalog = true, previous = false, corrected = true, hotfix = corrected, content = false, index = content, publication = index,
 } = {}) {
   const image = process.env.VECTOR_PG_IMAGE
   const pgBin = image ? null : required('VECTOR_PG_BIN')
@@ -155,6 +156,7 @@ export async function startStack({
       if (hotfix) await script('postgres', hotfixMigration)
       if (publication) await script('postgres', publicationMigration + safeUpdateMigration)
       if (index) await script('postgres', indexMigration)
+      if (content) await script('postgres', contentSessionMigration)
     }
     if (seedCatalog) await script('postgres', previous ? catalogSeed : `${catalogSeed}${openWindow};`)
 
@@ -202,15 +204,18 @@ export async function startStack({
     await new Promise(resolve => gateway.listen(gatewayPort ?? 0, '127.0.0.1', resolve))
 
     const part = value => Buffer.from(JSON.stringify(value)).toString('base64url')
-    const key = role => {
-      const head = `${part({ alg: 'HS256', typ: 'JWT' })}.${part({ role, iss: 'local', exp: Math.floor(Date.now() / 1000) + 86_400 })}`
+    const sign = claims => {
+      const head = `${part({ alg: 'HS256', typ: 'JWT' })}.${part(claims)}`
       return `${head}.${createHmac('sha256', secret).update(head).digest('base64url')}`
     }
+    const key = role => sign({ role, iss: 'local', exp: Math.floor(Date.now() / 1000) + 86_400 })
 
     return {
       url: `http://127.0.0.1:${gateway.address().port}`,
       anonKey: key('anon'),
       serviceKey: key('service_role'),
+      /** A token with a valid signature and any content, for what Supabase Auth would never issue. */
+      sign,
       control,
       /** Whether the sessions of PostgREST refuse UPDATE and DELETE without WHERE. */
       safeUpdate: Boolean(image),
