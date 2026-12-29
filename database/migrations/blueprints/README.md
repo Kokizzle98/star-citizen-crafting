@@ -280,3 +280,19 @@ function, `get_blueprint_index_v1`, and changes no data, no other function and n
 
 Tests: `tests/blueprint-index.test.mjs` (PGlite) and `tests/integration/blueprint-index/run.mjs` (HTTP). The desktop is
 simulated in both.
+
+## 010 — session check for the content worker
+
+`010_content_session_v1.sql` is a repository migration, not applied to any hosted database. It needs 002. It adds one read
+function, `check_content_session_v1`, and changes no data, no other function and no existing right. Contract with every
+answer: `CONTENT_SESSION_V1.md`.
+
+- **Before:** run `010_content_session_v1.check.sql` (reads only). It must answer `BEFORE_010`; it also compares the four
+  functions of 002 behind the answer with the reviewed text. **After:** `AFTER_010`.
+- **It stops**, without a change, when a function of 002 it uses is missing or a function of this name exists. Production
+  has no 002, so it stops there.
+- **Way back:** `010_content_session_v1.rollback.sql`, at any time and before that of 002. The worker then gets 404 and
+  keeps the account way closed.
+
+Tests: `tests/content-session.test.mjs` (PGlite) and `tests/integration/content-session/run.mjs` (HTTP). Worker and desktop
+are simulated in both.
