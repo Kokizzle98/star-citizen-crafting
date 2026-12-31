@@ -12,7 +12,7 @@
 // FILE_GIT. Database-backed consumers (blueprint catalog, crew status) are
 // DATABASE. The two paths are never aligned silently (section 35.3).
 
-export const REGISTER_VERSION = '3'
+export const REGISTER_VERSION = '4'
 
 export const ACTIVATION_PATHS = Object.freeze(['FILE_GIT', 'DATABASE'])
 
@@ -41,7 +41,9 @@ export const CHANNEL_ROLES = Object.freeze({
  * Channel-independent files. `non_trigger` files are hashed and recorded but a
  * change in them alone never triggers anything (36.3). `site_settings` is the
  * one guarded file: only the listed keys are non-trigger, any other change is
- * HELD_FOR_REVIEW (owner decision 19).
+ * HELD_FOR_REVIEW (owner decision 19). `channel_switch_keys` names the upstream
+ * on/off switch of a channel: a change of only this key between true and false is
+ * recorded and does not hold the other channel (36.2, 35.4).
  */
 export const STATIC_ROLES = Object.freeze({
   latest: { file: 'latest.json', class: 'IDENTITY_INDEX' },
@@ -58,6 +60,7 @@ export const STATIC_ROLES = Object.freeze({
     class: 'REVIEW',
     guarded: true,
     non_trigger_keys: Object.freeze(['mema_cache_last_refreshed', 'updated_at']),
+    channel_switch_keys: Object.freeze({ ptu_enabled: 'PTU' }),
   },
 })
 
