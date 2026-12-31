@@ -20,7 +20,8 @@ export let stack, d, h, admin
 let password, web, browser
 
 before(async () => {
-  stack = await startStack({ siteUrl: app })
+  // All migrations of the release, as the web version needs them on a hosted database.
+  stack = await startStack({ siteUrl: app, content: true })
   ;({ d, admin, password } = httpDriver(stack))
   h = helpers(d)
   web = await startWeb(stack, appPort)
