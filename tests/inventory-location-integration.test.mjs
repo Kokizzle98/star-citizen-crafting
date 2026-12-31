@@ -76,7 +76,7 @@ test('options include active promoted, legacy and independent system fallback on
   assert.deepEqual(found.locations, locations.slice(0, 3).map(({ id, canonical_name }) => ({ id, canonical_name })))
   assert.deepEqual(calls.map(call => call.table), ['inventory_locations'])
   assert.deepEqual(calls[0].filters, [['is_archived', false]])
-  assert.match(addForm, /defaultValue=\{fallbackLocationId\}/)
+  assert.match(addForm, /openAdd\(player\.id, emptyFields\(fallbackLocationId\)\)/)
   assert.match(editForm, /locations\.map\(\(location\).*?value=\{location\.id\}/)
   state.locations[0].is_archived = true
   assert.deepEqual(await getInventoryLocationOptions(), { ok: false })

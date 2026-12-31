@@ -2,6 +2,9 @@
 const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // A page is read again on every visit: the copy of an earlier one could show
+  // the stock of another player or rights that have ended.
+  experimental: { staleTimes: { dynamic: 0 } },
   // The consent page of the desktop sign-in must not be cached or framed, and
   // its address (with the request id) must not be sent to other sites.
   headers: async () => [{

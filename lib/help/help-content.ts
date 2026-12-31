@@ -18,7 +18,7 @@ export function helpTerms(features: FeatureState): Record<TermId, Term> {
   return {
     player: {
       title: 'Player',
-      text: 'Dein Spielcharakter in Star Citizen, erkennbar am RSI-Handle. Jeder Player hat sein eigenes Inventar. Oben steht dein Player, bei mehreren dein Hauptplayer oder ihre Anzahl. „Unbestätigt“ schränkt Blueprints, Inventar und Crews nicht ein.',
+      text: 'Dein Spielcharakter in Star Citizen, erkennbar am RSI-Handle. Jeder Player hat sein eigenes Inventar. Oben wählst du, wessen Daten du siehst, wenn du mehrere hast. „Unbestätigt“ schränkt Blueprints, Inventar und Crews nicht ein.',
     },
     nickname: {
       title: 'VECTOR-Spitzname',
@@ -114,7 +114,8 @@ const PAGE_HELP: readonly { path: string; exact?: boolean; title: string; steps:
     steps: () => [
       'Öffne ein Modul über seine Karte oder über die Navigation links.',
       'Der blaue Balken in der Navigation zeigt, wo du gerade bist.',
-      'Oben stehen dein Player und deine aktive Crew.',
+      'Oben stehen dein Player und deine aktive Crew. Bei mehreren wechselst du dort, für alle Seiten auf einmal.',
+      'Ein anderer Player ändert nur, was du siehst. Deine Crew und wer Funde aus dem Spiel bekommt, bleiben gleich.',
     ],
   },
   {
@@ -139,6 +140,7 @@ const PAGE_HELP: readonly { path: string; exact?: boolean; title: string; steps:
     path: '/vector/inventory', title: 'Mein Inventar',
     steps: () => [
       'Hier steht das Inventar eines deiner Player. Bei mehreren wählst du oben, welches du siehst.',
+      'Wechselst du mitten in einer Eingabe den Player, wartet sie auf dich. Über „Entwurf ansehen“ kehrst du zurück.',
       'Mit „Lot hinzufügen“ trägst du Material, Menge, Qualität und Lagerort ein. Das Formular bleibt für den nächsten Eintrag offen.',
       'Klicke auf ein Material, um seine Lots zu bearbeiten oder zu löschen.',
       'Auf dem Handy öffnest du die Filter mit „Filter und Sortierung“.',
@@ -149,10 +151,10 @@ const PAGE_HELP: readonly { path: string; exact?: boolean; title: string; steps:
     path: '/vector/blueprints', title: 'Blueprints',
     steps: (features) => features.playerBlueprints
       ? [
-          'Wähle zuerst deinen Player, wenn du mehrere hast.',
+          'Wähle oben deinen Player, wenn du mehrere hast.',
           'Suche nach dem Namen. In der Spalte „Besitz“ steht, wer den Blueprint hat.',
           'Mit „Besitze ich“ trägst du einen eigenen Blueprint ein.',
-          'Gibt es Einträge ohne Player, findest du sie neben deinen Playern unter „Nicht zugeordnet“.',
+          'Gibt es Einträge ohne Player, findest du sie über der Liste unter „Nicht zugeordnet“.',
         ]
       : [
           'Suche nach dem Namen. In der Spalte „Besitz“ steht, wer den Blueprint hat.',

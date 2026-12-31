@@ -15,7 +15,7 @@ const code = source => source.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\/
 
 test('Mein Inventar shows one own player and keeps the write controls, without any crew', () => {
   const src = code(own)
-  assert.match(src, /getOwnInventory\(playerParam\(searchParams\?\.player\)\)/)
+  assert.match(src, /requestedPlayer\(searchParams\?\.player\)\.then\(getShownInventory\)/)
   assert.doesNotMatch(src, /getCrewContext|getCrewInventory|CrewStateHint|CrewScope|activeGroup/)
   assert.match(src, /<AddInventoryLotForm/)
   assert.match(src, /\{own && player && \([\s\S]*<AddInventoryLotForm player=\{player\}/, 'form only renders for a chosen player')

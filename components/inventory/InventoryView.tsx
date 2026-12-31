@@ -28,7 +28,9 @@ import {
   type InventorySort,
 } from '@/lib/inventory/inventory-search-filter-sort'
 import { depthLabel, materialAverageQuality, materialKindOf, qualityRange } from '@/lib/inventory/inventory-summary'
+import { lotDrafts } from '@/lib/inventory/lot-drafts'
 import { visibilityLabel, visibilityText } from '@/lib/inventory/inventory-visibility'
+import { keptFilters } from '@/lib/players/player-view-store'
 import type { MaterialUnits } from '@/lib/inventory/material-units'
 import { createOperationMemory, isUnconfirmed } from '@/lib/inventory/operation-memory'
 
@@ -130,7 +132,7 @@ function Lots({ rows, units, mode, editing }: { rows: InventoryRow[]; units: Mat
         return <tr key={row.inventory_id} role="row" id={`lot-${row.inventory_id}`} className={editing.highlightLotId === row.inventory_id ? 'inventory-lot--highlight' : undefined}
           data-key-selected={editing.selectedKey === lotKey(row) ? 'true' : undefined}>
           {editing.editingLotId === row.inventory_id && canEdit && editing.locations
-            ? <td role="cell" data-cell="editor" colSpan={own ? 7 : 6}><EditInventoryLotForm key={row.inventory_id} row={row} initial={initial} locations={editing.locations}
+            ? <td role="cell" data-cell="editor" colSpan={own ? 7 : 6}><EditInventoryLotForm key={row.inventory_id} player={row.player_id ?? ''} row={row} initial={initial} locations={editing.locations}
                 pending={editing.pending} setPending={editing.setPending} onCancel={editing.cancel} onSuccess={editing.success} onReload={editing.reload} /></td>
             : <>
               <td role="cell" data-cell="lot"><span className="inventory-lot__label" aria-hidden="true">Lot </span>#{row.inventory_id}</td><td role="cell" data-cell="player">{row.player_name}</td>
@@ -170,6 +172,9 @@ function Lots({ rows, units, mode, editing }: { rows: InventoryRow[]; units: Mat
   </div>
 }
 
+const NO_FILTERS: { view: 'GLOBAL' | 'LOCATION'; query: string; qualityMin: string; qualityMax: string; sort: InventorySort } =
+  { view: 'GLOBAL', query: '', qualityMin: '', qualityMax: '', sort: 'MATERIAL_ASC' }
+
 export function InventoryView({ rows, units, metadataAvailable, page, player, locations: locationOptions, label }: {
   rows: InventoryRow[]
   units: MaterialUnits
@@ -182,13 +187,18 @@ export function InventoryView({ rows, units, metadataAvailable, page, player, lo
   /** Accessible name of the page section ("Mein Inventar" / "Crew-Inventar"). */
   label: string
 }) {
-  const [view, setView] = useState<'GLOBAL' | 'LOCATION'>('GLOBAL')
-  const [query, setQuery] = useState('')
+  // A change of the player keeps search, quality, order and view. Names of players and places belong to the old list.
+  const [kept] = useState(() => keptFilters.take(`inventory-${page}`, NO_FILTERS))
+  const [view, setView] = useState(kept.view)
+  const [query, setQuery] = useState(kept.query)
   const [playerFilter, setPlayerFilter] = useState('')
   const [locationFilter, setLocationFilter] = useState('')
-  const [qualityMin, setQualityMin] = useState('')
-  const [qualityMax, setQualityMax] = useState('')
-  const [sort, setSort] = useState<InventorySort>('MATERIAL_ASC')
+  const [qualityMin, setQualityMin] = useState(kept.qualityMin)
+  const [qualityMax, setQualityMax] = useState(kept.qualityMax)
+  const [sort, setSort] = useState<InventorySort>(kept.sort)
+  useEffect(() => {
+    keptFilters.save(`inventory-${page}`, { view, query, qualityMin, qualityMax, sort })
+  }, [page, view, query, qualityMin, qualityMax, sort])
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [editingLotId, setEditingLotId] = useState<string | null>(null)
   const [deletingLotId, setDeletingLotId] = useState<string | null>(null)
@@ -233,6 +243,7 @@ export function InventoryView({ rows, units, metadataAvailable, page, player, lo
     setEditingLotId(null)
     setDeletingLotId(null)
     setError('LOT_NOT_FOUND')
+    if (editingLotId !== null && rows[0]?.player_id) lotDrafts.closeEdit(rows[0].player_id, editingLotId)
   }, [rows, editingLotId, deletingLotId, pending])
   /** One change of one lot at a time, based on the revision on screen. */
   async function change(
@@ -372,19 +383,26 @@ export function InventoryView({ rows, units, metadataAvailable, page, player, lo
     },
   })
 
+  // The player whose lots can be edited here; unsaved values are kept for them.
+  const owner = page === 'own' ? rows[0]?.player_id ?? null : null
+  const dropEdit = (exceptLotId?: string) => {
+    const waiting = owner === null ? null : lotDrafts.edit(owner)
+    if (owner !== null && waiting && waiting.lotId !== exceptLotId) lotDrafts.closeEdit(owner)
+  }
+
   const editing: Editing = {
     page, locations: locationOptions, highlightLotId, selectedKey, editingLotId, deletingLotId, deleteCancelRef, editTriggerRefs, deleteTriggerRefs, pending, refreshing, setPending,
-    start: (id) => { setSuccess(null); setError(null); setDeletingLotId(null); setReturnLotId(null); setEditingLotId(id) },
+    start: (id) => { dropEdit(id); setSuccess(null); setError(null); setDeletingLotId(null); setReturnLotId(null); setEditingLotId(id) },
     startFromCrew: (id) => { editing.start(id); setReturnLotId(id) },
     rememberPosition: (lotId) => {
       saveReturnState(sessionStore(), lotId, buildReturnState({
         view, open: [...openGroups], path: keyPath, selected: selectedKey, scrollY: window.scrollY,
       }, Date.now()))
     },
-    cancel: () => { restoreEditFocusId.current = editingLotId; setEditingLotId(null) },
+    cancel: () => { dropEdit(); restoreEditFocusId.current = editingLotId; setEditingLotId(null) },
     success: (code) => { setEditingLotId(null); setSuccess(code); router.refresh() },
     reload: () => router.refresh(),
-    startDelete: (id) => { setSuccess(null); setError(null); setEditingLotId(null); setReturnLotId(null); setDeletingLotId(id) },
+    startDelete: (id) => { dropEdit(); setSuccess(null); setError(null); setEditingLotId(null); setReturnLotId(null); setDeletingLotId(id) },
     cancelDelete: () => { restoreDeleteFocusId.current = deletingLotId; setDeletingLotId(null); setError(null) },
     confirmDelete,
     setPrivate,
@@ -402,6 +420,18 @@ export function InventoryView({ rows, units, metadataAvailable, page, player, lo
         if (lotId !== null && row && editableLotId(lotKey(row)) !== null) {
           reveal([`G:m:${row.material}`], lotKey(row))
           editing.startFromCrew(lotId)
+          return
+        }
+        // Coming back to a player with a paused change: open it again.
+        const waiting = owner === null ? null : lotDrafts.edit(owner)
+        const paused = waiting && rows.find((candidate) => candidate.inventory_id === waiting.lotId)
+        if (paused && editableLotId(lotKey(paused)) !== null) {
+          setOpenGroups(new Set([`G:m:${paused.material}`]))
+          reveal([`G:m:${paused.material}`], lotKey(paused))
+          editing.start(paused.inventory_id)
+        } else if (waiting && owner !== null) {
+          lotDrafts.closeEdit(owner)
+          setError('LOT_NOT_FOUND')
         }
       }
       if (page === 'crew') {

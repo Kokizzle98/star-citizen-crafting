@@ -100,7 +100,7 @@ test('tour: the ordered stations in order, for every crew state and every featur
 
 test('tour: every highlighted element exists in the source', async () => {
   const sources = (await Promise.all([
-    'components/layout/VectorSidebar.tsx', 'components/layout/VectorTopbar.tsx', 'components/layout/CrewSelector.tsx',
+    'components/layout/VectorSidebar.tsx', 'components/layout/VectorTopbar.tsx', 'components/players/PlayerSelector.tsx', 'components/layout/CrewSelector.tsx',
     'components/blueprints/BlueprintCatalogView.tsx', 'components/inventory/InventorySwitch.tsx',
     'components/inventory/AddInventoryLotForm.tsx', 'components/fabricator/FabricatorWorkspace.tsx',
     'components/help/HelpCenter.tsx', 'components/account/AccountDrawer.tsx', 'components/crews/CrewEntry.tsx',
