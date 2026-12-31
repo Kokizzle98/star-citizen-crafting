@@ -1,0 +1,104 @@
+{
+  "package": "release-01-production",
+  "build": "1c976d27999d6fe3",
+  "base_commit": "9d53753e560d8f369020905926d4e9115d4a2f5b",
+  "generator": {
+    "file": "build.mjs",
+    "version": "1.1.0",
+    "sha256": "66376e040a27ea9a5ece4072dd770d38717346df81d8b782e9c5b8c39f639ffd",
+    "profile_sha256": "53a43f995fc2c1433c3feab81bc787abae9a401f67e4ae881383d6858f9c5e32"
+  },
+  "command": "node database/packages/release-01-production/build.mjs",
+  "postgresql_major": 17,
+  "inputs": [
+    {
+      "step": 1,
+      "path": "database/migrations/blueprints/002_player_blueprint_sync_v1.sql",
+      "sha256": "03a59e72617e2441efec88aba15bc444af4c9b18632957d4b5d66b9e9542a8d1"
+    },
+    {
+      "step": 2,
+      "path": "database/migrations/blueprints/003_blueprint_sync_switch_v1.sql",
+      "sha256": "8f2044ebe84e2217420b48aa9dc4a15bc484300aa0ca7ee68269ae881532b1b7"
+    },
+    {
+      "step": 3,
+      "path": "database/migrations/blueprints/004_blueprint_sync_window_v1.sql",
+      "sha256": "1a5d087cedf1c52458ef099525883d3f8cc56add28b730b9405fc903b4f1cb15"
+    },
+    {
+      "step": 4,
+      "path": "database/migrations/identity/001_rsi_profile_verification.sql",
+      "sha256": "6813d3ff2bd4416ebd18235d684c87fc1d188515a65892d0eb4ee594662ba8ab"
+    },
+    {
+      "step": 5,
+      "path": "database/migrations/crews/001_crew_management_v1.sql",
+      "sha256": "fad20d6ed16be1fe1cc36e121c9f9752b298bcda49a5633c7ef32742967df1f8"
+    },
+    {
+      "step": 6,
+      "path": "database/migrations/crews/002_archived_crew_leave_v1.sql",
+      "sha256": "d4ec1c520b0322aadd52b7dd5bbbccfbb7a0e114401f3cf8e339952f949ea29c"
+    },
+    {
+      "step": 7,
+      "path": "database/migrations/inventory/005_player_lots_and_private.sql",
+      "sha256": "18fe343e260f97b61f0a6f237371ee3b64647c414ce3059e258fea64323b9393"
+    },
+    {
+      "step": 8,
+      "path": "database/migrations/blueprints/005_create_player_generated_handle.sql",
+      "sha256": "009bee7b052022463e2e11f529049104c336bab967d95e1dd1df9e93df2ead6e"
+    },
+    {
+      "step": 9,
+      "path": "database/migrations/blueprints/006_live_catalog_publication_v1.sql",
+      "sha256": "5160b9d1cfd33a8824a20f9df0ec3a510c5e2ac2a3ee293c311dcf3189ed4748"
+    },
+    {
+      "step": 10,
+      "path": "database/migrations/blueprints/007_live_hotfix_sources_v1.sql",
+      "sha256": "1c4c0b4f235f19988d571480f87cc1c29cdf16c501918cba6c58177182645248"
+    },
+    {
+      "step": 11,
+      "path": "database/migrations/blueprints/008_safeupdate_publication_v1.sql",
+      "sha256": "ca020de8fa2b9e581f4fefaf25078cb0f843b824a68e5a21c2594e4b649ba89f"
+    },
+    {
+      "step": 12,
+      "path": "database/migrations/blueprints/009_blueprint_index_v1.sql",
+      "sha256": "177329f9b4782cb54ffd5d392de4f9a94ff41615ba308731d83e48b0c0db7a1b"
+    },
+    {
+      "step": 13,
+      "path": "database/migrations/blueprints/010_content_session_v1.sql",
+      "sha256": "6d7911802fff921d210118ee844361adadb09da5642fdf3e56f7c07b83d807fb"
+    }
+  ],
+  "templates": {
+    "templates/before.sql": "fb0cb83c3ea284d0a8b4087e2dee06c4f3314a60aa73b5a22157612baf777462",
+    "templates/after.sql": "a9181580bd4028476ab9a13a80460a86c7acf4262a96687ebe3d0686700d1dc4",
+    "templates/status.sql": "f417d04606bd3a4612ceada48d6ea34b47ed68157c286c6cc3db2e99f3b89196",
+    "templates/structure.sql": "1fca9ded48c391dc6f87e379e95dec8c28ba8d58ea773173a5659064e2e9e6e1",
+    "templates/rows.sql": "4f60a1aae1edde64a220073433f6a4bbbaee1b3c4925dd6b8a1e9d55b7dc3677",
+    "templates/settings-on.sql": "9a0c234ade6fa264f0e9c2dbaad0337258d423a7848743f00b3a04c33e9ce729",
+    "templates/settings-off.sql": "733ee8ac4df0f0dee6889a0226cd4f3402224ced06d4c0f309c3f476bfc4f36b"
+  },
+  "expected_structure": {
+    "file": "expected-structure.json",
+    "objects": 470,
+    "sha256": "938b5aeb195ebb4fd22671993e68c7b52a5a7a4c56603e62e6fea2c2e6789dfa"
+  },
+  "results": {
+    "release-01-production.sql": {
+      "bytes": 379500,
+      "sha256": "037cc30ee5904213bbd9fec0d58e822da2c52d818fb2f814b5a01f0610475754"
+    },
+    "release-01-production-status.sql": {
+      "bytes": 69622,
+      "sha256": "0bc313916a46dceec769df9e56acf5319357315ff7e00138a088566394b7f256"
+    }
+  }
+}

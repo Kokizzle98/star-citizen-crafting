@@ -5,7 +5,7 @@
   "generator": {
     "file": "build.mjs",
     "version": "1.1.0",
-    "sha256": "e5c7e37f9913fa48c9ae7292c90fd80cda7018a883bbbe30012968168f01925f"
+    "sha256": "66376e040a27ea9a5ece4072dd770d38717346df81d8b782e9c5b8c39f639ffd"
   },
   "command": "node database/packages/phase1-develop/build.mjs",
   "postgresql_major": 17,
@@ -47,7 +47,7 @@
     }
   ],
   "templates": {
-    "templates/before.sql": "112a1ce7c303bd17f6bba57a420759df1aa7ff768a48ae938c951e08c44ef0b0",
+    "templates/before.sql": "fb0cb83c3ea284d0a8b4087e2dee06c4f3314a60aa73b5a22157612baf777462",
     "templates/after.sql": "a9181580bd4028476ab9a13a80460a86c7acf4262a96687ebe3d0686700d1dc4",
     "templates/status.sql": "f417d04606bd3a4612ceada48d6ea34b47ed68157c286c6cc3db2e99f3b89196",
     "templates/structure.sql": "1fca9ded48c391dc6f87e379e95dec8c28ba8d58ea773173a5659064e2e9e6e1",
