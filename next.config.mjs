@@ -2,6 +2,9 @@
 const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // No page uses next/image. This closes the public endpoint /_next/image, whose
+  // known flaws are not repaired in Next.js 14.
+  images: { unoptimized: true },
   // A page is read again on every visit: the copy of an earlier one could show
   // the stock of another player or rights that have ended.
   experimental: { staleTimes: { dynamic: 0 } },
