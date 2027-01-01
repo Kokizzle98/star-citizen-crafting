@@ -1,0 +1,57 @@
+name: VECTOR Production Check
+
+# docs/workflows/PRODUCTION_CHECK.md
+#
+# Checks the merge candidate of the release pull request develop -> main. Reads only:
+# no secret, no write permission, no deployment, no publication. Green is not an approval.
+# No path filter and no job condition on purpose: a check that does not run or is skipped
+# would not stop a wrong pull request.
+
+on:
+  pull_request:
+    branches: [main]
+    # "edited": the base branch of an existing pull request was changed.
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vector-production-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  # The existing checks, unchanged, on the merge commit of this pull request.
+  release-metadata:
+    uses: ./.github/workflows/vector-release-preflight.yml
+  scmdb-mirror:
+    uses: ./.github/workflows/vector-scmdb-preflight.yml
+  code:
+    uses: ./.github/workflows/vector-scaffold-check.yml
+
+  # The one check to require for main.
+  candidate:
+    name: VECTOR Production candidate
+    needs: [release-metadata, scmdb-mirror, code]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.x
+      - name: Check the merge candidate
+        env:
+          JOBS: ${{ toJSON(needs) }}
+        run: node scripts/release/production-check.mjs --out production-check/production-check.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vector-production-check
+          path: production-check/
+          overwrite: true
+          retention-days: 30
