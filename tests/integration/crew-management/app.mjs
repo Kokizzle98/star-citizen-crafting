@@ -65,6 +65,14 @@ export async function pick(field, option) {
   await field.page().waitForFunction(element => Object.keys(element).some(key => key.startsWith('__reactProps')), handle)
   await field.selectOption(option)
 }
+/** Holds back the scripts of all pages opened from now on: the delivered page is there, React is not.
+ * Returns the function that lets them through. */
+export async function holdScripts(page) {
+  let release
+  const open = new Promise(resolve => { release = resolve })
+  await page.route(/\/_next\/static\/.*\.js/, async route => { await open; await route.continue() })
+  return release
+}
 export const says = (page, text) => page.getByText(text).filter({ visible: true }).first().waitFor()
 export const entry = page => page.locator('[data-tour="meine-crews"]')
 /** Waits first: on a phone the navigation shrinks to its narrow form right after loading. */

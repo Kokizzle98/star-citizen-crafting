@@ -104,7 +104,10 @@ export function PlayerSelector({ userId, players, failed, remembered }: {
       ) : (
         <>
           <label htmlFor="active-player">PLAYER</label>
+          {/* Delivered locked: until this component runs, a choice would be lost without a word.
+              autoComplete: a browser must not bring back an older choice or an open field on a reload. */}
           <select id="active-player" value={view ?? ''} aria-describedby="active-player-status"
+            disabled={!ready} autoComplete="off"
             onChange={(event) => choose(event.target.value)}>
             {view === null && <option value="" disabled>Bitte wählen</option>}
             {players.map((player) => (

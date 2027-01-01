@@ -7,7 +7,7 @@ import { test } from 'node:test'
 import { crewHelpers } from '../../crew-management-scenarios.mjs'
 import { inventoryHelpers } from '../../inventory-player-scenarios.mjs'
 import { loadLiveCatalog } from '../blueprint-sync/live-catalog.mjs'
-import { admin, app, d, h, noOverflow, pick, press, says, shot, signIn, stack } from '../crew-management/app.mjs'
+import { admin, app, d, h, holdScripts, noOverflow, pick, press, says, shot, signIn, stack } from '../crew-management/app.mjs'
 
 const MONDE = 'f43c9684-1a3a-4783-9469-4a61fe0ccc98' // public catalog id of "Monde Legs Delta Camo"
 const INVENTORY = `${app}/vector/inventory`
@@ -382,6 +382,59 @@ test('two tabs, links and background: only a deliberate choice is remembered', a
   })
   await one.context().close()
 })
+
+for (const width of [1280, 375]) {
+  test(`scripts arrive late, ${width} pixels: locked at first, then the first choice counts once`, async () => {
+    const page = await signIn(ab.user, { width, height: 812 })
+    await page.goto(INVENTORY)
+    await choose(page, 'Player-A')
+    await says(page, 'Player: Player-A')
+    await page.addInitScript(() => {
+      window.choices = { cookie: 0, address: 0 }
+      const cookie = Object.getOwnPropertyDescriptor(Document.prototype, 'cookie')
+      Object.defineProperty(document, 'cookie', { get: () => cookie.get.call(document), set: value => {
+        if (value.startsWith('vector_player_')) window.choices.cookie += 1
+        cookie.set.call(document, value)
+      } })
+      const push = history.pushState
+      history.pushState = function (...args) { window.choices.address += 1; return push.apply(this, args) }
+    })
+
+    const release = await holdScripts(page)
+    await page.goto(INVENTORY, { waitUntil: 'commit' })
+    const select = playerSelect(page)
+    await select.waitFor()
+    // No waiting helper here: this is what a person meets before React runs.
+    assert.equal(await select.isDisabled(), true)
+    await select.click({ force: true })
+    await select.focus()
+    for (const key of ['ArrowDown', 'End', 'P']) await page.keyboard.press(key)
+    await assert.rejects(select.selectOption(B, { timeout: 500 }), /Timeout/)
+    assert.equal(await select.isDisabled(), true)
+    assert.equal(await shown(page), 'Player-A')
+    assert.equal(await remembered(page), A)
+    assert.deepEqual(await page.evaluate(() => window.choices), { cookie: 0, address: 0 })
+
+    release()
+    // Open means it works: chosen at the first moment the browser allows it.
+    await page.waitForFunction(() => !document.getElementById('active-player').disabled, null, { polling: 'raf' })
+    if (width === 1280) await select.selectOption(B)
+    else { await select.focus(); await page.keyboard.press('ArrowDown') }
+    await says(page, 'Player: Player-B')
+    await settled(page)
+    assert.deepEqual(await page.evaluate(() => window.choices), { cookie: 1, address: 1 })
+    assert.equal(new URL(page.url()).searchParams.get('player'), B)
+    assert.equal(await remembered(page), B)
+    await page.reload()
+    await says(page, 'Player: Player-B')
+    await page.goto(INVENTORY)
+    await says(page, 'Player: Player-B')
+    await settled(page)
+    assert.equal(await shown(page), 'Player-B')
+    await noOverflow(page, `late scripts at ${width}`)
+    await page.context().close()
+  })
+}
 
 test('C sees MONDE-01 through A, and nothing after leaving the crew', async () => {
   const page = await signIn(c.user)

@@ -163,6 +163,8 @@ test('pages ask for no player of their own; the header has no fallback to the ma
   const selector = await readText('components/players/PlayerSelector.tsx')
   assert.doesNotMatch(selector, /setActiveCrew|set_active_group|headerChoice\.crew\(/, 'a player never changes the crew')
   assert.equal(selector.match(/document\.cookie = /g).length, 1, 'only a deliberate choice is remembered')
+  // Behaviour with late scripts: tests/integration/player-context/browser.mjs.
+  assert.match(selector, /useState\(false\)[\s\S]*<select id="active-player"[^>]*\sdisabled=\{!ready\}/, 'locked until the choice works')
 })
 
 test('the check on return tells nothing about the content and needs a sign-in', async () => {

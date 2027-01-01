@@ -8,7 +8,7 @@ import { crewHelpers } from '../../crew-management-scenarios.mjs'
 import { inventoryHelpers } from '../../inventory-player-scenarios.mjs'
 import { desktopAuth } from '../blueprint-sync/desktop.mjs'
 import { loadLiveCatalog } from '../blueprint-sync/live-catalog.mjs'
-import { account, admin, app, d, h, password, pick, press, says, signIn, stack } from '../crew-management/app.mjs'
+import { account, admin, app, d, h, holdScripts, password, pick, press, says, signIn, stack } from '../crew-management/app.mjs'
 
 const MONDE = 'f43c9684-1a3a-4783-9469-4a61fe0ccc98' // public catalog id of "Monde Legs Delta Camo"
 const OVERVIEW = `${app}/vector`
@@ -38,6 +38,19 @@ async function signInHere(page, user, { tour = false } = {}) {
   await page.getByRole('button', { name: 'Bei VECTOR anmelden' }).click()
   await page.waitForURL(OVERVIEW)
   if (tour) await press(page, 'Überspringen')
+}
+/** The overview while its scripts are held back: whose players it names, which one, and that it is locked. */
+async function early(page, names, chosen, foreign) {
+  const release = await holdScripts(page)
+  await page.goto(OVERVIEW, { waitUntil: 'commit' })
+  const select = playerSelect(page)
+  await select.waitFor()
+  assert.equal(await select.isDisabled(), true)
+  const options = (await select.locator('option').allInnerTexts()).map(text => text.split(' ')[0])
+  assert.deepEqual(options.filter(name => /-/.test(name)), names)
+  assert.equal(await select.evaluate(el => el.selectedOptions[0].textContent.split(' ')[0]), chosen)
+  assert.doesNotMatch(await page.content(), foreign)
+  release()
 }
 /** Neither visible nor hidden in the page: the delivered document counts as well. */
 async function nothingOf(page, pattern, what) {
@@ -140,6 +153,15 @@ test('A, then B, then A again in one browser', async t => {
     assert.doesNotMatch(await page.locator('body').innerText(), OF_A)
   })
 
+  await t.test('B with late scripts: locked, only own players, none chosen; the first choice is kept', async () => {
+    await early(page, ['Beta-One', 'Beta-Two'], 'Bitte', /Anna|Alpha-|Crew Ahorn/)
+    await playerSelect(page).selectOption(b.players[1])
+    await settled(page)
+    await page.reload()
+    await settled(page)
+    assert.equal(await playerSelect(page).inputValue(), b.players[1])
+  })
+
   await t.test('B gets its own find, and its invitation counts as a running task', async () => {
     await page.goto(OVERVIEW)
     await choose(page, 'Beta-One')
@@ -161,6 +183,13 @@ test('A, then B, then A again in one browser', async t => {
     await signInHere(page, a.user)
     await settled(page)
     assert.equal(await playerSelect(page).evaluate(el => el.selectedOptions[0].textContent.split(' ')[0]), 'Alpha-One')
+    await early(page, ['Alpha-One', 'Alpha-Two'], 'Alpha-One', OF_B)
+    await playerSelect(page).selectOption(a.players[1])
+    await settled(page)
+    await page.reload()
+    await settled(page)
+    assert.equal(await playerSelect(page).inputValue(), a.players[1])
+    await choose(page, 'Alpha-One')
     // What B hid stays open for A, although it is the same blueprint. A draft does not outlive the sign-out.
     await step(page, 'find', 'Monde Legs Delta Camo')
     await nothingOf(page, OF_B, 'A after B')
