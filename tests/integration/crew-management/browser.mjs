@@ -111,10 +111,12 @@ test('two people, two sessions: P1 to P7', async t => {
     // Slow network: the data of Rot is hidden at once, not when Blau arrives.
     await pick(b.getByLabel('AKTIVE CREW', { exact: true }), { label: 'Rot' })
     await b.getByText('anna_a (A-One, unbestätigt)').first().waitFor()
-    await b.route(/vector\/blueprints/, async route => { await new Promise(r => setTimeout(r, 1500)); await route.continue() })
+    // The route stays: taking it away while two requests are held makes Playwright continue one of them twice.
+    let slow = true
+    await b.route(/vector\/blueprints/, async route => { if (slow) await new Promise(r => setTimeout(r, 1500)); await route.continue() })
     await pick(b.getByLabel('AKTIVE CREW', { exact: true }), { label: 'Blau' })
     await b.getByText('anna_a (A-One, unbestätigt)').first().waitFor({ state: 'hidden', timeout: 1000 })
-    await b.unrouteAll({ behavior: 'wait' })
+    slow = false
     await b.locator('html:not([data-scope-change])').waitFor()
     assert.deepEqual([await count(b, 'Verfügbar'), await unknown(b)], ['0', '3'])
     assert.equal(await b.getByText('anna_a').count(), 0)

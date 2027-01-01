@@ -73,6 +73,35 @@ export async function holdScripts(page) {
   await page.route(/\/_next\/static\/.*\.js/, async route => { await open; await route.continue() })
   return release
 }
+export const crewSelect = page => page.getByLabel('AKTIVE CREW', { exact: true })
+/** Opens a page while its scripts are held back and tries to change the crew, without any waiting
+ * helper: this is what a person meets before React runs. Nothing may change and nothing may be sent.
+ * `open` lets the scripts through; `writes` counts the changes sent to the server. */
+export async function lateCrew(page, url, { shown, crews, wanted }) {
+  let writes = 0
+  page.on('request', request => { if (request.method() === 'POST' && request.headers()['next-action']) writes += 1 })
+  const release = await holdScripts(page)
+  await page.goto(url, { waitUntil: 'commit' })
+  const select = crewSelect(page)
+  await select.waitFor()
+  const now = () => select.evaluate(element => element.selectedOptions[0].textContent)
+  const names = (await select.locator('option').allInnerTexts()).filter(name => name !== 'Bitte wählen')
+  assert.deepEqual(names.sort(), [...crews].sort())
+  assert.deepEqual([await select.isDisabled(), await now()], [true, shown])
+  await select.click({ force: true })
+  await select.focus()
+  for (const key of ['ArrowDown', 'End', 'C']) await page.keyboard.press(key)
+  if (wanted) await assert.rejects(select.selectOption({ label: wanted }, { timeout: 500 }), /Timeout/)
+  assert.deepEqual([await select.isDisabled(), await now(), writes], [true, shown, 0])
+  return {
+    select, writes: () => writes,
+    async open() {
+      release()
+      await page.waitForFunction(() => !document.getElementById('active-crew').disabled, null, { polling: 'raf' })
+    },
+    release,
+  }
+}
 export const says = (page, text) => page.getByText(text).filter({ visible: true }).first().waitFor()
 export const entry = page => page.locator('[data-tour="meine-crews"]')
 /** Waits first: on a phone the navigation shrinks to its narrow form right after loading. */

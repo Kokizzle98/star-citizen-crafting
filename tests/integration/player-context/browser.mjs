@@ -7,7 +7,7 @@ import { test } from 'node:test'
 import { crewHelpers } from '../../crew-management-scenarios.mjs'
 import { inventoryHelpers } from '../../inventory-player-scenarios.mjs'
 import { loadLiveCatalog } from '../blueprint-sync/live-catalog.mjs'
-import { admin, app, d, h, holdScripts, noOverflow, pick, press, says, shot, signIn, stack } from '../crew-management/app.mjs'
+import { admin, app, d, h, holdScripts, lateCrew, noOverflow, pick, press, says, shot, signIn, stack } from '../crew-management/app.mjs'
 
 const MONDE = 'f43c9684-1a3a-4783-9469-4a61fe0ccc98' // public catalog id of "Monde Legs Delta Camo"
 const INVENTORY = `${app}/vector/inventory`
@@ -435,6 +435,94 @@ for (const width of [1280, 375]) {
     await page.context().close()
   })
 }
+
+const activeCrew = async person =>
+  (await d.sql('SELECT active_group_id AS id FROM public.user_settings WHERE user_id = $1', [person.user.id]))[0]?.id ?? null
+/** Header, stored crew and the data of the page name the same crew, also after a reload. */
+async function sameCrew(page, person, group, name) {
+  for (const load of [() => page.goto(CREW), () => page.reload()]) {
+    await load()
+    await page.locator(`[data-active-crew="${group}"]`).waitFor()
+    await says(page, `Crew: ${name}`)
+    await settled(page)
+    assert.equal(await page.locator('#active-crew').evaluate(element => element.selectedOptions[0].textContent), name)
+  }
+  assert.equal(await activeCrew(person), group)
+  assert.equal(await total(page), i.sum((await i.crew(person)).lots))
+}
+
+for (const [width, way] of [[1280, 'selection'], [375, 'keyboard']]) {
+  test(`crew with late scripts, ${way} at ${width} pixels: locked at first, then saved exactly once`, async () => {
+    await i.activate(ab, X)
+    const page = await signIn(ab.user, { width, height: 812 })
+    await page.goto(`${INVENTORY}?player=${A}`)
+    await says(page, 'Player: Player-A')
+    const late = await lateCrew(page, CREW, { shown: 'Crew X', crews: ['Crew X', 'Crew Y'], wanted: 'Crew Y' })
+    assert.equal(await activeCrew(ab), X)
+    await late.open()
+    if (way === 'selection') await late.select.selectOption({ label: 'Crew Y' })
+    else { await late.select.focus(); await page.keyboard.press('ArrowDown') }
+    await says(page, 'Crew wurde gewechselt.')
+    await settled(page)
+    assert.equal(late.writes(), 1)
+    await sameCrew(page, ab, Y, 'Crew Y')
+    assert.equal(late.writes(), 1)
+    await noOverflow(page, `crew with late scripts at ${width}`)
+    await page.context().close()
+    await i.activate(ab, X)
+  })
+}
+
+test('crew with late scripts: none chosen yet, the only one active, no membership', async t => {
+  const none = person => d.sql('UPDATE public.user_settings SET active_group_id = NULL WHERE user_id = $1', [person.user.id])
+  const one = await h.account('Player-D')
+  const D = await crews.create(one.session, 'Crew D')
+  await h.join(one.session, D, one.players[0])
+  await i.add(one.session, one.players[0], 3)
+
+  for (const count of [1, 2]) {
+    await t.test(`${count} without an active one: asked for, saved once`, async () => {
+      if (count === 2) await crews.create(one.session, 'Crew E')
+      await none(one)
+      const page = await signIn(one.user)
+      const late = await lateCrew(page, CREW, {
+        shown: 'Bitte wählen', crews: count === 1 ? ['Crew D'] : ['Crew D', 'Crew E'], wanted: 'Crew D' })
+      assert.equal(await activeCrew(one), null)
+      await late.open()
+      await late.select.selectOption({ label: 'Crew D' })
+      await says(page, 'Crew wurde gewechselt.')
+      await settled(page)
+      assert.equal(late.writes(), 1)
+      await sameCrew(page, one, D, 'Crew D')
+      await page.context().close()
+    })
+  }
+
+  await t.test('the only crew is active: nothing to choose, before and after', async () => {
+    assert.equal(await activeCrew(c), X)
+    const page = await signIn(c.user)
+    const late = await lateCrew(page, CREW, { shown: 'Crew X', crews: ['Crew X'] })
+    late.release()
+    await says(page, 'Crew: Crew X')
+    await settled(page)
+    assert.equal(await late.select.isDisabled(), true)
+    assert.equal(late.writes(), 0)
+    await page.context().close()
+  })
+
+  await t.test('no crew: no selection, before and after', async () => {
+    const page = await signIn((await h.account('Player-F')).user)
+    const release = await holdScripts(page)
+    await page.goto(CREW, { waitUntil: 'commit' })
+    await says(page, 'Noch keine Crew')
+    assert.equal(await page.locator('#active-crew').count(), 0)
+    release()
+    await page.waitForLoadState('networkidle')
+    await says(page, 'Noch keine Crew')
+    assert.equal(await page.locator('#active-crew').count(), 0)
+    await page.context().close()
+  })
+})
 
 test('C sees MONDE-01 through A, and nothing after leaving the crew', async () => {
   const page = await signIn(c.user)

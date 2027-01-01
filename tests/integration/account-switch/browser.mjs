@@ -8,7 +8,7 @@ import { crewHelpers } from '../../crew-management-scenarios.mjs'
 import { inventoryHelpers } from '../../inventory-player-scenarios.mjs'
 import { desktopAuth } from '../blueprint-sync/desktop.mjs'
 import { loadLiveCatalog } from '../blueprint-sync/live-catalog.mjs'
-import { account, admin, app, d, h, holdScripts, password, pick, press, says, signIn, stack } from '../crew-management/app.mjs'
+import { account, admin, app, d, h, holdScripts, lateCrew, password, pick, press, says, signIn, stack } from '../crew-management/app.mjs'
 
 const MONDE = 'f43c9684-1a3a-4783-9469-4a61fe0ccc98' // public catalog id of "Monde Legs Delta Camo"
 const OVERVIEW = `${app}/vector`
@@ -209,6 +209,34 @@ test('A, then B, then A again in one browser', async t => {
     await settled(page)
     await nothingOf(page, /Crew Ahorn|Delta-One/, 'after leaving')
     assert.equal((await i.own(a.session, a.players[0])).lots.length, 1)
+  })
+
+  await t.test('two crews each, scripts arrive late: only own crews, and a choice counts for its account only', async () => {
+    const active = async who => (await d.sql('SELECT active_group_id AS id FROM public.user_settings WHERE user_id = $1', [who.user.id]))[0].id
+    const ahorn = [await crews.create(a.session, 'Ahorn Eins'), await crews.create(a.session, 'Ahorn Zwei')]
+    const second = await crews.create(b.session, 'Birke Zwei')
+    await i.activate(a, ahorn[0])
+    await i.activate(b, birch)
+    for (const [who, names, chosen, from, to, foreign] of [
+      [a, ['Ahorn Eins', 'Ahorn Zwei'], 'Ahorn Zwei', ahorn[0], ahorn[1], /Birke|Beta-/],
+      [b, ['Crew Birke', 'Birke Zwei'], 'Birke Zwei', birch, second, /Ahorn|Alpha-/],
+    ]) {
+      if (who === b) { await signOut(page); await signInHere(page, b.user) }
+      const late = await lateCrew(page, OVERVIEW, { shown: names[0], crews: names, wanted: chosen })
+      assert.doesNotMatch(await page.content(), foreign)
+      assert.equal(await active(who), from)
+      await late.open()
+      await late.select.selectOption({ label: chosen })
+      await says(page, 'Crew wurde gewechselt.')
+      await settled(page)
+      await page.reload()
+      await page.locator(`[data-active-crew="${to}"]`).waitFor()
+      await settled(page)
+      assert.equal(await late.select.evaluate(element => element.selectedOptions[0].textContent), chosen)
+      assert.doesNotMatch(await page.content(), foreign)
+      assert.deepEqual([late.writes(), await active(who)], [1, to])
+    }
+    assert.equal(await active(a), ahorn[1], 'the choice of B changes nothing for A')
   })
   await page.context().close()
 })

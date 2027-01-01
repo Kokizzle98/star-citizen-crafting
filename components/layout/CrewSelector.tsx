@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import type { AvailableGroup } from '@/lib/groups/crew-context'
 import { headerChoice } from '@/lib/players/player-view-store'
-import { useScopeChange } from '@/components/layout/useScopeChange'
+import { useBeforePaint, useScopeChange } from '@/components/layout/useScopeChange'
 import { setActiveCrew } from '@/lib/groups/set-active-crew'
 import { crewChangeText, rememberActiveCrew } from '@/lib/groups/active-crew-change'
 
@@ -22,6 +22,7 @@ type Props = {
 export function CrewSelector({ userId, activeGroupId, availableGroups, failed: readFailed = false }: Props) {
   const router = useRouter()
   const [selectedId, setSelectedId] = useState(activeGroupId)
+  const [ready, setReady] = useState(false)
   const [saving, setSaving] = useState(false)
   const [refreshing, startTransition] = useTransition()
   const [message, setMessage] = useState('')
@@ -29,6 +30,8 @@ export function CrewSelector({ userId, activeGroupId, availableGroups, failed: r
   const inFlight = useRef(false)
   const chosen = useRef<string | null>(null)
   useScopeChange(saving || refreshing)
+
+  useBeforePaint(() => setReady(true), [])
 
   useEffect(() => {
     setSelectedId(activeGroupId)
@@ -91,10 +94,13 @@ export function CrewSelector({ userId, activeGroupId, availableGroups, failed: r
       {availableGroups.length > 0 ? (
         <>
           <label htmlFor="active-crew">AKTIVE CREW</label>
+          {/* Delivered locked, like the player: until this component runs, a choice would not be saved.
+              autoComplete: a browser must not bring back an older choice or an open field on a reload. */}
           <select
             id="active-crew"
             value={selectedId ?? ''}
-            disabled={saving || refreshing || (availableGroups.length < 2 && selectedId !== null)}
+            disabled={!ready || saving || refreshing || (availableGroups.length < 2 && selectedId !== null)}
+            autoComplete="off"
             onChange={(event) => void changeCrew(event.target.value)}
             aria-describedby="active-crew-status"
           >
