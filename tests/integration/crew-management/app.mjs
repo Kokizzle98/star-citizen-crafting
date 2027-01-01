@@ -16,8 +16,8 @@ const appPort = Number(process.env.VECTOR_APP_PORT ?? 3999)
 export const app = `http://127.0.0.1:${appPort}`
 const shots = process.env.VECTOR_SCREENSHOTS
 export const mobile = { width: 375, height: 812 }
-export let stack, d, h, admin
-let password, web, browser
+export let stack, d, h, admin, password
+let web, browser
 
 before(async () => {
   // All migrations of the release, as the web version needs them on a hosted database.
