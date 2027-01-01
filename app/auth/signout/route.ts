@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server'
+import { seeOther } from '@/lib/auth/origin'
 import { signOut } from '@/lib/auth/sign-out'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 
@@ -10,9 +10,8 @@ export async function POST(req: Request) {
   const form = await req.formData().catch(() => null)
   const scope = form?.get('scope') === 'global' ? 'global' : 'local'
   const result = await signOut(createSupabaseServerClient(), scope)
-  const origin = process.env.APP_ORIGIN || new URL(req.url).origin
   const target = result === 'DONE' ? '/login'
     : result === 'ENDED' ? '/abmeldung?status=beendet'
       : `/abmeldung?status=fehler${scope === 'global' ? '&scope=global' : ''}`
-  return NextResponse.redirect(new URL(target, origin), 303)
+  return seeOther(target)
 }
