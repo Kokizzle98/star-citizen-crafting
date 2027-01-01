@@ -25,7 +25,7 @@ BEGIN
   IF current_setting('vector.package_build') <> '/*@build@*/' THEN
     RAISE EXCEPTION 'VECTOR_PACKAGE_REFUSED: BINDING_OF_ANOTHER_BUILD';
   END IF;
-  IF current_setting('vector.package_target') <> 'DEVELOP' THEN
+  IF current_setting('vector.package_target') <> '/*@target@*/' THEN
     RAISE EXCEPTION 'VECTOR_PACKAGE_REFUSED: TARGET_NOT_CONFIRMED';
   END IF;
   IF current_setting('vector.package_write_pause') <> 'CONFIRMED' THEN

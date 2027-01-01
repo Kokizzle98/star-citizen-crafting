@@ -4,7 +4,9 @@ import { getBlueprintPageData } from '@/lib/blueprints/blueprint-catalog-read'
 import { BLUEPRINT_OWN_READ_ERROR } from '@/lib/blueprints/blueprint-messages'
 import { UNASSIGNED, playerErrorText } from '@/lib/players/player-state'
 import { blueprintDisplayName } from '@/lib/blueprints/blueprint-search-filter-sort'
+import { requestedPlayer } from '@/lib/players/player-view-read'
 import { uuid7 } from '@/lib/uuid7'
+import { PlayerScope } from '@/components/players/PlayerScope'
 import { BlueprintPlayerBar } from '@/components/blueprints/BlueprintPlayerBar'
 import { UnassignedBlueprints } from '@/components/blueprints/UnassignedBlueprints'
 import { BlueprintCatalogView } from '@/components/blueprints/BlueprintCatalogView'
@@ -14,17 +16,20 @@ export const metadata = {
 }
 
 type Param = string | string[]
-type Props = { searchParams?: { player?: Param; fehler?: Param; zugeordnet?: Param; offen?: Param } }
+type Props = { searchParams?: Promise<{ player?: Param; fehler?: Param; zugeordnet?: Param; offen?: Param }> }
 
 const count = (value: Param | undefined) => typeof value === 'string' && /^\d{1,4}$/.test(value) ? Number(value) : null
 
-export default async function BlueprintsPage({ searchParams }: Props) {
+export default async function BlueprintsPage({ searchParams: query }: Props) {
+  const searchParams = await query
   const { user } = await requireUser()
   // Server time before the reads start; the view uses it to tell newer
   // confirmed ownership changes apart from this snapshot (PR4-OD-01).
   const loadedAt = Date.now()
-  const { catalog, own, crew } = await getBlueprintPageData(searchParams?.player)
-  const failure = playerErrorText(searchParams?.fehler)
+  const wanted = await requestedPlayer(searchParams?.player)
+  const { catalog, own, crew } = await getBlueprintPageData(wanted.id)
+  const foreign = !wanted.remembered && own.status === 'success' && own.target !== wanted.id && own.target === null
+  const failure = foreign ? playerErrorText('LINK_NOT_ALLOWED') : playerErrorText(searchParams?.fehler)
 
   const assigned = count(searchParams?.zugeordnet)
   const left = count(searchParams?.offen)
@@ -33,6 +38,7 @@ export default async function BlueprintsPage({ searchParams }: Props) {
   return (
     <div className="vector-dashboard">
       <CrewScope />
+      <PlayerScope player={own.status === 'success' && !foreign && own.target !== UNASSIGNED ? own.target : undefined} />
       <header className="vector-page-header">
         <div>
           <p className="eyebrow blueprint-eyebrow">
@@ -56,7 +62,7 @@ export default async function BlueprintsPage({ searchParams }: Props) {
       {catalog.status === 'success' && own.status === 'read_error' && (
         <p role="alert" className="blueprint-notice blueprint-notice--error">{BLUEPRINT_OWN_READ_ERROR}</p>
       )}
-      {own.status === 'success' && <BlueprintPlayerBar own={own} crew={crew} currentUserId={user.id} loadedAt={loadedAt} />}
+      {own.status === 'success' && !foreign && <BlueprintPlayerBar own={own} crew={crew} currentUserId={user.id} loadedAt={loadedAt} />}
 
       {catalog.status === 'success' && own.status === 'success' && own.target === UNASSIGNED &&
         own.players.length > 0 && own.unassigned > 0 && (

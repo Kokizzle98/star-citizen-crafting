@@ -21,8 +21,8 @@ const code = source => source.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\/
 
 test('route requires a session, reads through the boundary and covers every state', () => {
   assert.match(page, /await requireUser\(\)/)
-  assert.match(page, /getFabricatorWorkspaceData\(\)/)
-  assert.match(page, /data\.status === 'ready' && <FabricatorWorkspace catalog=\{data\.catalog\} crew=\{data\.crew\} \/>/)
+  assert.match(page, /getFabricatorWorkspaceData\(searchParams\?\.blueprint\)/)
+  assert.match(page, /data\.status === 'ready' && <FabricatorWorkspace catalog=\{data\.catalog\} crew=\{data\.crew\} ownership=\{ownership\} linked=\{data\.linked\} \/>/)
   assert.match(page, /data\.status === 'guard_failed' && \(\s*<p role="alert"/)
   assert.match(page, /data\.status === 'read_error' && \(\s*<p role="alert"/)
   assert.match(page, /Es wird kein anderer Datensatz ersatzweise verwendet/)

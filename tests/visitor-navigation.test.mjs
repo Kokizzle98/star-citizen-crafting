@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
 import test from 'node:test'
+import { readText } from './fabricator-fixture.mjs'
 
-const read = path => readFile(new URL(`../${path}`, import.meta.url), 'utf8')
+const read = readText
 const nav = await read('components/layout/navigation.ts')
 const sidebar = await read('components/layout/VectorSidebar.tsx')
 const shellServer = await read('components/layout/VectorShell.tsx')

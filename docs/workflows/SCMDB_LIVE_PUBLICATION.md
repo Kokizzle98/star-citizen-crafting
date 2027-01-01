@@ -107,7 +107,7 @@ The artifact `scmdb-live-encrypted` stays for one day. Whoever downloads it with
 ## The mirror in the repository
 
 `sync-scmdb-data.yml` stays as it is for locations, the legacy front end and tests: pull request, reviewed by the owner. If PTU
-is missing upstream it keeps the last known PTU files and notes `channelStatus.ptu.state = STALE` in
+is missing or switched off upstream it keeps the last known PTU files and notes `channelStatus.ptu.state = STALE` in
 `local-mirror-manifest.json`; LIVE is no longer held by that. A missing LIVE is held as before.
 
 ## Tests

@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { guids } from '../../blueprint-sync-fixture.mjs'
-import { account, app, createCrew, d, entry, h, invite, mobile, newcomer, noOverflow, press, says, shot, signIn, stack } from './app.mjs'
+import { account, app, createCrew, d, entry, h, invite, mobile, newcomer, noOverflow, pick, press, says, shot, signIn, stack } from './app.mjs'
 
 const count = async (page, label) => (await page.locator('.blueprint-counts div', { hasText: label }).locator('dd').innerText()).trim()
 /** No holdings are proven complete, so the page never says "missing" and names the number as unknown. */
@@ -82,7 +82,7 @@ test('two people, two sessions: P1 to P7', async t => {
     await b.getByRole('status').getByRole('button', { name: 'Crew Rot öffnen' }).click()
     await b.waitForURL(red)
     await says(b, 'Deine Rolle: Mitglied · aktive Crew')
-    const members = await b.locator('section[aria-labelledby="mitglieder"]').innerText()
+    const members = await b.locator('section[aria-labelledby="mitglieder"]:visible').innerText()
     assert.match(members, /anna_a · Owner[\s\S]*A-One \(unbestätigt\)[\s\S]*ben_b \(du\) · Mitglied[\s\S]*B-One \(unbestätigt\)/)
     assert.doesNotMatch(members, /A-Two|Entfernen|Admin machen/)
     await shot(b, '05-mobil-crew-mitglied')
@@ -109,12 +109,14 @@ test('two people, two sessions: P1 to P7', async t => {
     assert.equal(await b.getByText('anna_a').count(), 0)
 
     // Slow network: the data of Rot is hidden at once, not when Blau arrives.
-    await b.getByLabel('AKTIVE CREW', { exact: true }).selectOption({ label: 'Rot' })
+    await pick(b.getByLabel('AKTIVE CREW', { exact: true }), { label: 'Rot' })
     await b.getByText('anna_a (A-One, unbestätigt)').first().waitFor()
-    await b.route(/vector\/blueprints/, async route => { await new Promise(r => setTimeout(r, 1500)); await route.continue() })
-    await b.getByLabel('AKTIVE CREW', { exact: true }).selectOption({ label: 'Blau' })
+    // The route stays: taking it away while two requests are held makes Playwright continue one of them twice.
+    let slow = true
+    await b.route(/vector\/blueprints/, async route => { if (slow) await new Promise(r => setTimeout(r, 1500)); await route.continue() })
+    await pick(b.getByLabel('AKTIVE CREW', { exact: true }), { label: 'Blau' })
     await b.getByText('anna_a (A-One, unbestätigt)').first().waitFor({ state: 'hidden', timeout: 1000 })
-    await b.unrouteAll({ behavior: 'wait' })
+    slow = false
     await b.locator('html:not([data-scope-change])').waitFor()
     assert.deepEqual([await count(b, 'Verfügbar'), await unknown(b)], ['0', '3'])
     assert.equal(await b.getByText('anna_a').count(), 0)
@@ -151,7 +153,7 @@ test('two people, two sessions: P1 to P7', async t => {
     await oldTab.goto(red)
     await says(oldTab, 'anna_a')
     await b.goto(red)
-    const leave = b.locator('section[aria-labelledby="verlassen"]')
+    const leave = b.locator('section[aria-labelledby="verlassen"]:visible')
     await leave.locator('summary').click()
     await shot(b, '06-mobil-crew-verlassen')
     await press(b, '„Rot“ endgültig verlassen')
@@ -300,7 +302,7 @@ test('an archived crew: a member leaves it, the last owner cannot', async () => 
   await page.goto(`${app}/vector/crews/${group}`)
   await says(page, 'sie ist archiviert, oder es gibt sie nicht mehr')
   await page.goto(`${app}/vector/crews`)
-  const section = page.locator('section[aria-labelledby="archiviert"]')
+  const section = page.locator('section[aria-labelledby="archiviert"]:visible')
   await section.getByText('Mitglied · deine Player dort: M-One').waitFor()
   await section.locator('summary').click()
   await shot(page, '20-archivierte-crew-verlassen')

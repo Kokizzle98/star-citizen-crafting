@@ -1,12 +1,16 @@
 ﻿import Link from 'next/link'
 import { requireUser } from '@/lib/auth/authorization'
 import { GettingStartedHint } from '@/components/help/CrewStateHint'
+import { NextStep } from '@/components/overview/NextStep'
 
 export const metadata = {
   title: 'Übersicht',
 }
 
-export default async function VectorPage() {
+type Props = { searchParams?: Promise<{ player?: string | string[] }> }
+
+export default async function VectorPage({ searchParams: query }: Props) {
+  const searchParams = await query
   await requireUser()
 
   return (
@@ -94,6 +98,7 @@ export default async function VectorPage() {
         </Link>
       </section>
 
+      <NextStep address={searchParams?.player} />
       <GettingStartedHint />
 
       <section className="vector-dashboard__status" aria-label="Projektstand">

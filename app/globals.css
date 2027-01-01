@@ -2378,13 +2378,6 @@ h1, h2, h3,
 
 /* Player selection, crew participation and counters of the blueprint page */
 .blueprint-player { margin: 1rem 0; }
-.blueprint-player__choice { display: flex; flex-wrap: wrap; gap: .5rem; }
-.blueprint-player__choice a {
-  padding: .55rem .9rem;
-  border: 1px solid var(--line);
-  border-radius: .55rem;
-}
-.blueprint-player__choice a[aria-current='page'] { border-color: var(--cyan); color: var(--cyan); }
 .blueprint-player__crew { margin-top: .75rem; }
 .blueprint-assign { display: grid; justify-items: start; gap: .75rem; margin: 1rem 0; padding: 1rem; border: 1px solid var(--line); border-radius: .55rem; }
 .blueprint-assign fieldset { width: 100%; min-width: 0; border: 0; padding: 0; }
@@ -2473,6 +2466,50 @@ h1, h2, h3,
 
 /* Data of the previous player or crew while another one is loading (useScopeChange) */
 html[data-scope-change] [data-crew-data] { visibility: hidden; }
+/* Signed out or another account in this browser: nothing of the previous one stays. */
+html[data-account-change] :is(.vector-content, .vector-topbar__context, .vector-account, .vector-context-strip) { visibility: hidden; }
+
+/* Choice of the player in the header, paused entries below it */
+.vector-topbar__context > .vector-topbar__player { border-color: rgba(25, 216, 237, .5); }
+.vector-topbar__player a { color: var(--cyan); }
+.vector-topbar__player .vector-topbar__only-player { display: flex; flex-direction: column; gap: .15rem; min-width: 0; color: inherit; text-decoration: none; }
+.vector-topbar__player > a { font-size: .8rem; }
+.vector-context-strip { padding: .5rem 1rem; border-bottom: 1px solid var(--line); background: var(--panel); }
+.vector-context-strip[hidden] { display: none; }
+.vector-context-strip__item { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
+.vector-context-strip__item + .vector-context-strip__item { margin-top: .5rem; }
+.vector-context-strip__item p { flex: 1 1 14rem; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.vector-context-strip button, .context-action {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: .4rem .9rem;
+  border: 1px solid rgba(25, 216, 237, .5);
+  border-radius: .4rem;
+  background: rgba(25, 216, 237, .07);
+  color: var(--cyan);
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+.vector-context-strip button:focus-visible, .context-action:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.context-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+
+/* Overview: the one recommendation */
+.next-step { margin-top: 1.25rem; padding: 1rem 1.25rem; border: 1px solid var(--line); border-left: 3px solid var(--cyan); border-radius: .55rem; background: var(--panel); overflow-wrap: anywhere; }
+.next-step[data-step='draft'], .next-step[data-step='blocked'] { border-left-color: var(--warning); }
+.next-step h2 { margin: .2rem 0 .4rem; font-size: 1.3rem; }
+.next-step p { margin: 0 0 .75rem; }
+.next-step .next-step__tag { margin: 0; color: var(--muted); font-size: .75rem; letter-spacing: .06em; }
+.next-step .context-action { background: rgba(25, 216, 237, .18); }
+.next-step__quiet { min-height: 44px; }
+.next-step details { margin-top: .5rem; color: var(--muted); }
+.next-step summary { width: fit-content; min-height: 44px; padding: .65rem 0; cursor: pointer; }
+#fabricator-detail-title { scroll-margin-top: 6rem; }
+.fabricator-ownership dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: .5rem; margin: 1rem 0; }
+.fabricator-ownership dl > div { padding: .6rem .75rem; border: 1px solid var(--line); border-radius: .5rem; }
+.fabricator-ownership dt { color: var(--muted); font-size: .75rem; }
+.fabricator-ownership dd { margin: .2rem 0 0; overflow-wrap: anywhere; }
 
 /* ==========================================================================
    NAVIGATION, PLAYER AND CREW, HELP AND TOUR

@@ -265,7 +265,7 @@ jobs:
           echo "Mirror synchronisiert."
 
 
-      # A PTU that is missing upstream does not hold LIVE: the last known PTU stays, marked as stale.
+      # A PTU that is missing or switched off upstream does not hold LIVE: the last known PTU stays, marked as stale.
       - name: Letzten PTU-Stand behalten, wenn PTU bei der Quelle fehlt
         shell: bash
         run: |

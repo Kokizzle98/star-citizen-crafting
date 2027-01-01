@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { getLayoutUser } from '@/components/layout/layout-user'
+import { BesideStep } from '@/components/overview/BesideStep'
 import { getCrewContext } from '@/lib/groups/crew-context'
 import { FEATURES } from '@/lib/help/feature-state'
 import { NICKNAME_TEXT, WITHOUT_CREW_TEXT, crewStatusText, type CrewStatus } from '@/lib/help/help-content'
@@ -42,11 +43,13 @@ export async function CrewStateHint() {
 /** First steps on the overview, matching the person's crew state. */
 export async function GettingStartedHint() {
   const status = await readCrewStatus()
-  if (status !== 'active') return <div className="vector-dashboard__hint"><StateText status={status} /></div>
+  if (status !== 'active') return <BesideStep hint="crew"><div className="vector-dashboard__hint"><StateText status={status} /></div></BesideStep>
   return (
-    <p className="vector-dashboard__hint">
-      Neu hier? Lege in <Link href="/vector/inventory">Mein Inventar</Link> dein erstes Lot an.
-      Eine kurze Einführung findest du oben unter „? Hilfe“.
-    </p>
+    <BesideStep hint="first-lot">
+      <p className="vector-dashboard__hint">
+        Neu hier? Lege in <Link href="/vector/inventory">Mein Inventar</Link> dein erstes Lot an.
+        Eine kurze Einführung findest du oben unter „? Hilfe“.
+      </p>
+    </BesideStep>
   )
 }

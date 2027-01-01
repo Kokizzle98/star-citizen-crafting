@@ -6,7 +6,7 @@ import { test } from 'node:test'
 import { crewHelpers } from '../../crew-management-scenarios.mjs'
 import { inventoryHelpers } from '../../inventory-player-scenarios.mjs'
 import { loadLiveCatalog } from '../blueprint-sync/live-catalog.mjs'
-import { account, admin, app, d, h, mobile, noOverflow, press, says, shot, signIn, stack } from '../crew-management/app.mjs'
+import { account, admin, app, d, h, mobile, noOverflow, pick, press, says, shot, signIn, stack } from '../crew-management/app.mjs'
 
 const OWN = `${app}/vector/inventory`
 const CREW = `${OWN}/crew`
@@ -63,9 +63,9 @@ test('acceptance matrix with three accounts, two players and two crews', async t
 
   await t.test('several players: the target is chosen, never assumed', async () => {
     await pa.goto(OWN)
-    await says(pa, 'Wähle zuerst den Player, dessen Inventar du sehen möchtest.')
+    await says(pa, 'Wähle oben deinen Player.')
     assert.equal(await pa.locator('.inventory-add').count(), 0)
-    await pa.getByRole('link', { name: 'A-One (unbestätigt)' }).click()
+    await pick(pa.getByLabel('PLAYER', { exact: true }), { label: 'A-One (unbestätigt)' })
     await pa.waitForURL(url)
     await says(pa, 'A-One hat noch kein Material im Inventar.')
   })
@@ -157,16 +157,16 @@ test('acceptance matrix with three accounts, two players and two crews', async t
     await edit.getByRole('button', { name: 'Abbrechen' }).click()
     await pa.waitForURL(/\/crew/)
     await row(pa, ten).waitFor()
-    // Coming back through the switch does not ask for the player again.
+    // The visit to the lot of A-One was no choice: this tab stays with the player it showed before.
     await pa.getByRole('link', { name: 'Mein Inventar', exact: true }).click()
-    await pa.waitForURL(url)
+    await says(pa, 'Player: A-Two')
   })
 
   await t.test('switching the crew in the header moves nothing and shows the other crew at once', async () => {
     await c.join(b, red, a, a1)
     await pa.goto(CREW)
     await says(pa, 'Crew: Blau')
-    await pa.getByLabel('AKTIVE CREW', { exact: true }).selectOption({ label: 'Rot' })
+    await pick(pa.getByLabel('AKTIVE CREW', { exact: true }), { label: 'Rot' })
     await says(pa, 'Crew: Rot')
     await settled(pa)
     assert.equal(await pa.getByText('C-One').count(), 0)
@@ -188,6 +188,8 @@ test('acceptance matrix with three accounts, two players and two crews', async t
     const seen = async () => {
       await pa.reload()
       await pa.locator('.fabricator-filters').waitFor()
+      // While the header settles the player, the page hides its data on purpose.
+      await pa.waitForFunction(() => document.querySelector('main').innerText !== '')
       return [await pa.locator('main').innerText(), await i.mine(a.session, a1), await i.total(b, red)]
     }
     const before = await seen()
@@ -307,7 +309,7 @@ test('one player without crew or confirmation: failures, double click, second se
     })
     const sent = page.waitForResponse(response => response.request().method() === 'POST')
     await save(page).click()
-    await page.getByRole('link', { name: 'S-Two (unbestätigt)' }).click()
+    await pick(page.getByLabel('PLAYER', { exact: true }), { label: 'S-Two (unbestätigt)' })
     await sent
     await page.waitForURL(new RegExp(second))
     await settled(page)
@@ -319,7 +321,7 @@ test('one player without crew or confirmation: failures, double click, second se
     assert.equal((await i.own(a.session, player)).lots.filter(l => l.quality === 901).length, 1)
     await page.unroute('**/vector/inventory**')
     // Without a stored answer of the old page: the first player shows the new lot.
-    await page.getByRole('link', { name: 'S-One (unbestätigt)' }).click()
+    await pick(page.getByLabel('PLAYER', { exact: true }), { label: 'S-One (unbestätigt)' })
     await open(page)
     await says(page, 'Q901')
   })

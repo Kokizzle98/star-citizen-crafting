@@ -33,10 +33,11 @@ const has = (object, key) => Object.prototype.hasOwnProperty.call(object, key)
 
 /**
  * Finding codes that record a decision instead of a problem. They never hold a domain (here) and are the only
- * codes the sync decision lets through (scripts/scmdb-sync/decide.mjs). Exactly one code: the reviewed
- * acknowledgement of a site-settings change (section 36.2, owner decision 19).
+ * codes the sync decision lets through (scripts/scmdb-sync/decide.mjs). Exactly two codes: the reviewed
+ * acknowledgement of a site-settings change (section 36.2, owner decision 19) and the plain on/off switch of
+ * a channel that the register names (section 36.2, `ptu_enabled` only).
  */
-export const INFORMATIONAL_FINDING_CODES = Object.freeze(['SITE_SETTINGS_CHANGE_ACCEPTED'])
+export const INFORMATIONAL_FINDING_CODES = Object.freeze(['SITE_SETTINGS_CHANGE_ACCEPTED', 'SITE_SETTINGS_CHANNEL_SWITCHED'])
 const INFORMATIONAL = new Set(INFORMATIONAL_FINDING_CODES)
 
 /** True for a well-formed change hash: 64 lowercase hex characters. */
@@ -287,6 +288,13 @@ function checkSiteSettings(base, cand, register, add, accept) {
       return
     }
     add(GLOBAL, 'SITE_SETTINGS_ACK_MISMATCH', { expected: changeHash, provided: typeof accept === 'string' ? accept : null })
+  }
+  // The switch of a channel and nothing else, between exactly true and false. A missing key, another type or any
+  // second changed key is not this case and holds. A given acknowledgement is never ignored: it holds when wrong.
+  const channel = changed.length === 1 && has(spec.channel_switch_keys ?? {}, changed[0]) ? spec.channel_switch_keys[changed[0]] : null
+  if (channel && !accept && typeof before[changed[0]] === 'boolean' && typeof after[changed[0]] === 'boolean') {
+    add(GLOBAL, 'SITE_SETTINGS_CHANNEL_SWITCHED', { key: changed[0], channel, enabled: after[changed[0]] })
+    return
   }
   if (changed.length > 0) add(GLOBAL, 'SITE_SETTINGS_CHANGED', { keys: changed, changes: shown, change_hash: changeHash })
 }

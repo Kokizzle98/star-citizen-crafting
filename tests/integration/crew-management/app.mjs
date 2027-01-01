@@ -16,11 +16,12 @@ const appPort = Number(process.env.VECTOR_APP_PORT ?? 3999)
 export const app = `http://127.0.0.1:${appPort}`
 const shots = process.env.VECTOR_SCREENSHOTS
 export const mobile = { width: 375, height: 812 }
-export let stack, d, h, admin
-let password, web, browser
+export let stack, d, h, admin, password
+let web, browser
 
 before(async () => {
-  stack = await startStack({ siteUrl: app })
+  // All migrations of the release, as the web version needs them on a hosted database.
+  stack = await startStack({ siteUrl: app, content: true })
   ;({ d, admin, password } = httpDriver(stack))
   h = helpers(d)
   web = await startWeb(stack, appPort)
@@ -56,6 +57,51 @@ export const shot = async (page, name, fullPage = true) => {
   await page.screenshot({ path: path.join(shots, `${name}.png`), fullPage })
 }
 export const press = (page, name) => page.getByRole('button', { name, exact: true }).click()
+/** Chooses once the page reacts: a choice made before React has taken over the
+ * delivered page is lost, and the page goes on showing the previous one. */
+export async function pick(field, option) {
+  await field.waitFor()
+  const handle = await field.elementHandle()
+  await field.page().waitForFunction(element => Object.keys(element).some(key => key.startsWith('__reactProps')), handle)
+  await field.selectOption(option)
+}
+/** Holds back the scripts of all pages opened from now on: the delivered page is there, React is not.
+ * Returns the function that lets them through. */
+export async function holdScripts(page) {
+  let release
+  const open = new Promise(resolve => { release = resolve })
+  await page.route(/\/_next\/static\/.*\.js/, async route => { await open; await route.continue() })
+  return release
+}
+export const crewSelect = page => page.getByLabel('AKTIVE CREW', { exact: true })
+/** Opens a page while its scripts are held back and tries to change the crew, without any waiting
+ * helper: this is what a person meets before React runs. Nothing may change and nothing may be sent.
+ * `open` lets the scripts through; `writes` counts the changes sent to the server. */
+export async function lateCrew(page, url, { shown, crews, wanted }) {
+  let writes = 0
+  page.on('request', request => { if (request.method() === 'POST' && request.headers()['next-action']) writes += 1 })
+  const release = await holdScripts(page)
+  await page.goto(url, { waitUntil: 'commit' })
+  const select = crewSelect(page)
+  await select.waitFor()
+  const now = () => select.evaluate(element => element.selectedOptions[0].textContent)
+  const names = (await select.locator('option').allInnerTexts()).filter(name => name !== 'Bitte wählen')
+  assert.deepEqual(names.sort(), [...crews].sort())
+  assert.deepEqual([await select.isDisabled(), await now()], [true, shown])
+  await select.click({ force: true })
+  await select.focus()
+  for (const key of ['ArrowDown', 'End', 'C']) await page.keyboard.press(key)
+  if (wanted) await assert.rejects(select.selectOption({ label: wanted }, { timeout: 500 }), /Timeout/)
+  assert.deepEqual([await select.isDisabled(), await now(), writes], [true, shown, 0])
+  return {
+    select, writes: () => writes,
+    async open() {
+      release()
+      await page.waitForFunction(() => !document.getElementById('active-crew').disabled, null, { polling: 'raf' })
+    },
+    release,
+  }
+}
 export const says = (page, text) => page.getByText(text).filter({ visible: true }).first().waitFor()
 export const entry = page => page.locator('[data-tour="meine-crews"]')
 /** Waits first: on a phone the navigation shrinks to its narrow form right after loading. */

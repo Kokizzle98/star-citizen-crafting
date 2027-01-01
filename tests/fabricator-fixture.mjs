@@ -36,7 +36,8 @@ export const loadFabricatorModule = async name => import(await loadTsModule(`lib
 /** Any lib module by repository-relative path without extension (e.g. 'lib/quality/quality-weighting'). */
 export const loadLibModule = async relativePath => import(await loadTsModule(`${relativePath}.ts`))
 
-export const readText = file => readFile(new URL(file, ROOT), 'utf8')
+/** A repository text; a Windows checkout may have CR LF, the checks compare lines. */
+export const readText = async file => (await readFile(new URL(file, ROOT), 'utf8')).replaceAll('\r\n', '\n')
 export const readJson = async file => JSON.parse(await readText(file))
 
 let livePromise = null

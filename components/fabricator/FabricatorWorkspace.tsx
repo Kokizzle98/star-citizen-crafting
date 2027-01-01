@@ -1,7 +1,7 @@
 'use client'
 
 import { QualityChip } from '@/components/quality/QualityChip'
-import { Fragment, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import {
   blueprintBaselines,
   type FabricatorCatalog,
@@ -37,10 +37,13 @@ import {
   type FabricatorCraftabilityFilterValue,
   type FabricatorFilters,
 } from '@/lib/fabricator/fabricator-search'
+import type { FabricatorPlace } from '@/lib/fabricator/fabricator-link'
 import type { FabricatorCrewResult } from '@/lib/fabricator/fabricator-workspace-read'
 import { availablePreset } from '@/lib/fabricator/fabricator-preset'
 import { affectedProperties } from '@/lib/fabricator/fabricator-stats'
+import type { FabricatorOwnership as Ownership } from '@/lib/fabricator/fabricator-ownership'
 import { FabricatorDisclosure } from './FabricatorDisclosure'
+import { FabricatorOwnership } from './FabricatorOwnership'
 import { KeyHintBar } from '@/components/inventory/KeyHintBar'
 import { useKeySet } from '@/components/layout/useKeySet'
 import { FabricatorQuality } from './FabricatorQuality'
@@ -110,12 +113,26 @@ function StatusBadge({ status }: { status: keyof typeof FABRICATOR_CRAFTABILITY_
   )
 }
 
-export function FabricatorWorkspace({ catalog, crew }: { catalog: FabricatorCatalog; crew: FabricatorCrewResult }) {
+export function FabricatorWorkspace({ catalog, crew, ownership, linked }: {
+  catalog: FabricatorCatalog
+  crew: FabricatorCrewResult
+  ownership: Ownership
+  /** Blueprint a link leads to. */
+  linked: FabricatorPlace | 'missing' | null
+}) {
   const [filters, setFilters] = useState<FabricatorFilters>(EMPTY_FABRICATOR_FILTERS)
   const [limit, setLimit] = useState(FABRICATOR_DISPLAY_STEP)
   const [activeIndex, setActiveIndex] = useState(-1)
-  const [selection, setSelection] = useState<Selection | null>(null)
+  const [selection, setSelection] = useState<Selection | null>(linked === 'missing' ? null : linked)
   const listRef = useRef<HTMLUListElement>(null)
+
+  // Whoever follows a link to a recipe starts there; on a phone it is below the list.
+  const opened = useRef(linked !== null && linked !== 'missing')
+  useEffect(() => {
+    if (!opened.current) return
+    opened.current = false
+    document.getElementById('fabricator-detail-title')?.focus()
+  }, [])
 
   const crewAvailable = crew.status === 'success'
   const lotsByMaterial = useMemo(() => indexCrewLots(crew.status === 'success' ? crew.lots : []), [crew])
@@ -214,6 +231,12 @@ export function FabricatorWorkspace({ catalog, crew }: { catalog: FabricatorCata
         <p className="fabricator-notice" role="status">{CREW_NOTICES[crew.status]}</p>
       )}
 
+      {linked === 'missing' && (
+        <p className="fabricator-notice" role="status">
+          Dieser Blueprint ist im aktiven LIVE-Katalog nicht enthalten. Du kannst links ein Produkt wählen.
+        </p>
+      )}
+
       <div className="fabricator-workspace__panes">
         <div className="fabricator-pane fabricator-pane--results">
           <div className="fabricator-filters" role="group" aria-label="Produkte suchen und filtern">
@@ -296,7 +319,7 @@ export function FabricatorWorkspace({ catalog, crew }: { catalog: FabricatorCata
         <div className="fabricator-pane fabricator-pane--detail">
           {selectedFamily && selection
             ? <FabricatorDetail family={selectedFamily} selection={selection} onChange={setSelection}
-                catalog={catalog} recipeResults={recipeResults} crewAvailable={crewAvailable} />
+                catalog={catalog} recipeResults={recipeResults} crewAvailable={crewAvailable} ownership={ownership} />
             : <div className="fabricator-empty">
                 <FabricatorVisual categoryKey="default" categoryLabel="Fabricator" />
                 <p>Wähle links ein Produkt, um Rezept und Crew-Bestand zu sehen.</p>
@@ -310,13 +333,14 @@ export function FabricatorWorkspace({ catalog, crew }: { catalog: FabricatorCata
   )
 }
 
-function FabricatorDetail({ family, selection, onChange, catalog, recipeResults, crewAvailable }: {
+function FabricatorDetail({ family, selection, onChange, catalog, recipeResults, crewAvailable, ownership }: {
   family: FabricatorFamilyView
   selection: Selection
   onChange: (selection: Selection) => void
   catalog: FabricatorCatalog
   recipeResults: FabricatorRecipeCraftability[] | null
   crewAvailable: boolean
+  ownership: Ownership
 }) {
   const variant = family.variants.find(v => v.variantKey === selection.variantKey) ?? family.variants[0]
   const overview = family.kind === 'ARMOR_SET' && selection.slot === SET_OVERVIEW
@@ -350,7 +374,7 @@ function FabricatorDetail({ family, selection, onChange, catalog, recipeResults,
         <FabricatorVisual categoryKey={family.categoryKey} categoryLabel={categoryLabel} />
         <div className="fabricator-hero__body">
           <p className="eyebrow">{categoryLabel}{family.kind === 'ARMOR_SET' ? ' · Armor-Set' : ''}</p>
-          <h2 id="fabricator-detail-title">{family.title}</h2>
+          <h2 id="fabricator-detail-title" tabIndex={-1}>{family.title}</h2>
           {family.titleDetail && <p className="fabricator-muted">Produktlinie von {family.titleDetail}</p>}
           <dl className="fabricator-hero__meta">
             {family.variants.length > 1 && <><dt>Variante</dt><dd>{variantLabel(variant)}</dd></>}
@@ -421,7 +445,11 @@ function FabricatorDetail({ family, selection, onChange, catalog, recipeResults,
       {overview
         ? <SetOverview family={family} variant={variant} nameOf={nameOf} onSelect={slot => onChange({ ...selection, slot, blueprint: null })} />
         : blueprint
-        ? <RecipeSection key={blueprintIndex!} blueprintIndex={blueprintIndex!} catalog={catalog} result={recipeResults?.[blueprint.recipe] ?? null} crewAvailable={crewAvailable} />
+        ? <>
+          <FabricatorOwnership ownership={ownership} tag={blueprint.tag}
+            material={<StatusBadge status={recipeResults?.[blueprint.recipe]?.status ?? 'CREW_UNAVAILABLE'} />} />
+          <RecipeSection key={blueprintIndex!} blueprintIndex={blueprintIndex!} catalog={catalog} result={recipeResults?.[blueprint.recipe] ?? null} crewAvailable={crewAvailable} />
+        </>
         : <p className="fabricator-notice">{component ? 'Wähle einen Blueprint, um das Rezept zu sehen.' : 'Diese Komponente ist für die gewählte Variante nicht im Datensatz.'}</p>}
     </article>
   )

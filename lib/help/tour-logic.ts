@@ -6,12 +6,14 @@ export type TourDecision = 'later' | 'closed'
 
 const HALF_DAY_MS = 12 * 60 * 60 * 1000
 
-/** Short one-way key per user, so no account id is left in the browser. */
-export function tourStorageKey(userId: string): string {
+/** Short one-way mark per user, so no account id is left in the browser. */
+export function accountMark(userId: string): string {
   let hash = 0x811c9dc5
   for (let i = 0; i < userId.length; i += 1) hash = Math.imul(hash ^ userId.charCodeAt(i), 0x01000193)
-  return `vector.tour.v1.${(hash >>> 0).toString(36)}`
+  return (hash >>> 0).toString(36)
 }
+
+export const tourStorageKey = (userId: string): string => `vector.tour.v1.${accountMark(userId)}`
 
 function read(storage: StorageLike | null, key: string): string | null {
   try { return storage?.getItem(key) ?? null } catch { return null }

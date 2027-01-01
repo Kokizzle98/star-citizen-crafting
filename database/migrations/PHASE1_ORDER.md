@@ -1,7 +1,8 @@
 # Phase 1: order of the migrations and what DEVELOP needs first
 
 Blueprints per player, crew management and inventory per player form one release with one web version. Steps 1
-to 7 are applied to DEVELOP (2026-12-22) and to no other hosted database, steps 7b to 7d to none. Every environment needs its own approval
+to 7g are applied to DEVELOP and to no other hosted database (2026-12-31). For Production all thirteen files are prepared as one
+transaction in `database/packages/release-01-production`, with the order of the release and the way back. Every environment needs its own approval
 (`docs/frozen/DB_ENVIRONMENT_GOVERNANCE_V1_3.md`); this page approves nothing.
 
 ## Order

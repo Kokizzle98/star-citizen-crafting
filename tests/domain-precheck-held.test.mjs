@@ -260,7 +260,7 @@ test('a fingerprint that cannot be computed is HELD (integer outside the safe ra
   assert.equal(domainResult(infinite, 'LIVE', 'LOCATIONS').result, 'HELD_FOR_REVIEW')
 })
 
-test('site-settings: refresh keys are non-trigger, every other change is HELD (owner decision 19)', () => {
+test('site-settings: refresh keys are non-trigger, every other change is HELD (owner decision 19; the PTU switch alone: scmdb-mirror-ptu.test.mjs)', () => {
   const refresh = heldRun(candidate => setFile(candidate, 'site_settings', doc => {
     doc.updated_at = '2030-01-01T00:00:00Z'
     doc.mema_cache_last_refreshed = '2030-01-01T00:00:00Z'
@@ -270,7 +270,7 @@ test('site-settings: refresh keys are non-trigger, every other change is HELD (o
   const mutations = {
     scenario_overrides: doc => { doc.scenario_overrides.live.A = false },
     'scenario_overrides (new scenario)': doc => { doc.scenario_overrides.live.B = true },
-    ptu_enabled: doc => { doc.ptu_enabled = false },
+    'ptu_enabled and one more key': doc => { doc.ptu_enabled = false; doc.mema_enabled = false },
     blueprints_enabled: doc => { doc.blueprints_enabled = false },
     mema_cache_interval_hours: doc => { doc.mema_cache_interval_hours = 6 },
     'new key': doc => { doc.brand_new = 1 },

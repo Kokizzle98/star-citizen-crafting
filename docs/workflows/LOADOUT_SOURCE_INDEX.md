@@ -29,7 +29,7 @@ The licence question stays open. Until it is resolved, the index exists only on 
 
 ## 3. Generate the index locally
 
-Prerequisites: Node 20+, `npm ci` done, and a local scunpacked-data checkout pinned to one commit (only `ships/` is read; a sparse checkout of `ships` is enough). The audit state is commit `1340c8303709904165e2da0fa7060bce0624260b`, build `4.10.2-LIVE.12881860`.
+Prerequisites: Node 22 or 24, `npm ci` done, and a local scunpacked-data checkout pinned to one commit (only `ships/` is read; a sparse checkout of `ships` is enough). The audit state is commit `1340c8303709904165e2da0fa7060bce0624260b`, build `4.10.2-LIVE.12881860`.
 
 ```powershell
 git clone --filter=blob:none https://github.com/StarCitizenWiki/scunpacked-data data/external/scunpacked-data

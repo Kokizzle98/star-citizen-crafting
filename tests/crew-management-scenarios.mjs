@@ -8,6 +8,15 @@ import { uuid7 } from './blueprint-sync-fixture.mjs'
 
 const v1 = { p_contract_version: 1 }
 
+const byId = pairs => [...pairs].sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0))
+
+/** The own players of a crew page, each id with its own state. The place in the
+ * list says nothing: with the same created_at the database sorts by id. Every
+ * entry counts, so a missing, repeated or extra player fails too. */
+export function assertOwnPlayers(crew, expected) {
+  assert.deepEqual(byId(crew.own_players.map(p => [p.game_account_id, p.joined])), byId(expected))
+}
+
 /** `h` are the helpers of blueprint-sync-scenarios.mjs. */
 export function crewHelpers(d, h) {
   const c = {
@@ -82,7 +91,7 @@ export const crewScenarios = {
     await h.fails(a.session, 'get_crew_blueprint_view_v1', h.view(red, a2), 'CREW_ACCESS_DENIED')
     await d.logout(a.session)
     const again = await d.login(a.user)
-    assert.deepEqual((await c.crew(again, red)).own_players.map(p => p.joined), [true, false])
+    assertOwnPlayers(await c.crew(again, red), [[a1, true], [a2, false]])
     assert.deepEqual((await h.state(again)).entries.map(e => e.game_account_id), [a1])
 
     // P7: leaving ends the view; blue, the ownership and the player stay.
@@ -126,7 +135,8 @@ export const crewScenarios = {
     const a = await h.account('A-One', 'A-Two')
     const group = await c.create(a.session)
     const crew = await c.crew(a.session, group)
-    assert.deepEqual([crew.role, crew.active, crew.own_players.map(p => p.joined)], ['OWNER', true, [false, false]])
+    assert.deepEqual([crew.role, crew.active], ['OWNER', true])
+    assertOwnPlayers(crew, a.players.map(id => [id, false]))
     await h.fails(a.session, 'get_crew_blueprint_view_v1', h.view(group, a.players[0]), 'CREW_ACCESS_DENIED')
     await c.call(a.session, 'update_crew_v1', { p_group_id: group, p_name: ' Neu ', p_description: ' Zeile 1\nZeile 2 ' })
     const changed = await c.crew(a.session, group)
@@ -234,10 +244,37 @@ export const crewScenarios = {
     await h.ok(b.session, 'set_player_crew_membership_v1', await h.membership(b.session, group, b1, 'JOIN'))
     await c.call(b.session, 'leave_crew_v1', { p_group_id: group })
     await c.join(a, group, b, b2)
-    assert.deepEqual((await c.crew(b.session, group)).own_players.map(p => p.joined), [false, true])
+    assertOwnPlayers(await c.crew(b.session, group), [[b1, false], [b2, true]])
     // No player of somebody else, for any role.
     await h.fails(a.session, 'set_player_crew_membership_v1', await h.membership(a.session, group, b1, 'JOIN'), 'LINK_NOT_ALLOWED')
     await h.fails(a.session, 'set_player_crew_membership_v1', await h.membership(a.session, group, b2, 'LEAVE'), 'PLAYER_NOT_IN_CREW')
+  },
+
+  async 'players created at the same moment keep their own crew state'(d, h, c) {
+    const a = await h.account('A-One')
+    const b = await h.account('B-One', 'B-Two')
+    await d.sql('UPDATE public.game_accounts SET created_at = now() WHERE user_id = $1', [b.user.id])
+    const [first, second] = [...b.players].sort()
+    const group = await c.create(a.session)
+    // Once the player the list shows first stays out, once the other one.
+    for (const [out, back] of [[first, second], [second, first]]) {
+      await c.join(a, group, b, out, back)
+      await c.call(b.session, 'leave_crew_v1', { p_group_id: group })
+      await c.join(a, group, b, back)
+      const crew = await c.crew(b.session, group)
+      assert.deepEqual(crew.own_players.map(p => p.game_account_id), [first, second], 'the same moment: sorted by id')
+      const right = [[out, false], [back, true]]
+      assertOwnPlayers(crew, right)
+      // The comparison itself: swapped, missing, repeated and extra players fail.
+      const [p1, p2] = crew.own_players
+      for (const [name, own_players] of Object.entries({
+        swapped: [{ ...p1, joined: p2.joined }, { ...p2, joined: p1.joined }],
+        missing: [p1], repeated: [p1, p1], 'repeated as well': [p1, p2, p2],
+        extra: [p1, p2, { ...p2, game_account_id: a.players[0] }],
+      })) assert.throws(() => assertOwnPlayers({ own_players }, right), { code: 'ERR_ASSERTION' }, name)
+      assertOwnPlayers({ own_players: [p2, p1] }, right)
+      await c.call(b.session, 'leave_crew_v1', { p_group_id: group })
+    }
   },
 
   async 'role matrix'(d, h, c) {
@@ -349,8 +386,9 @@ export const crewScenarios = {
     const active = async () => (await d.sql('SELECT active_group_id AS id FROM public.user_settings WHERE user_id = $1', [b.user.id]))[0].id
     assert.deepEqual(await archived(b.session), [])
     await c.archive(old)
-    assert.deepEqual(await archived(b.session),
-      [{ group_id: old, name: 'Alt', role: 'MEMBER', last_owner: false, players: ['B-One', 'B-Two'] }])
+    const [{ players: handles, ...shown }, ...more] = await archived(b.session)
+    assert.deepEqual([shown, more], [{ group_id: old, name: 'Alt', role: 'MEMBER', last_owner: false }, []])
+    assert.deepEqual([...handles].sort(), ['B-One', 'B-Two'], 'this answer has names only, in no promised order')
     assert.deepEqual((await archived(a.session)).map(x => [x.role, x.last_owner]), [['OWNER', true]])
     assert.deepEqual(await c.stored(old, b), { role: 'MEMBER', players: 2, invites: 'ACCEPTED' }, 'nobody leaves by archiving')
 

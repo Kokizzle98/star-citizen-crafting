@@ -72,7 +72,7 @@ test('change_hash: stable and independent of key order and of the order of the c
 test('change_hash: another change gives another hash; absent is not null; non-trigger keys never take part', () => {
   const base = hashOf(flipScenario)
   assert.notEqual(hashOf(doc => { doc.scenario_overrides.live.A = false; doc.scenario_overrides.ptu.A = true }), base)
-  assert.notEqual(hashOf(doc => { doc.ptu_enabled = false }), base)
+  assert.notEqual(hashOf(doc => { doc.blueprints_enabled = false }), base)
   assert.notEqual(hashOf(doc => { delete doc.mema_enabled }), hashOf(doc => { doc.mema_enabled = null }))
   const withNonTrigger = hashOf(doc => {
     flipScenario(doc)
@@ -115,7 +115,7 @@ test('right hash: SITE_SETTINGS_CHANGED is replaced by the informational ACCEPTE
   for (const channel of Object.values(output.channels)) {
     for (const domain of channel.domains) assert.deepEqual(domain.reasons, [])
   }
-  assert.deepEqual(INFORMATIONAL_FINDING_CODES, ['SITE_SETTINGS_CHANGE_ACCEPTED'])
+  assert.deepEqual(INFORMATIONAL_FINDING_CODES, ['SITE_SETTINGS_CHANGE_ACCEPTED', 'SITE_SETTINGS_CHANNEL_SWITCHED'])
 })
 
 test('wrong hash: held, SITE_SETTINGS_CHANGED stays, ACK_MISMATCH names expected and provided', () => {
@@ -133,7 +133,7 @@ test('wrong hash: held, SITE_SETTINGS_CHANGED stays, ACK_MISMATCH names expected
 })
 
 test('hash binding: the hash of another change does not release this one', () => {
-  const other = hashOf(doc => { doc.ptu_enabled = false })
+  const other = hashOf(doc => { doc.blueprints_enabled = false })
   const output = run(flipScenario, { accept: other })
   assert.equal(output.result, 'HELD_FOR_REVIEW')
   assert.equal(finding(output, 'SITE_SETTINGS_ACK_MISMATCH').provided, other)

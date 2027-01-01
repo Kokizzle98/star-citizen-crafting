@@ -64,7 +64,7 @@ test('initial values are exact for all units and reject inconsistent units', () 
 })
 
 test('inline editor is ownership gated and has immutable material and accessible controls', () => {
-  assert.match(page, /getOwnInventory\(/)
+  assert.match(page, /then\(getShownInventory\)/)
   assert.match(view, /const canEdit = own && row\.own && initial/)
   assert.match(view, /editing\.editingLotId === row\.inventory_id && canEdit/)
   assert.match(form, /<p>\{row\.material\} <span/)
@@ -83,7 +83,7 @@ test('inline editor is ownership gated and has immutable material and accessible
 })
 test('preserves an unavailable current location without adding it to other lots options', () => {
   assert.match(form, /currentLocationAvailable = locations\.some\(\(location\) => location\.id === row\.location_id\)/)
-  assert.match(form, /name="locationId" defaultValue=\{row\.location_id\}/)
+  assert.match(form, /name="locationId" defaultValue=\{draft\?\.values\.locationId \?\? row\.location_id\}/)
   assert.match(form, /!currentLocationAvailable && <option value=\{row\.location_id\}>\{row\.location_name\}/)
 })
 test('edit cancel restores focus to its originating trigger without restoring on success', () => {
@@ -94,7 +94,7 @@ test('edit cancel restores focus to its originating trigger without restoring on
   assert.match(view, /if \(editingLotId === null && restoreEditFocusId\.current !== null\)/)
   assert.match(view, /editTriggerRefs\.current\.get\(restoreEditFocusId\.current\)\?\.focus\(\)/)
   assert.match(view, /restoreEditFocusId\.current = null/)
-  assert.match(view, /cancel: \(\) => \{ restoreEditFocusId\.current = editingLotId; setEditingLotId\(null\) \}/)
+  assert.match(view, /cancel: \(\) => \{ dropEdit\(\); restoreEditFocusId\.current = editingLotId; setEditingLotId\(null\) \}/)
 
   const success = view.match(/success: \(code\) => \{([^}]*)\}/)?.[1] ?? ''
   assert.match(success, /setEditingLotId\(null\)/)

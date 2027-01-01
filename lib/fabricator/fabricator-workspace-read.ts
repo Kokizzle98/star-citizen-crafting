@@ -1,6 +1,7 @@
 import 'server-only'
 import { getCrewInventory } from '@/lib/inventory/inventory-read'
 import { buildFabricatorCatalog, type FabricatorCatalog } from './fabricator-catalog'
+import { placeOfBlueprint, type FabricatorPlace } from './fabricator-link'
 import type { FabricatorCrewLot } from './fabricator-craftability'
 import { getFabricatorLiveSource } from './fabricator-live-source-read'
 import type { FabricatorPreparedSource } from './fabricator-live-source-cache'
@@ -22,7 +23,8 @@ export type FabricatorCrewResult =
   | { status: 'read_error' }
 
 export type FabricatorWorkspaceData =
-  | { status: 'ready'; catalog: FabricatorCatalog; crew: FabricatorCrewResult }
+  /** `linked`: place of the blueprint the address names; 'missing' when the active catalog does not have it. */
+  | { status: 'ready'; catalog: FabricatorCatalog; crew: FabricatorCrewResult; linked: FabricatorPlace | 'missing' | null }
   | { status: 'guard_failed'; guard: Exclude<FabricatorDatasetGuardResult, { status: 'MATCH' }> }
   | { status: 'read_error' }
 
@@ -39,7 +41,8 @@ function catalogFor(prepared: FabricatorPreparedSource): FabricatorCatalog {
   return catalog
 }
 
-export async function getFabricatorWorkspaceData(): Promise<FabricatorWorkspaceData> {
+/** `guid`: blueprint to open, by its game id. A name is never used to guess one. */
+export async function getFabricatorWorkspaceData(guid?: string | string[]): Promise<FabricatorWorkspaceData> {
   const [source, inventory] = await Promise.all([getFabricatorLiveSource(), getCrewInventory()])
   if (source.status === 'guard_failed') return { status: 'guard_failed', guard: source.guard }
   if (source.status !== 'ready') return { status: 'read_error' }
@@ -66,7 +69,11 @@ export async function getFabricatorWorkspaceData(): Promise<FabricatorWorkspaceD
   }
 
   try {
-    return { status: 'ready', catalog: catalogFor(source), crew }
+    const catalog = catalogFor(source)
+    // The catalog keeps the order of the source.
+    const index = guid ? source.source.blueprints.findIndex(blueprint => blueprint.sourceGuid === guid) : -1
+    const linked = guid ? (index < 0 ? null : placeOfBlueprint(catalog, index)) ?? 'missing' as const : null
+    return { status: 'ready', catalog, crew, linked }
   } catch (error) {
     console.error('Fabricator catalog could not be built', error)
     return { status: 'read_error' }

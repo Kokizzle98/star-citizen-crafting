@@ -23,9 +23,10 @@ const SUCCESS: Record<string, string> = {
 const verifiedOn = (value: unknown) => typeof value === 'string'
   ? ` am ${new Date(value).toLocaleDateString('de-DE', { timeZone: 'Europe/Berlin' })}` : ''
 
-type Props = { searchParams?: { fehler?: string | string[]; ok?: string | string[] } }
+type Props = { searchParams?: Promise<{ fehler?: string | string[]; ok?: string | string[] }> }
 
-export default async function AccountSecurityPage({ searchParams }: Props) {
+export default async function AccountSecurityPage({ searchParams: query }: Props) {
+  const searchParams = await query
   const { supabase, user } = await requireUser()
   const [identities, state, accounts, grants, disputeRows] = await Promise.all([
     supabase.from('user_identities').select('provider_code,handle,verification_status').eq('user_id', user.id),

@@ -96,7 +96,8 @@ test('count is passed as COUNT and failed writes retain their error without reva
 
 test('form exposes only the appropriate units and central messages', () => {
   assert.match(form, /kind === 'count' && <option value="COUNT">Stück/)
-  assert.match(form, /kind === 'volume' && \['SCU', 'cSCU', 'mSCU', 'µSCU'\]/)
+  assert.match(form, /const VOLUME_UNITS = \['SCU', 'cSCU', 'mSCU', 'µSCU'\]/)
+  assert.match(form, /kind === 'volume' && VOLUME_UNITS\.map/)
   assert.match(form, /INVENTORY_ERROR_MESSAGES\[result\.code\]/)
   assert.match(form, /INVENTORY_SUCCESS_MESSAGES\[result\.code\]/)
   assert.doesNotMatch(form + action, /\.from\(['"]inventory['"]\)|\.insert\s*\(/)
@@ -104,7 +105,7 @@ test('form exposes only the appropriate units and central messages', () => {
 })
 
 test('page retains inventory read boundary and loads existing active locations', () => {
-  assert.match(page, /getOwnInventory\(/)
+  assert.match(page, /then\(getShownInventory\)/)
   assert.match(options, /\.from\('inventory_locations'\)/)
   assert.match(options, /\.select\('id, canonical_name, normalized_name, is_system'\)/)
   assert.match(options, /\.eq\('is_archived', false\)/)
@@ -114,9 +115,9 @@ test('add form manages open, close and focus, and stays open for the next entry'
   assert.match(form, /const materialRef = useRef<HTMLInputElement>\(null\)/)
   assert.match(form, /ref=\{addTriggerRef\}/)
   assert.match(form, /ref=\{materialRef\}/)
-  assert.match(form, /setOpen\(true\)[\s\S]*?requestAnimationFrame\(\(\) => materialRef\.current\?\.focus\(\)\)/)
-  assert.match(form, /if \(next\.ok\) \{\s*setMaterial\(''\)\s*setAmount\(''\)\s*setQuality\(''\)\s*requestAnimationFrame\(\(\) => materialRef\.current\?\.focus\(\)\)\s*\}/)
-  assert.match(form, /setOpen\(false\)[\s\S]*?setMaterial\(''\)[\s\S]*?setResult\(null\)[\s\S]*?requestAnimationFrame\(\(\) => addTriggerRef\.current\?\.focus\(\)\)/)
+  assert.match(form, /lotDrafts\.openAdd\(player\.id, emptyFields\(fallbackLocationId\)\)\s*requestAnimationFrame\(\(\) => materialRef\.current\?\.focus\(\)\)/)
+  assert.match(form, /if \(next\.ok\) \{\s*lotDrafts\.changeAdd\(player\.id, \{ pending: false, result: next, fields: \{ material: '', amount: '', quality: '' \} \}\)\s*if \(lotDrafts\.isOnScreen\(player\.id\)\) requestAnimationFrame/)
+  assert.match(form, /lotDrafts\.closeAdd\(player\.id\)\s*requestAnimationFrame\(\(\) => addTriggerRef\.current\?\.focus\(\)\)/)
   assert.match(form, /<span role="status">\{pending \? 'Speichern …' : null\}<\/span>/)
   assert.doesNotMatch(form, /window\.(?:confirm|alert)/)
 })
