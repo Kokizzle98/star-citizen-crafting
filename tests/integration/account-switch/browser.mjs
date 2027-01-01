@@ -43,12 +43,19 @@ async function signInHere(page, user, { tour = false } = {}) {
 async function nothingOf(page, pattern, what) {
   for (const path of PAGES) {
     const sources = []
-    const listen = response => { if (response.url().startsWith(app) && /html|x-component|json/.test(response.headers()['content-type'] ?? '')) sources.push(response.text().catch(() => '')) }
-    page.on('response', listen)
+    // Finished ones only: the text of a cancelled answer would never arrive.
+    const listen = async request => {
+      if (!request.url().startsWith(app)) return
+      const response = await request.response()
+      if (/html|x-component|json/.test(response?.headers()['content-type'] ?? '')) sources.push(response.text().catch(() => ''))
+    }
+    page.on('requestfinished', listen)
     await page.goto(app + path)
     await settled(page)
     await page.locator('main h1').first().waitFor()
-    page.off('response', listen)
+    await page.waitForLoadState('networkidle')
+    page.off('requestfinished', listen)
+    assert.ok(sources.length > 0, `${path}: nothing was read`)
     for (const text of [await page.content(), ...await Promise.all(sources)]) {
       // The public catalog names materials; only the lot of A is its own.
       assert.equal(text.match(pattern)?.[0], undefined, `${what}: ${path}`)
