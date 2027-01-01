@@ -6,7 +6,7 @@ import { test } from 'node:test'
 import { loadLiveCatalog } from '../blueprint-sync/live-catalog.mjs'
 import { openRelease, uuid7 } from '../../blueprint-sync-fixture.mjs'
 import {
-  account, admin, app, createCrew, d, entry, h, invite, mobile, newcomer, noOverflow, press, says, shot, signIn, stack,
+  account, admin, app, createCrew, d, entry, h, invite, mobile, newcomer, noOverflow, pick, press, says, shot, signIn, stack,
 } from './app.mjs'
 
 const card = page => page.getByRole('dialog', { name: /./ }).and(page.locator('.tour__card'))
@@ -158,7 +158,7 @@ test('losing the active crew: the data is gone at once and the change is shown',
     await press(m, `Einladung von ${name} annehmen`)
     await says(m, `Du bist jetzt Mitglied der Crew „${name}“.`)
   }
-  await m.getByLabel('AKTIVE CREW', { exact: true }).selectOption({ label: 'Neu' })
+  await pick(m.getByLabel('AKTIVE CREW', { exact: true }), { label: 'Neu' })
   await says(m, 'Crew wurde gewechselt.')
   await m.locator('html:not([data-scope-change])').waitFor()
   const session = await d.login({ email: 'moni@example.invalid' })
@@ -286,7 +286,7 @@ test('"Nicht zugeordnet": preview and confirmation, the same after a reload and 
   await shot(page, '23-mobil-nicht-zugeordnet')
   await noOverflow(page, 'entries without a player on a phone')
   await page.locator('.blueprint-assign__list input').first().check()
-  await page.locator('#blueprint-assign-player').selectOption({ label: 'N-One' })
+  await pick(page.locator('#blueprint-assign-player'), { label: 'N-One' })
   await press(page, 'Vorschau anzeigen')
   await page.getByRole('heading', { name: 'Vorschau: Zuordnung zu N-One' }).waitFor()
   assert.equal((await h.state(session)).entries.filter(e => e.game_account_id === null).length, 2, 'the preview changes nothing')
@@ -299,7 +299,7 @@ test('"Nicht zugeordnet": preview and confirmation, the same after a reload and 
     await page.goto(`${app}/vector/blueprints?player=${one}`)
     await page.reload()
     assert.equal(await own(), '1')
-    await page.getByLabel('PLAYER', { exact: true }).selectOption({ label: 'N-Two (unbestätigt)' })
+    await pick(page.getByLabel('PLAYER', { exact: true }), { label: 'N-Two (unbestätigt)' })
     await page.waitForURL(new RegExp(two))
     await page.locator('html:not([data-scope-change])').waitFor()
     await page.waitForFunction(() => document.querySelector('.blueprint-counts dd')?.textContent.trim() === '0')

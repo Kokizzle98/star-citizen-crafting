@@ -8,7 +8,7 @@ import { test } from 'node:test'
 import { crewHelpers } from '../../crew-management-scenarios.mjs'
 import { inventoryHelpers } from '../../inventory-player-scenarios.mjs'
 import { loadLiveCatalog } from '../blueprint-sync/live-catalog.mjs'
-import { admin, app, d, h, noOverflow, press, says, shot, signIn, stack } from '../crew-management/app.mjs'
+import { admin, app, d, h, noOverflow, pick, press, says, shot, signIn, stack } from '../crew-management/app.mjs'
 
 const MONDE = 'f43c9684-1a3a-4783-9469-4a61fe0ccc98' // public catalog id of "Monde Legs Delta Camo"
 const OVERVIEW = `${app}/vector`
@@ -17,7 +17,7 @@ const INVENTORY = `${app}/vector/inventory`
 const playerSelect = page => page.getByLabel('PLAYER', { exact: true })
 const settled = page => page.locator('html:not([data-scope-change]):not([data-account-change])').waitFor()
 const choose = async (page, handle) => {
-  await playerSelect(page).selectOption({ label: `${handle} (unbestätigt)` })
+  await pick(playerSelect(page), { label: `${handle} (unbestätigt)` })
   await says(page, handle)
   await settled(page)
 }
@@ -200,10 +200,10 @@ test('a late answer for B is not shown for A; another account sees nothing of th
     await new Promise(resolve => setTimeout(resolve, 1500))
     await route.continue().catch(() => {})
   })
-  await playerSelect(page).selectOption(B)
+  await pick(playerSelect(page), B)
   await page.locator('html[data-scope-change]').waitFor()
   assert.equal(await card(page).isVisible(), false)
-  await playerSelect(page).selectOption(A)
+  await pick(playerSelect(page), A)
   await settled(page)
   await page.waitForTimeout(2000)
   await step(page, 'start', 'Gemeinsam')

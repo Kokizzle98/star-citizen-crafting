@@ -7,7 +7,7 @@ import { test } from 'node:test'
 import { crewHelpers } from '../../crew-management-scenarios.mjs'
 import { inventoryHelpers } from '../../inventory-player-scenarios.mjs'
 import { loadLiveCatalog } from '../blueprint-sync/live-catalog.mjs'
-import { admin, app, d, h, noOverflow, press, says, shot, signIn, stack } from '../crew-management/app.mjs'
+import { admin, app, d, h, noOverflow, pick, press, says, shot, signIn, stack } from '../crew-management/app.mjs'
 
 const MONDE = 'f43c9684-1a3a-4783-9469-4a61fe0ccc98' // public catalog id of "Monde Legs Delta Camo"
 const INVENTORY = `${app}/vector/inventory`
@@ -16,9 +16,9 @@ const BLUEPRINTS = `${app}/vector/blueprints`
 const FABRICATOR = `${app}/vector/fabricator`
 
 const playerSelect = page => page.getByLabel('PLAYER', { exact: true })
-const choose = (page, handle) => playerSelect(page).selectOption({ label: `${handle} (unbestätigt)` })
+const choose = (page, handle) => pick(playerSelect(page), { label: `${handle} (unbestätigt)` })
 const chooseCrew = async (page, name) => {
-  await page.getByLabel('AKTIVE CREW', { exact: true }).selectOption({ label: name })
+  await pick(page.getByLabel('AKTIVE CREW', { exact: true }), { label: name })
   await says(page, 'Crew wurde gewechselt.')
   await settled(page)
 }

@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { guids } from '../../blueprint-sync-fixture.mjs'
-import { account, app, createCrew, d, entry, h, invite, mobile, newcomer, noOverflow, press, says, shot, signIn, stack } from './app.mjs'
+import { account, app, createCrew, d, entry, h, invite, mobile, newcomer, noOverflow, pick, press, says, shot, signIn, stack } from './app.mjs'
 
 const count = async (page, label) => (await page.locator('.blueprint-counts div', { hasText: label }).locator('dd').innerText()).trim()
 /** No holdings are proven complete, so the page never says "missing" and names the number as unknown. */
@@ -109,10 +109,10 @@ test('two people, two sessions: P1 to P7', async t => {
     assert.equal(await b.getByText('anna_a').count(), 0)
 
     // Slow network: the data of Rot is hidden at once, not when Blau arrives.
-    await b.getByLabel('AKTIVE CREW', { exact: true }).selectOption({ label: 'Rot' })
+    await pick(b.getByLabel('AKTIVE CREW', { exact: true }), { label: 'Rot' })
     await b.getByText('anna_a (A-One, unbestätigt)').first().waitFor()
     await b.route(/vector\/blueprints/, async route => { await new Promise(r => setTimeout(r, 1500)); await route.continue() })
-    await b.getByLabel('AKTIVE CREW', { exact: true }).selectOption({ label: 'Blau' })
+    await pick(b.getByLabel('AKTIVE CREW', { exact: true }), { label: 'Blau' })
     await b.getByText('anna_a (A-One, unbestätigt)').first().waitFor({ state: 'hidden', timeout: 1000 })
     await b.unrouteAll({ behavior: 'wait' })
     await b.locator('html:not([data-scope-change])').waitFor()

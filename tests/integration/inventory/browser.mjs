@@ -6,7 +6,7 @@ import { test } from 'node:test'
 import { crewHelpers } from '../../crew-management-scenarios.mjs'
 import { inventoryHelpers } from '../../inventory-player-scenarios.mjs'
 import { loadLiveCatalog } from '../blueprint-sync/live-catalog.mjs'
-import { account, admin, app, d, h, mobile, noOverflow, press, says, shot, signIn, stack } from '../crew-management/app.mjs'
+import { account, admin, app, d, h, mobile, noOverflow, pick, press, says, shot, signIn, stack } from '../crew-management/app.mjs'
 
 const OWN = `${app}/vector/inventory`
 const CREW = `${OWN}/crew`
@@ -65,7 +65,7 @@ test('acceptance matrix with three accounts, two players and two crews', async t
     await pa.goto(OWN)
     await says(pa, 'Wähle oben deinen Player.')
     assert.equal(await pa.locator('.inventory-add').count(), 0)
-    await pa.getByLabel('PLAYER', { exact: true }).selectOption({ label: 'A-One (unbestätigt)' })
+    await pick(pa.getByLabel('PLAYER', { exact: true }), { label: 'A-One (unbestätigt)' })
     await pa.waitForURL(url)
     await says(pa, 'A-One hat noch kein Material im Inventar.')
   })
@@ -166,7 +166,7 @@ test('acceptance matrix with three accounts, two players and two crews', async t
     await c.join(b, red, a, a1)
     await pa.goto(CREW)
     await says(pa, 'Crew: Blau')
-    await pa.getByLabel('AKTIVE CREW', { exact: true }).selectOption({ label: 'Rot' })
+    await pick(pa.getByLabel('AKTIVE CREW', { exact: true }), { label: 'Rot' })
     await says(pa, 'Crew: Rot')
     await settled(pa)
     assert.equal(await pa.getByText('C-One').count(), 0)
@@ -309,7 +309,7 @@ test('one player without crew or confirmation: failures, double click, second se
     })
     const sent = page.waitForResponse(response => response.request().method() === 'POST')
     await save(page).click()
-    await page.getByLabel('PLAYER', { exact: true }).selectOption({ label: 'S-Two (unbestätigt)' })
+    await pick(page.getByLabel('PLAYER', { exact: true }), { label: 'S-Two (unbestätigt)' })
     await sent
     await page.waitForURL(new RegExp(second))
     await settled(page)
@@ -321,7 +321,7 @@ test('one player without crew or confirmation: failures, double click, second se
     assert.equal((await i.own(a.session, player)).lots.filter(l => l.quality === 901).length, 1)
     await page.unroute('**/vector/inventory**')
     // Without a stored answer of the old page: the first player shows the new lot.
-    await page.getByLabel('PLAYER', { exact: true }).selectOption({ label: 'S-One (unbestätigt)' })
+    await pick(page.getByLabel('PLAYER', { exact: true }), { label: 'S-One (unbestätigt)' })
     await open(page)
     await says(page, 'Q901')
   })

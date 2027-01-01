@@ -57,6 +57,14 @@ export const shot = async (page, name, fullPage = true) => {
   await page.screenshot({ path: path.join(shots, `${name}.png`), fullPage })
 }
 export const press = (page, name) => page.getByRole('button', { name, exact: true }).click()
+/** Chooses once the page reacts: a choice made before React has taken over the
+ * delivered page is lost, and the page goes on showing the previous one. */
+export async function pick(field, option) {
+  await field.waitFor()
+  const handle = await field.elementHandle()
+  await field.page().waitForFunction(element => Object.keys(element).some(key => key.startsWith('__reactProps')), handle)
+  await field.selectOption(option)
+}
 export const says = (page, text) => page.getByText(text).filter({ visible: true }).first().waitFor()
 export const entry = page => page.locator('[data-tour="meine-crews"]')
 /** Waits first: on a phone the navigation shrinks to its narrow form right after loading. */

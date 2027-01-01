@@ -8,7 +8,7 @@ import { crewHelpers } from '../../crew-management-scenarios.mjs'
 import { inventoryHelpers } from '../../inventory-player-scenarios.mjs'
 import { desktopAuth } from '../blueprint-sync/desktop.mjs'
 import { loadLiveCatalog } from '../blueprint-sync/live-catalog.mjs'
-import { account, admin, app, d, h, password, press, says, signIn, stack } from '../crew-management/app.mjs'
+import { account, admin, app, d, h, password, pick, press, says, signIn, stack } from '../crew-management/app.mjs'
 
 const MONDE = 'f43c9684-1a3a-4783-9469-4a61fe0ccc98' // public catalog id of "Monde Legs Delta Camo"
 const OVERVIEW = `${app}/vector`
@@ -20,7 +20,7 @@ const OF_B = /Bert|Beta-|Crew Birke/
 const playerSelect = page => page.getByLabel('PLAYER', { exact: true })
 const settled = page => page.locator('html:not([data-scope-change]):not([data-account-change])').waitFor()
 const choose = async (page, handle) => {
-  await playerSelect(page).selectOption({ label: `${handle} (unbestätigt)` })
+  await pick(playerSelect(page), { label: `${handle} (unbestätigt)` })
   await settled(page)
 }
 const step = (page, kind, text) => page.locator(`.next-step[data-step="${kind}"]`, { hasText: text }).waitFor()
