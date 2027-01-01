@@ -2,11 +2,12 @@ import Link from 'next/link'
 
 export const metadata = { title: 'Abmeldung | VECTOR' }
 
-type Props = { searchParams?: { status?: string | string[]; scope?: string | string[] } }
+type Props = { searchParams?: Promise<{ status?: string | string[]; scope?: string | string[] }> }
 
 // Shown only when a sign-out was not confirmed. It must work without a session
 // and while the sign-in service does not answer, so it reads nothing.
-export default function SignOutPage({ searchParams }: Props) {
+export default async function SignOutPage({ searchParams: query }: Props) {
+  const searchParams = await query
   const global = searchParams?.scope === 'global'
   if (searchParams?.status === 'beendet') {
     return (

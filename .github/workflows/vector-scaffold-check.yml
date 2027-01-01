@@ -15,7 +15,7 @@ on:
       - 'tsconfig.json'
       - 'next-env.d.ts'
       - 'next.config.mjs'
-      - '.eslintrc.json'
+      - 'eslint.config.mjs'
       - '.github/workflows/vector-scaffold-check.yml'
       - '.env.example'
   pull_request:

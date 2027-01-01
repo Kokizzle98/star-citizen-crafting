@@ -17,12 +17,13 @@ export const metadata = {
   title: 'Mein Inventar',
 }
 
-type Props = { searchParams?: { player?: string | string[]; from?: string | string[] } }
+type Props = { searchParams?: Promise<{ player?: string | string[]; from?: string | string[] }> }
 
 // Mein Inventar: the stock of one own player. Needs no crew, no main player and
 // no RSI confirmation. The header chooses the player for all pages; an address
 // may name another own one. None is ever guessed. Authorization stays in the database functions.
-export default async function InventoryPage({ searchParams }: Props) {
+export default async function InventoryPage({ searchParams: query }: Props) {
+  const searchParams = await query
   await requireUser()
   const [result, metadata, locations] = await Promise.all([
     requestedPlayer(searchParams?.player).then(getShownInventory), getLiveMaterialUnits(), getInventoryLocationOptions(),

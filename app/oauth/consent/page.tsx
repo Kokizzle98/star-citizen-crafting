@@ -27,9 +27,10 @@ const invalid = (
   </Panel>
 )
 
-type Props = { searchParams?: { authorization_id?: string | string[] } }
+type Props = { searchParams?: Promise<{ authorization_id?: string | string[] }> }
 
-export default async function ConsentPage({ searchParams }: Props) {
+export default async function ConsentPage({ searchParams: query }: Props) {
+  const searchParams = await query
   const id = parseAuthorizationId(searchParams?.authorization_id)
   if (!id) return invalid
 

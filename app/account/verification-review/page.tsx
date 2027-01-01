@@ -7,11 +7,12 @@ import { decideVerification } from './actions'
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Manuelle RSI-Prüfung | VECTOR' }
 
-type Props = { searchParams?: { ergebnis?: string | string[] } }
+type Props = { searchParams?: Promise<{ ergebnis?: string | string[] }> }
 type Request = { request_id: string; handle: string; expires_at: string }
 
 // The database decides who is a reviewer; for everyone else there is no page.
-export default async function VerificationReviewPage({ searchParams }: Props) {
+export default async function VerificationReviewPage({ searchParams: query }: Props) {
+  const searchParams = await query
   if (process.env.RSI_VERIFICATION_ENABLED !== 'true') notFound()
   const { supabase } = await requireUser()
   const { data, error } = await supabase.rpc('list_manual_verifications_v1', { p_contract_version: 1 })

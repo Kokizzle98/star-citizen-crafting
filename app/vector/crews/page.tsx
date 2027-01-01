@@ -14,7 +14,7 @@ export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Meine Crews' }
 
 type Param = string | string[] | undefined
-type Props = { searchParams?: { ok?: Param; fehler?: Param; crew?: Param } }
+type Props = { searchParams?: Promise<{ ok?: Param; fehler?: Param; crew?: Param }> }
 
 function OpenCrewForm({ id, name }: { id: string; name: string }) {
   return <form action={openCrew}>
@@ -81,7 +81,8 @@ function ArchivedCrewCard({ crew }: { crew: ArchivedCrew }) {
   </li>
 }
 
-export default async function CrewsPage({ searchParams }: Props) {
+export default async function CrewsPage({ searchParams: query }: Props) {
+  const searchParams = await query
   await requireUser()
   const [mine, archived] = await Promise.all([getMyCrews(), getArchivedCrews()])
   const failure = crewErrorText(searchParams?.fehler)

@@ -20,9 +20,10 @@ const GUARD_MESSAGES: Record<string, string> = {
   DATASET_AMBIGUOUS: 'Der aktive LIVE Blueprint-Katalog ist nicht eindeutig.',
 }
 
-type Props = { searchParams?: { player?: string | string[]; blueprint?: string | string[] } }
+type Props = { searchParams?: Promise<{ player?: string | string[]; blueprint?: string | string[] }> }
 
-export default async function FabricatorPage({ searchParams }: Props) {
+export default async function FabricatorPage({ searchParams: query }: Props) {
+  const searchParams = await query
   await requireUser()
   const own = await getPlayerView(searchParams?.player)
   const [data, ownership] = await Promise.all([getFabricatorWorkspaceData(searchParams?.blueprint), getFabricatorOwnership(own?.view?.id ?? null)])

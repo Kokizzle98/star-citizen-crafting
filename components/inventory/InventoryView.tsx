@@ -84,7 +84,7 @@ type Editing = {
   locations: InventoryLocationOption[] | null
   editingLotId: string | null
   deletingLotId: string | null
-  deleteCancelRef: RefObject<HTMLButtonElement>
+  deleteCancelRef: RefObject<HTMLButtonElement | null>
   editTriggerRefs: MutableRefObject<Map<string, HTMLButtonElement>>
   deleteTriggerRefs: MutableRefObject<Map<string, HTMLButtonElement>>
   /** Lot to highlight briefly after an anchor jump. */

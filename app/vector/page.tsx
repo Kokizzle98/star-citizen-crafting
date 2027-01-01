@@ -7,9 +7,10 @@ export const metadata = {
   title: 'Übersicht',
 }
 
-type Props = { searchParams?: { player?: string | string[] } }
+type Props = { searchParams?: Promise<{ player?: string | string[] }> }
 
-export default async function VectorPage({ searchParams }: Props) {
+export default async function VectorPage({ searchParams: query }: Props) {
+  const searchParams = await query
   await requireUser()
 
   return (

@@ -21,7 +21,7 @@ export async function requestedPlayer(address: string | string[] | undefined): P
 
 export async function rememberedPlayer(): Promise<string | null> {
   const user = await getLayoutUser()
-  return (user && cookies().get(playerCookieName(user.id))?.value) || null
+  return (user && (await cookies()).get(playerCookieName(user.id))?.value) || null
 }
 
 /** Own active players in the order they were created; null = could not be read. */

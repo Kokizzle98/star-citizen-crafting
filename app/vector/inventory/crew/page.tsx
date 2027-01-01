@@ -17,12 +17,13 @@ export const metadata = {
   title: 'Crew-Inventar',
 }
 
-type Props = { searchParams?: { player?: string | string[] } }
+type Props = { searchParams?: Promise<{ player?: string | string[] }> }
 
 // Crew-Inventar: the shared lots of the active crew, strictly read-only (no
 // entry, edit, delete or private switch, not even for own lots). The database
 // leaves out private lots; crew name and lots come from the same answer.
-export default async function CrewInventoryPage({ searchParams }: Props) {
+export default async function CrewInventoryPage({ searchParams: query }: Props) {
+  const searchParams = await query
   await requireUser()
   const [result, metadata, own, mine] = await Promise.all([
     getCrewInventory(), getLiveMaterialUnits(), getPlayerView(searchParams?.player), getMyCrews(),

@@ -16,11 +16,12 @@ export const metadata = {
 }
 
 type Param = string | string[]
-type Props = { searchParams?: { player?: Param; fehler?: Param; zugeordnet?: Param; offen?: Param } }
+type Props = { searchParams?: Promise<{ player?: Param; fehler?: Param; zugeordnet?: Param; offen?: Param }> }
 
 const count = (value: Param | undefined) => typeof value === 'string' && /^\d{1,4}$/.test(value) ? Number(value) : null
 
-export default async function BlueprintsPage({ searchParams }: Props) {
+export default async function BlueprintsPage({ searchParams: query }: Props) {
+  const searchParams = await query
   const { user } = await requireUser()
   // Server time before the reads start; the view uses it to tell newer
   // confirmed ownership changes apart from this snapshot (PR4-OD-01).

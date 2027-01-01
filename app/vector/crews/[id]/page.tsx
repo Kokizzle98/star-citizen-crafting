@@ -15,7 +15,7 @@ export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Crew' }
 
 type Param = string | string[] | undefined
-type Props = { params: { id: string }; searchParams?: { ok?: Param; fehler?: Param } }
+type Props = { params: Promise<{ id: string }>; searchParams?: Promise<{ ok?: Param; fehler?: Param }> }
 
 function Hidden({ group, nickname }: { group: string; nickname?: string }) {
   return <>
@@ -86,7 +86,8 @@ function LeaveSection({ crew }: { crew: Crew }) {
   </details>
 }
 
-export default async function CrewPage({ params, searchParams }: Props) {
+export default async function CrewPage({ params: path, searchParams: query }: Props) {
+  const [params, searchParams] = await Promise.all([path, query])
   const { user } = await requireUser()
   // Server time before the read, see PlayerCrewForm.
   const loadedAt = Date.now()
