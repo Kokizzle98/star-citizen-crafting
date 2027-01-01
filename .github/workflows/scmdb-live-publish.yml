@@ -14,6 +14,12 @@ name: SCMDB LIVE Publication
 #   unset or anything else    prepare and check only, nothing is written
 #   "develop"                 DEVELOP only
 #   "develop,production"      DEVELOP, then PRODUCTION
+#
+# Repository variable SCMDB_CATALOG_REFERENCES (docs/proposed/CATALOG_REFERENCE_V3.md):
+#   unset or anything else    no reference for the desktop, everything as before
+#   "on"                      source revisions and check values for the desktop are made here once, and each target
+#                             activates them in the transaction of its catalog. The catalog built for that stays on
+#                             this machine. Not usable yet: the generator and the database proposal are open.
 
 on:
   schedule:
@@ -64,6 +70,20 @@ jobs:
             --history-file "$RUNNER_TEMP/history.txt" \
             --committed-at "$(git -C "$SOURCE" log -1 --format=%cI)" \
             --out-dir "$RUNNER_TEMP/content"
+      - name: Make the reference for the desktop
+        if: vars.SCMDB_CATALOG_REFERENCES == 'on'
+        shell: bash
+        run: |
+          set -euo pipefail
+          SECOND="$RUNNER_TEMP/scunpacked-data"
+          git clone --quiet --single-branch --filter=blob:none --no-checkout https://github.com/StarCitizenWiki/scunpacked-data.git "$SECOND"
+          git -C "$SECOND" rev-list HEAD > "$RUNNER_TEMP/scunpacked-history.txt"
+          # The pinned files have to be placed in this folder by a step that comes with their release.
+          node scripts/scmdb-publish/catalog-generator.mjs --tool "$RUNNER_TEMP/generator" \
+            --version "$(jq -r .version "$RUNNER_TEMP/content/manifest.json")" \
+            --scmdb "$RUNNER_TEMP/SCMDB_DATA" --scunpacked "$SECOND" --work "$RUNNER_TEMP/catalog-work"
+          node scripts/scmdb-publish/catalog-reference.mjs --dir "$RUNNER_TEMP/content" \
+            --work "$RUNNER_TEMP/catalog-work" --scunpacked-history-file "$RUNNER_TEMP/scunpacked-history.txt"
       - name: Encrypt the content for the targets
         id: seal
         if: vars.SCMDB_LIVE_PUBLISH_TARGETS == 'develop' || vars.SCMDB_LIVE_PUBLISH_TARGETS == 'develop,production'

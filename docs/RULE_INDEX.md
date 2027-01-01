@@ -93,6 +93,7 @@ The following registry reflects the current known VECTOR rule set and must be re
 | `MIGRATION_TEST_CONTRACT_V1.md` | Database migration risk, tests, gates and evidence | `PROPOSED` | Reconcile its preview/staging validation (§18) with FROZEN `DB_ENVIRONMENT_GOVERNANCE_V1_3.md` (`DB-ENV-09`: a separate `DEVELOP` environment on the Free plan is allowed, Production gates unchanged); bind paths to actual repository layout |
 | `STAT_RESOLVER_POLICY_V1.md` | Stat resolver verification, transformations and productive eligibility | `PROPOSED` | Finalize verification/status model and canonical runtime mapping/gate |
 | `DB_ENVIRONMENT_GOVERNANCE_V1_4.md` | Package GO for Production SQL and K1 owner RPC; successor draft of `DB_ENVIRONMENT_GOVERNANCE_V1_3.md` | `PROPOSED` | K1 WP-B. Not frozen, not adopted, no GO; v1.3 stays binding. Owner decision and independent review pending; first package excludes `OWNER_MERGE`. |
+| `CATALOG_REFERENCE_V3.md` | One catalog state for Web and Desktop without handing out game data: source revisions and check values, activation with `SCMDB_LIVE_PUBLICATION_V1.md` | `PROPOSED` | KATALOG-01 R3. Not frozen, not switched on. Blockers: review and approval of `database/proposals/catalog-reference/`, generator reachable for the run, public address on DEVELOP |
 
 ## 7. PLANNED normative specifications
 

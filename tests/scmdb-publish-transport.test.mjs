@@ -136,7 +136,7 @@ const jobs = Object.fromEntries(lines.slice(lines.indexOf('\njobs:\n') + 7).spli
   return [name, { ...map(head, 4), steps: steps.split(/^ {6}- /m).filter(s => s.trim()).map(s => map(' '.repeat(8) + s, 8)) }]
 }))
 
-async function github({ targets, repository = source, secrets = {}, vars = {}, between = {} } = {}) {
+async function github({ targets, repository = source, second = repository, secrets = {}, vars = {}, between = {} } = {}) {
   const run = { log: '', summary: '', artifacts: {}, results: {} }
   const home = await mkdtemp(path.join(work, 'run-'))
   const context = {
@@ -185,7 +185,8 @@ async function github({ targets, repository = source, secrets = {}, vars = {}, b
         const env = Object.fromEntries(Object.entries(step.env ?? {}).map(([k, v]) => [k, text(v)]))
         const child = spawn('bash', ['--noprofile', '--norc', '-c', step.run], { cwd, env: {
           PATH: `${bin}${path.delimiter}${process.env.PATH}`, HOME: home, RUNNER_TEMP: temp, GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: summary,
-          GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: `url.${pathToFileURL(repository)}.insteadOf`,
+          GIT_CONFIG_COUNT: '2', GIT_CONFIG_KEY_1: `url.${pathToFileURL(second)}.insteadOf`,
+          GIT_CONFIG_VALUE_1: 'https://github.com/StarCitizenWiki/scunpacked-data.git', GIT_CONFIG_KEY_0: `url.${pathToFileURL(repository)}.insteadOf`,
           GIT_CONFIG_VALUE_0: 'https://github.com/KrovaxCode/SCMDB_DATA.git', ...env } })
         for (const stream of [child.stdout, child.stderr]) stream.on('data', c => { run.log += c })
         failed = await new Promise(resolve => child.on('close', resolve)) !== 0
@@ -369,8 +370,10 @@ test('messages of others are not repeated in the public log', async () => {
 
 test('the codes that may be shown are those of the code', async () => {
   const read = file => readFile(path.join(root, file), 'utf8')
-  const sql = await read('database/migrations/blueprints/006_live_catalog_publication_v1.sql')
-  const raised = [...sql.matchAll(/RAISE EXCEPTION '([^']+)'/g)].map(m => m[1]).filter(m => !m.startsWith('SCMDB_PUBLICATION_'))
+  const sql = (await Promise.all(['migrations/blueprints/006_live_catalog_publication_v1', 'proposals/catalog-reference/catalog_reference_v1'].map(f => read(`database/${f}.sql`)))).join('\n')
+  const raised = [...sql.matchAll(/RAISE EXCEPTION '([^']+)'/g)].map(m => m[1])
+    // Those end the migration itself, not a call.
+    .filter(m => !/^SCMDB_PUBLICATION_|_ALREADY_APPLIED$|_PRECONDITION_FAILED/.test(m))
   assert.deepEqual([...DATABASE_CODES].sort(), [...new Set(raised)].sort())
   const thrown = (text, pattern, prefix = '') => [...text.matchAll(pattern)].map(m => prefix + m[1])
   const literal = /new Error\(['`]([A-Z_]+)(?=[:'])/g
@@ -382,4 +385,42 @@ test('the codes that may be shown are those of the code', async () => {
   ]
   assert.ok(source.length > 40)
   assert.deepEqual(source.filter(c => !SOURCE_CODES.has(c)), [])
+})
+
+test('the reference for the desktop travels inside the encrypted content, and a run without one has none', { skip }, async () => {
+  const dir = path.join(work, 'with-reference')
+  await mkdir(dir)
+  const { bytes, sha256 } = serializeSyncPayload({ a: 1 })
+  await writeFile(path.join(dir, 'content.json'), bytes)
+  await writeFile(path.join(dir, 'manifest.json'), JSON.stringify({ content_sha256: sha256 }))
+  const out = path.join(work, 'reference.cms')
+  const pass = async to => {
+    const expected = await seal({ dir, out, targets: 'develop', certificates: { DEVELOP: keys.DEVELOP.crt } })
+    await open({ file: out, dir: path.join(work, to), expected, key: keys.DEVELOP.key })
+    return readdir(path.join(work, to))
+  }
+  assert.deepEqual((await pass('opened-without')).sort(), ['content.json', 'manifest.json'])
+  const reference = { reference: { release_id: 'rel1_x' }, catalog_source_history: ['a'] }
+  await writeFile(path.join(dir, 'reference.json'), JSON.stringify(reference))
+  assert.deepEqual((await pass('opened-with')).sort(), ['content.json', 'manifest.json', 'reference.json'])
+  assert.deepEqual(JSON.parse(await readFile(path.join(work, 'opened-with', 'reference.json'), 'utf8')), reference)
+})
+
+test('with the switch for the desktop reference nothing is published without the second source or the generator', { skip: skipRun }, async () => {
+  const on = { SCMDB_CATALOG_REFERENCES: 'on' }
+  const second = path.join(work, 'second-source')
+  git(work, 'init', '-q', '-b', 'main', second)
+  const files = ['ships', 'items', 'blueprints', 'labels', 'resources/commodities', 'resources/resources', 'resources/locations', 'resources/commodity_trade_locations']
+  await mkdir(path.join(second, 'resources'))
+  for (const file of files) await writeFile(path.join(second, `${file}.json`), '[]')
+  git(second, 'add', '.')
+  const [number, build] = VERSION.split('-live.')
+  for (const [message, code] of [[`${number}-PTU.${build}`, /CATALOG_SOURCE_NOT_READY: scunpacked has no commit for this LIVE build/], [`${number}-LIVE.${build}`, /CATALOG_GENERATOR_NOT_CONNECTED/]]) {
+    git(second, 'commit', '-q', '--allow-empty', '-m', message)
+    reset()
+    const run = await github({ targets: 'develop,production', second, vars: on })
+    assert.deepEqual(results(run), ['failure', 'skipped', 'skipped'])
+    assert.match(run.log, code)
+    assert.deepEqual([run.artifacts, servers.DEVELOP.requests], [{}, []])
+  }
 })

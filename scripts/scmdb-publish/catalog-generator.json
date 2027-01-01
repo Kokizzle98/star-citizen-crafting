@@ -1,0 +1,11 @@
+{
+  "note": "The generator of the desktop project, pinned by the SHA-256 of each of its files. Its code is not in this repository. A change of any file that changes a result needs a new generator_version.",
+  "generator_version": "catalog-local-v1",
+  "entry": "build_public_catalogs.py",
+  "files": {
+    "build_public_catalogs.py": "50fd51ca4706f8e925a6673db976ba35b3d152bc8b3b04c9cd0bdd798bd7f6d8",
+    "build_catalog_dataset.py": "a6c6c107631f7cc47085e78ed72a12a94f3ce62c0b24c5440ad9236a5e4f653c",
+    "build_blueprint_dataset.py": "6357348c79e7ac3332e1b99ba11acc9d8efbbf41da51e7b618bc03437d0314be",
+    "build_location_names.py": "00e0691b6d483a3f21bacdb4f6eb5c8c40250affab178194f1b6f8e09ed86389"
+  }
+}
