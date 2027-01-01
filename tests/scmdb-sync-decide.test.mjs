@@ -555,8 +555,15 @@ test('CLI: without a commit SHA the run is HELD and still produces observation l
   })
 })
 
-test('CLI: the complete loader result is used, a symlink in the candidate directory holds the run', async () => {
+test('CLI: the complete loader result is used, a symlink in the candidate directory holds the run', async t => {
   await withTemp(async base => {
+    // Only the set-up may be impossible: Windows without the right to create symbolic links.
+    try {
+      await symlink('target', path.join(base, 'probe'))
+    } catch (error) {
+      if (process.platform !== 'win32' || error.code !== 'EPERM') throw error
+      return t.skip('Windows refuses to create a symbolic link here (EPERM)')
+    }
     const docs = makeMirror()
     const file = await precheckViaCli(base, docs, docs, {
       mutateCandidate: async directory => { await symlink('latest.json', path.join(directory, 'linked.json')) },
