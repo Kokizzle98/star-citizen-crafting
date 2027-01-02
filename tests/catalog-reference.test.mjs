@@ -94,6 +94,17 @@ test('input or output that is incomplete, changed or of another build is refused
   await assert.rejects(build({ edit: d => { d.location_names.build = '900.0.0-live.1' } }), /DIFFERS_FROM_WEB: game version/)
 })
 
+test('a catalog that every client would refuse is not announced', async () => {
+  const few = files => { files['scunpacked/labels.json'] = { Stanton_syn_location: 'one' } }
+  await assert.rejects(build({ source: few }), /CATALOG_REFERENCE_CONTENTS_INVALID: location_names, 1 of at least 100/)
+  await assert.rejects(build({ content: syntheticContent(VERSION, { count: 99 }) }), /CONTENTS_INVALID: blueprints, 99 of at least 100/)
+  for (const [edit, code] of [
+    [d => { d.catalog.ships = {} }, /ships, 0/], [d => { d.catalog.items = {} }, /items, 0/], [d => { d.catalog.commodities = {} }, /commodities, 0/],
+    [d => { Object.values(d.catalog.commodities)[0].mined_at = [[1]] }, /mined_at/], [d => { Object.values(d.catalog.commodities)[0].sold_at = [''] }, /sold_at/],
+    [d => { d.catalog.deposits = { x: { parts: [{ id: 'unknown' }] } } }, /deposits/],
+  ]) await assert.rejects(build({ edit }), code)
+})
+
 test('GUIDs, tags, recipes and rewards must be those of Web', async () => {
   const cases = {
     'blueprints, 1': d => { d.blueprints.blueprints.pop() },
@@ -114,19 +125,25 @@ test('the samples: a client by the rules takes, keeps and returns as each step e
   await writeSamples(dir)
   const server = await serve(0, dir)
   try {
-    const at = place => ({ url: `${server.url}${place}/api/catalog/v1`, raw: `${server.url}/raw`, api: `${server.url}/github` })
+    const at = place => ({ url: `${server.url}${place}/api/catalog/v1`, raw: `${server.url}/raw`, api: `${server.url}/api` })
     const client = simulatedClient({ environment: 'DEVELOP', ...at('') })
     const offline = () => Promise.reject(new TypeError('offline'))
     assert.deepEqual([await client.update({ ask: offline }), client.state], ['KEPT', null], 'a first start without a network has no catalog')
-    for (const step of server.steps) {
-      await fetch(`${server.url}/step/${step.name}`)
+    const play = async (client, step, place = '') => {
+      assert.equal((await fetch(`${server.url}/step/${place}${step.name}`)).status, 200)
       const before = client.state
       const loaded = client.loaded.length
       assert.equal(await client.update(), step.expected, step.name)
       if (step.expected !== 'TAKEN') assert.equal(client.state, before, `${step.name}: untouched`)
-      if (step.loads) assert.equal(client.loaded.length - loaded, step.loads === 'all' ? 13 : 0, step.name)
-      if (step.name === 'result-differs') assert.equal(client.loaded.length - loaded, 13, 'refused only after the build')
+      const count = client.loaded.length - loaded
+      if (step.loads === 'none') assert.equal(count, 0, step.name)
+      if (step.loads === 'all') assert.equal(count, 13, step.name)
+      const { game_version, sources, outputs, release_id } = client.state.reference
+      assert.deepEqual({ game_version, activation_seq: client.state.sequence, catalog_revision: client.state.revision, release_id, sources, outputs }, step.active, step.name)
+      if (step.name === 'result-differs') assert.equal(count, 13, 'refused only after the build')
     }
+    assert.equal(server.steps.length, 29)
+    for (const step of server.steps) await play(client, step)
     assert.equal(client.state.reference.game_version, VERSION)
     assert.equal(await client.update({ ask: offline }), 'KEPT')
 
@@ -141,6 +158,10 @@ test('the samples: a client by the rules takes, keeps and returns as each step e
     assert.equal(await simulatedClient({ environment: 'PRODUCTION', ...at(''), profile: client.profile }).update(), 'KEPT', 'the address of the other environment')
     // A session in the request would be noticed.
     assert.equal((await fetch(at('').url, { headers: { cookie: 'session=x' } })).status, 400)
+    for (const { name, steps } of server.sequences) {
+      const fresh = simulatedClient({ environment: 'DEVELOP', ...at('') })
+      for (const step of steps) await play(fresh, step, `${name}/`)
+    }
   } finally {
     server.close()
   }

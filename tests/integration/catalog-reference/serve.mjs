@@ -7,8 +7,9 @@
 //   GET  /api/catalog/v1             answer of the chosen step
 //   GET  /production/api/catalog/v1  always the same answer of PRODUCTION
 //   GET  /raw/<owner>/<repo>/<revision>/<path>                 instead of https://raw.githubusercontent.com
-//   GET  /github/repos/<owner>/<repo>/commits/<revision>       instead of https://api.github.com
+//   GET  /api/repos/<owner>/<repo>/commits/<revision>          instead of https://api.github.com
 //   GET  /step/<name>                chooses a step of steps.json and answers with what is expected
+//   GET  /step/<sequence>/<name>     the same for a step of sequences.json; each sequence starts with an empty profile
 //   GET  /requests                   what was asked since the step was chosen
 
 import { createHash } from 'node:crypto'
@@ -19,6 +20,8 @@ import { fileURLToPath } from 'node:url'
 
 export async function serve(port = 0, dir = fileURLToPath(new URL('samples/', import.meta.url))) {
   const steps = JSON.parse(await readFile(path.join(dir, 'steps.json'), 'utf8'))
+  const sequences = JSON.parse(await readFile(path.join(dir, 'sequences.json'), 'utf8'))
+  const all = new Map([...steps.map(s => [s.name, s]), ...sequences.flatMap(q => q.steps.map(s => [`${q.name}/${s.name}`, s]))])
   let step = steps[0]
   let requests = []
   const server = http.createServer(async (req, res) => {
@@ -27,7 +30,7 @@ export async function serve(port = 0, dir = fileURLToPath(new URL('samples/', im
     if (req.method !== 'GET') return send(405, '{}')
     if (pathname === '/requests') return send(200, JSON.stringify(requests))
     if (pathname.startsWith('/step/')) {
-      const next = steps.find(s => s.name === pathname.slice(6))
+      const next = all.get(pathname.slice(6))
       if (!next) return send(404, '{}')
       step = next
       requests = []
@@ -45,7 +48,7 @@ export async function serve(port = 0, dir = fileURLToPath(new URL('samples/', im
       if (req.headers['if-none-match'] === etag) return res.writeHead(304, headers).end()
       return send(200, body, headers)
     }
-    const commit = pathname.match(/^\/github\/repos\/([\w-]+\/[\w-]+)\/commits\/([0-9a-f]{40})$/)
+    const commit = pathname.match(/^\/api\/repos\/([\w-]+\/[\w-]+)\/commits\/([0-9a-f]{40})$/)
     const raw = pathname.match(/^\/raw\/([\w-]+\/[\w-]+\/[0-9a-f]{40}\/[\w./-]+\.json)$/)?.[1]
     if (commit && step.fault?.kind === 'refused') return send(403, '{"message":"API rate limit exceeded"}')
     const file = commit ? path.join('commits', commit[1], `${commit[2]}.json`) : raw && !raw.includes('..') ? path.join('raw', raw) : null
@@ -60,10 +63,10 @@ export async function serve(port = 0, dir = fileURLToPath(new URL('samples/', im
     send(200, bytes, { 'content-type': 'text/plain; charset=utf-8' })
   })
   await new Promise((resolve, reject) => server.once('error', reject).listen(port, '127.0.0.1', resolve))
-  return { url: `http://127.0.0.1:${server.address().port}`, steps, close: () => { server.closeAllConnections(); server.close() } }
+  return { url: `http://127.0.0.1:${server.address().port}`, steps, sequences, close: () => { server.closeAllConnections(); server.close() } }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const { url, steps } = await serve(Number(process.argv[2] ?? 8787))
-  console.log(`Web: ${url}/api/catalog/v1\nSources: ${url}/raw and ${url}/github\nSteps (GET ${url}/step/<name>): ${steps.map(s => s.name).join(', ')}`)
+  const { url, steps, sequences } = await serve(Number(process.argv[2] ?? 8787), process.argv[3] && path.resolve(process.argv[3]))
+  console.log(`Web: ${url}/api/catalog/v1\nSources: ${url}/raw and ${url}/api/repos; base for the desktop: ${url}\nSteps (GET ${url}/step/<name>): ${steps.map(s => s.name).join(', ')}\nSequences (GET ${url}/step/<sequence>/<name>): ${sequences.map(q => `${q.name}: ${q.steps.map(s => s.name).join(', ')}`).join('; ')}`)
 }

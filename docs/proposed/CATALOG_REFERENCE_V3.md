@@ -58,14 +58,23 @@ branch name, no other address as a fallback. One file has at most 128 MiB; for 5
 ## 4. What a client does
 
 1. Ask with the last `ETag`. `304`, or the same answer again: nothing to do.
-2. Refuse the answer when a field is missing, unknown or invalid, when `environment` is not its own, or when it does not know
+2. Refuse the answer when a field is missing, unknown or invalid at any level, `sources` and `inputs` included, when `inputs` are not
+   in the order of section 2, when `catalog_revision` has another form, when `environment` is not its own, or when it does not know
    `schema_version` or `generator_version`. The generator comes only with the app.
-3. Refuse a lower `activation_seq`, and the known one with another content.
+3. Refuse a lower `activation_seq`, and the known one with another content. Content means the whole answer, `inputs` and
+   `content_sha256` included, and it is kept on the disk so that the rule also holds after a new start of the app.
 4. Load what is missing into a new folder. Check size and SHA-256 of every file, that the commit has exactly the named revision,
    that the message of the `scunpacked` commit names `game_version`, and that `latest.json` names it as LIVE. A file whose SHA-256 is
    on the disk already need not be loaded again.
-5. Build without network, compare `outputs`, then switch all three files and the stored answer in one step.
+5. Build without network, compare `outputs`, check the minimum below, then switch all three files and the stored answer in one step.
 6. After any failure keep everything as it was and try again later. An empty start stays empty; nothing old is shown as current.
+
+Minimum of a catalog, checked by the client before the switch and by Web before it names a reference: the three files name
+`game_version`; at least 100 blueprints, each with its own id; at least 1 ship, 20 items, 1 commodity and 100 location names;
+`mined_at` points into `places`, `sold_at` holds no empty name, and every part of a deposit is a known commodity.
+
+A client may drop built catalogs that are neither active nor the one before. A way back to a catalog still on the disk loads
+nothing; a way back to a dropped one loads what is missing and has to end in the same `outputs`.
 
 State is kept per environment. Built files may be shared between environments, but only under the whole identity: `game_version`,
 `generator_version`, `content_sha256`, `sources`, `inputs` and `outputs`. `release_id` alone is not enough: it stays the same when only
@@ -91,7 +100,7 @@ One run of the existing SCMDB publication, with the switch of section 8:
    a change for this build cause no activation. `scunpacked`: the newest commit whose message names exactly this LIVE build; the newest
    commit of all can be a PTU build. It then builds the catalog once, privately, with the pinned generator.
 3. `catalog-reference.mjs` reads all eleven files again, compares the two SCMDB files with those of the content, checks the proof of
-   the generator, and compares blueprints, tags, recipes and rewards with the content of Web. It writes the reference; the built files
+   the generator, compares blueprints, tags, recipes and rewards with the content of Web, and checks the minimum of section 4. It writes the reference; the built files
    are deleted with the machine.
 4. Each target gets content and reference in one transaction and is read back. The same reference goes to DEVELOP and PRODUCTION.
 
@@ -99,6 +108,7 @@ One run of the existing SCMDB publication, with the switch of section 8:
 |---|---|
 | No `scunpacked` commit for the new build yet, or a file is missing | `CATALOG_SOURCE_NOT_READY`. Neither Web nor Desktop changes; the next daily run tries again |
 | Generator missing, changed or failed, or its result differs from Web | `CATALOG_GENERATOR_…` or `CATALOG_REFERENCE_DIFFERS_FROM_WEB`. Neither side changes |
+| The built catalog is below the minimum of section 4 | `CATALOG_REFERENCE_CONTENTS_INVALID`. Neither side changes |
 | Other sources or another `generator_version`, same game build | New activation of the reference. The rows of Web stay untouched |
 | The same reference again | Nothing is written |
 | Check after the write fails | Content and reference go back together; a correction of the reference alone goes back alone. Both get a higher `activation_seq` |

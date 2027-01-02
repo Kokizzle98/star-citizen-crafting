@@ -97,6 +97,23 @@ export function compareWithContent(documents, content) {
   }).length)
 }
 
+/** What the desktop demands before it uses a built catalog. The same limits here, so that Web never activates what every client refuses. */
+export const MINIMUM = { blueprints: 100, ships: 1, items: 20, commodities: 1, location_names: 100 }
+export function checkContents({ blueprints, catalog, location_names: names }) {
+  const invalid = detail => fail('CATALOG_REFERENCE_CONTENTS_INVALID', detail)
+  const size = value => Object.keys(value ?? {}).length
+  const count = { blueprints: blueprints.blueprints.length, ships: size(catalog.ships), items: size(catalog.items), commodities: size(catalog.commodities), location_names: size(names.names) }
+  for (const [what, least] of Object.entries(MINIMUM)) if (count[what] < least) invalid(`${what}, ${count[what]} of at least ${least}`)
+  const ids = blueprints.blueprints.map(b => b.id)
+  if (new Set(ids).size !== ids.length || ids.some(id => !id)) invalid('blueprint ids')
+  const places = catalog.places?.length ?? 0
+  for (const c of Object.values(catalog.commodities)) {
+    if ((c.mined_at ?? []).some(e => !Number.isInteger(e?.[0]) || e[0] < 0 || e[0] >= places)) invalid('mined_at')
+    if ((c.sold_at ?? []).some(s => typeof s !== 'string' || !s)) invalid('sold_at')
+  }
+  if (Object.values(catalog.deposits ?? {}).some(d => (d.parts ?? []).some(p => !Object.hasOwn(catalog.commodities, p.id)))) invalid('deposits')
+}
+
 // ---------------------------------------------------------------------------
 // From a private build to the reference
 // ---------------------------------------------------------------------------
@@ -156,6 +173,7 @@ export async function buildReference({ content, manifest, pin, work, input = pat
   if (!manifest.source_history.includes(sources.scmdb.revision)) fail('CATALOG_REFERENCE_SOURCE_INVALID', 'scmdb')
   const { documents, outputs } = await readGeneratorOutput(output, { version: manifest.version, pin, input: raw })
   compareWithContent(documents, JSON.parse(content))
+  checkContents(documents)
   return checkReference({
     schema_version: SCHEMA_VERSION, channel: 'LIVE', game_version: manifest.version, release_id: releaseId(manifest.content_sha256, documents),
     content_sha256: manifest.content_sha256, generator_version: pin.generator_version, sources, inputs, outputs,

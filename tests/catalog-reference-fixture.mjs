@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { readPin } from '../scripts/scmdb-publish/catalog-generator.mjs'
-import { checkReference, inputPaths, ROLES, SOURCES } from '../scripts/scmdb-publish/catalog-reference.mjs'
+import { checkContents, checkReference, inputPaths, ROLES, SOURCES } from '../scripts/scmdb-publish/catalog-reference.mjs'
 import { canonicalJson } from '../scripts/scmdb-publish/payload-hash.mjs'
 
 export const sha256 = bytes => createHash('sha256').update(bytes).digest('hex')
@@ -40,7 +40,7 @@ export function sourceFiles(content, { edit = () => {} } = {}) {
     'scunpacked/ships.json': list(50, i => ({ ClassName: `SYN_Ship_${i}`, UUID: guid(1, i), Name: `Synthetic ship ${i}`, Manufacturer: { Name: 'Synthetic' }, Career: 'Test', Role: 'Test', Size: 1, Crew: 1, Cargo: 0.5, Length: 20, IsSpaceship: true })),
     'scunpacked/items.json': list(1000, i => ({ reference: guid(2, i), className: `syn_item_${i}`, name: `Synthetic item ${i}`, type: 'Test', subType: null, size: 1, grade: 1, stdItem: {} })),
     'scunpacked/blueprints.json': rows.map(b => ({ UUID: b.guid, Output: { Class: b.productEntityClass, Name: b.productName, Type: 'Test' }, Availability: { Default: false } })),
-    'scunpacked/labels.json': { ...Object.fromEntries(list(1000, i => [`Syn_label_${i}`, `Synthetic text ${i}`])), Stanton_syn_location: 'Synthetic möon' },
+    'scunpacked/labels.json': { ...Object.fromEntries(list(1000, i => [`Stanton_syn_label_${i}`, `Synthetic text ${i}`])), Stanton_syn_location: 'Synthetic möon' },
     'scunpacked/resources/commodities.json': list(20, i => ({ UUID: guid(3, i), Key: `syn_ore_${i}`, Name: `Synthetic ore ${i}`, Tier: 1, DensityGPerCc: 1.25, CommodityGroups: [] })),
     'scunpacked/resources/resources.json': [{ UUID: guid(4, 1), Key: 'syn_deposit', Name: 'Synthetic deposit', Kind: 'Test', Composition: { Parts: [{ ResourceTypeUUID: guid(3, 1), Name: 'Synthetic ore 1', MinPercentage: 1, MaxPercentage: 2, QualityRange: { EffectiveMin: 1, EffectiveMax: 2 } }] } }],
     'scunpacked/resources/locations.json': [{ Provider: { Name: 'Synthetic place' }, Locations: [{ Name: 'Synthetic möon', System: 'Synthetic', Type: 'Moon' }], Groups: [{ GroupName: 'Synthetic group', Deposits: [{ ResourceUUID: guid(4, 1) }] }] }],
@@ -110,7 +110,13 @@ export async function standInGenerator({ input, output, edit = () => {} }) {
         sources: rewarded.has(b.guid) ? [[0, 1]] : [],
       })),
     },
-    catalog: { ...common, game_version: version, ships: await json('scunpacked/ships.json'), items: await json('scunpacked/items.json') },
+    catalog: {
+      ...common, game_version: version,
+      ships: Object.fromEntries((await json('scunpacked/ships.json')).map(s => [s.ClassName, { name: s.Name }])),
+      items: Object.fromEntries((await json('scunpacked/items.json')).map(i => [i.reference, { name: i.name }])),
+      commodities: Object.fromEntries((await json('scunpacked/resources/commodities.json')).map((c, i) => [c.UUID, { name: c.Name, mined_at: i ? [] : [[0]], sold_at: [] }])),
+      places: await json('scunpacked/resources/locations.json'), deposits: {},
+    },
     location_names: { ...common, build: version, names: Object.fromEntries(Object.entries(await json('scunpacked/labels.json')).filter(([k]) => k.startsWith('Stanton'))) },
   }
   edit(documents)
@@ -128,9 +134,10 @@ export async function standInGenerator({ input, output, edit = () => {} }) {
 /**
  * The rules for a client, each as one line: it starts with what it has, takes a new reference only
  * complete and checked, and keeps what it has after every failure. `profile` is what lies on the disk:
- * one state per environment; built catalogs are shared by both and survive a new start.
+ * one state per environment, and `keep` built catalogs, the active one and the newest others.
+ * The real client keeps two per environment.
  */
-export function simulatedClient({ environment, url, raw, api, generator = standInGenerator, versions = [pin.generator_version], profile = { environments: {}, built: new Map() } }) {
+export function simulatedClient({ environment, url, raw, api, generator = standInGenerator, keep = 2, versions = [pin.generator_version], profile = { environments: {}, built: new Map() } }) {
   const load = async (client, address, limit) => {
     client.loaded.push(address)
     const response = await client.fetch(address, { redirect: 'error' })
@@ -160,7 +167,9 @@ export function simulatedClient({ environment, url, raw, api, generator = standI
       await generator({ work, input: path.join(work, 'input'), output: path.join(work, 'output') })
       const proof = JSON.parse(await readFile(path.join(work, 'output', 'BUILD_NACHWEIS.json'), 'utf8'))
       if (!ROLES.every(role => proof.dateien[`${role}_${reference.game_version}.json`].nutzdaten_sha256 === reference.outputs[role])) throw new Error('OUTPUT')
-      return Object.fromEntries(await Promise.all(ROLES.map(async role => [role, JSON.parse(await readFile(path.join(work, 'output', `${role}_${reference.game_version}.json`), 'utf8'))])))
+      const documents = Object.fromEntries(await Promise.all(ROLES.map(async role => [role, JSON.parse(await readFile(path.join(work, 'output', `${role}_${reference.game_version}.json`), 'utf8'))])))
+      checkContents(documents)
+      return documents
     } finally {
       await rm(work, { recursive: true, force: true })
     }
@@ -184,6 +193,11 @@ export function simulatedClient({ environment, url, raw, api, generator = standI
         const key = canonicalJson(reference)
         if (!profile.built.has(key)) profile.built.set(key, await build(client, reference))
         profile.environments[environment] = { answer, reference, revision, sequence, etag: response.headers.get('etag'), documents: profile.built.get(key) }
+        // Map keeps its order: the active one moves to the end, the oldest go.
+        const documents = profile.built.get(key)
+        profile.built.delete(key)
+        profile.built.set(key, documents)
+        for (const old of [...profile.built.keys()].slice(0, -keep)) profile.built.delete(old)
         return 'TAKEN'
       } catch {
         return 'KEPT'

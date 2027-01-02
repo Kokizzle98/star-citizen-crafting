@@ -7,6 +7,7 @@
 //
 // node scripts/scmdb-publish/catalog-generator.mjs --tool <folder with the pinned files> --version <LIVE version>
 //   --scmdb <git clone> --scunpacked <git clone> --work <new folder>
+//   VECTOR_PYTHON names the interpreter if it is not `python3` (Windows: `python`).
 //   Writes <work>/input (sources, EINGANG.json) and <work>/output (three files, BUILD_NACHWEIS.json).
 
 import { execFileSync, spawnSync } from 'node:child_process'
@@ -75,7 +76,8 @@ export async function collectInput({ scmdb, scunpacked, version, out }) {
 }
 
 /** Runs the pinned generator on a collected input. It reads no network. */
-export async function runGenerator({ tool, pin, work, input = path.join(work, 'input'), output = path.join(work, 'output'), python = 'python3' }) {
+export async function runGenerator({ tool, pin, work, input = path.join(work, 'input'), output = path.join(work, 'output'),
+  python = process.env.VECTOR_PYTHON || (process.platform === 'win32' ? 'python' : 'python3') }) {
   if (!tool) throw new PublicError('CATALOG_GENERATOR_NOT_CONNECTED')
   // Only the pinned files are copied and run; whatever else lies beside them has no effect.
   // The folder below `work` keeps the depth the generator expects.
@@ -87,8 +89,11 @@ export async function runGenerator({ tool, pin, work, input = path.join(work, 'i
     if (sha256(await readFile(path.join(place, name))) !== expected) throw new PublicError('CATALOG_GENERATOR_CHANGED')
   }
   // It gets no environment of this job, so no secret can reach it. Its output may quote data and is not shown.
+  const env = { PATH: process.env.PATH, HOME: work, LANG: 'C.UTF-8' }
+  // Python on Windows does not start without these.
+  if (process.platform === 'win32') for (const name of ['SystemRoot', 'TEMP', 'TMP', 'USERPROFILE']) if (process.env[name]) env[name] = process.env[name]
   const { status } = spawnSync(python, ['-I', '-B', path.join(place, pin.entry), 'build', '--eingang', path.resolve(input), '--ziel', path.resolve(output)],
-    { stdio: 'ignore', cwd: work, timeout: 15 * 60_000, env: { PATH: process.env.PATH, HOME: work, LANG: 'C.UTF-8' } })
+    { stdio: 'ignore', cwd: work, timeout: 15 * 60_000, env })
   if (status !== 0) throw new PublicError('CATALOG_GENERATOR_FAILED')
 }
 

@@ -71,16 +71,21 @@ export async function writeSamples(dir, { tool } = {}) {
     const answer = (reference, activation_seq, revision, change = {}) =>
       ({ ...reference, environment: 'DEVELOP', catalog_revision: `cat1_${String(revision).repeat(32)}`, activation_seq, ...change })
     const steps = []
-    const step = async (name, expected, document, more = {}) => {
-      const file = document && `references/${name}.json`
+    // What has to be active after a step, also when the client calls an unchanged set something else.
+    let active = null
+    const identity = d => ({ game_version: d.game_version, activation_seq: d.activation_seq, catalog_revision: d.catalog_revision, release_id: d.release_id, sources: d.sources, outputs: d.outputs })
+    const add = async (list, prefix, name, expected, document, more = {}) => {
+      const file = document && `references/${prefix}${name}.json`
       if (document) await writeFile(path.join(dir, file), JSON.stringify(document))
-      steps.push({ name, expected, ...(file && { reference: file }), ...more })
+      if (expected === 'TAKEN') active = identity(document)
+      list.push({ name, expected, ...(file && { reference: file }), ...more, active })
     }
+    const step = (...args) => add(steps, '', ...args)
     await step('first', 'TAKEN', answer(first, 1000, 1), { loads: 'all', note: '120 blueprints. Loads eleven files and the two commits.' })
     await step('same', 'UNCHANGED', answer(first, 1000, 1), { loads: 'none', note: '304 for the ETag of step first.' })
-    await step('again', 'TAKEN', answer(first, 1001, 1), { loads: 'none', note: 'A new activation of exactly the same reference: only the number is stored.' })
-    await step('correction', 'TAKEN', answer(corrected, 1002, 1), { loads: 'all', note: 'Same game_version and catalog_revision, new revision of scunpacked: one name corrected. Files with a known checksum need not be loaded again.' })
-    await step('newer', 'TAKEN', answer(newer, 1003, 2), { loads: 'all', note: 'New build: two blueprints more, one gone.' })
+    await step('again', 'TAKEN', answer(first, 1001, 1), { loads: 'none', note: 'A new activation of exactly the same reference: only the number is stored. A client may call it unchanged, as long as `active` fits.' })
+    await step('correction', 'TAKEN', answer(corrected, 1002, 1), { loads: 'changed', note: 'Same game_version and catalog_revision, new revision of scunpacked: one name corrected. Files with a known checksum need not be loaded again.' })
+    await step('newer', 'TAKEN', answer(newer, 1003, 2), { loads: 'changed', note: 'New build: two blueprints more, one gone.' })
     await step('stale', 'KEPT', answer(first, 1000, 1), { loads: 'none', note: 'An old cached answer: lower activation_seq.' })
     await step('contradiction', 'KEPT', answer(first, 1003, 2), { loads: 'none', note: 'The known activation_seq with another reference.' })
     await step('hotfix', 'UNCHANGED', answer(newer, 1003, 2), { loads: 'none', note: 'HOTFIX asks the same address and uses the LIVE catalog.' })
@@ -113,9 +118,37 @@ export async function writeSamples(dir, { tool } = {}) {
       'too-large': [input(3, { bytes: 129 * 1024 * 1024 }), 'Above 128 MiB for one file.'],
       'build-differs': [{ game_version: B }, 'game_version does not fit the paths.'],
     })) await step(name, 'KEPT', answer(offer, 1004, 3, change), { loads: 'none', note: `${note} Refused before the first load.` })
-    await step('way-back', 'TAKEN', answer(first, 1005, 4), { loads: 'none', note: 'Older build with a higher activation_seq: decided by Web. Loads nothing while that catalog is still on the disk.' })
+    await step('way-back', 'TAKEN', answer(first, 1005, 4), { loads: 'missing', note: 'Older build with a higher activation_seq: decided by Web. A client that keeps two built catalogs has dropped this one here and may load what is missing. `active` counts. The sequence way-back-kept shows the case without a load.' })
     // The other environment names the same reference; only what the environment adds differs.
     await writeFile(path.join(dir, 'references/production.json'), JSON.stringify(answer(first, 7, 5, { environment: 'PRODUCTION' })))
+    // Each starts with an empty profile.
+    const sequences = []
+    const sequence = async (name, list) => {
+      const q = { name, steps: [] }
+      for (const args of list) await add(q.steps, `${name}.`, ...args)
+      sequences.push(q)
+    }
+    await sequence('way-back-kept', [
+      ['first', 'TAKEN', answer(first, 1000, 1), { loads: 'all' }],
+      ['newer', 'TAKEN', answer(newer, 1001, 2), { loads: 'changed' }],
+      ['way-back', 'TAKEN', answer(first, 1002, 3), { loads: 'none', note: 'The catalog of step first is still on the disk, so no source is asked.' }],
+    ])
+    const inFirst = (i, change) => ({ inputs: first.inputs.map((e, k) => k === i ? { ...e, ...change } : e) })
+    const known = 'The known number, release_id and catalog_revision with another content. Also after a new start of the app.'
+    const form = 'Not exactly the form of the contract. Refused before the first load.'
+    for (const [name, document, note] of [
+      ['number-reused', answer({ ...corrected, release_id: first.release_id }, 1000, 1), known],
+      ['content-reused', answer(first, 1000, 1, { content_sha256: '0'.repeat(64) }), known],
+      ['source-field-unknown', answer(first, 1001, 1, { sources: { ...first.sources, scmdb: { ...first.sources.scmdb, url: 'x' } } }), form],
+      ['input-field-unknown', answer(first, 1001, 1, inFirst(3, { url: 'x' })), form],
+      ['inputs-reordered', answer(first, 1001, 1, { inputs: first.inputs.toReversed() }), form],
+      ['revision-format', answer(first, 1001, 1, { catalog_revision: 'synthetic' }), form],
+    ]) await sequence(name, [
+      ['first', 'TAKEN', answer(first, 1000, 1), { loads: 'all' }],
+      ['wrong', 'KEPT', document, { loads: 'none', note }],
+      ['right', 'TAKEN', answer(first, 1002, 1), { loads: 'none', note: 'The same content in the right form with a higher number. A client may call it unchanged, as long as `active` fits.' }],
+    ])
+    await writeFile(path.join(dir, 'sequences.json'), `${JSON.stringify(sequences, null, 2)}\n`)
     await writeFile(path.join(dir, 'steps.json'), `${JSON.stringify(steps, null, 2)}\n`)
     return steps
   } finally {
