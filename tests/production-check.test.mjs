@@ -9,7 +9,7 @@ import path from 'node:path'
 import { after, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { checkCatalog } from '../scripts/release/catalog-check.mjs'
-import { AFTER_MERGE, JOBS, check, gitIn, readTriggers } from '../scripts/release/production-check.mjs'
+import { AFTER_MERGE, JOBS, canMatch, check, gitIn, readTriggers } from '../scripts/release/production-check.mjs'
 import { serializeSyncPayload } from '../scripts/scmdb-publish/payload-hash.mjs'
 import { prepareContent } from '../scripts/scmdb-publish/prepare.mjs'
 
@@ -26,7 +26,8 @@ after(() => rm(root, { recursive: true, force: true }))
 const env = { ...process.env, GIT_CONFIG_GLOBAL: path.join(root, 'none'), GIT_CONFIG_NOSYSTEM: '1' }
 for (const who of ['AUTHOR', 'COMMITTER']) Object.assign(env, { [`GIT_${who}_NAME`]: 'Test', [`GIT_${who}_EMAIL`]: 'test@example.invalid' })
 const release = (change = {}) => JSON.stringify({ version: '1.2.0', releasePhase: 'RC', scmdb: { version: '4.10.3-live.1' }, promotion: { productionAllowed: false }, ...change })
-const BASE = { ...workflows, VERSION: '1.2.0\n', 'package.json': '{"version":"1.2.0"}', 'build/release/RELEASE.json': release(), 'database/migrations/a/001_a.sql': '-- a' }
+const SCRIPTS = { 'scripts/check-pages-redirect.mjs': await text('scripts/check-pages-redirect.mjs') }
+const BASE = { ...workflows, ...SCRIPTS, VERSION: '1.2.0\n', 'package.json': '{"version":"1.2.0"}', 'build/release/RELEASE.json': release(), 'database/migrations/a/001_a.sql': '-- a' }
 const NEW = { 'app/page.tsx': 'new', 'tests/a.test.mjs': 'new', 'database/migrations/a/002_b.sql': '-- b', 'database/migrations/a/002_b.rollback.sql': '-- b', 'database/migrations/a/002_b.check.sql': '-- b' }
 
 let count = 0
@@ -69,7 +70,12 @@ const reader = r => {
 }
 const event = (change = {}) => ({ name: 'pull_request', repository: 'o/r', headRepository: 'o/r', baseRef: 'main', headRef: 'develop', ...change })
 const green = Object.fromEntries(JOBS.map(job => [job, { result: 'success' }]))
-const onGitHub = (r, change = {}) => check({ git: reader(r), head: r.head, merge: r.merge, event: event(), jobs: green, ...change })
+/** The review names the good state from outside; a manipulated candidate has another one. */
+const reviewedOf = r => r.git('rev-parse', `${r.head}^{tree}`)
+const run = { repository: 'o/r', pull: 7, id: '4711', attempt: '2' }
+const onGitHub = (r, change = {}) => check({ git: reader(r), head: r.head, merge: r.merge, event: event(), jobs: green, reviewed: reviewedOf(r), run, ...change })
+/** The comparison by hand, with everything given by the person. */
+const byHand = (r, evidence, change = {}) => check({ git: reader(r), base: r.base, head: r.head, reviewed: reviewedOf(r), run, evidence, ...change })
 const stops = (report, reason) => {
   assert.equal(report.result, 'STOPPED')
   assert.match(report.problems.join('\n'), reason)
@@ -79,9 +85,14 @@ test('a good candidate is checked, named exactly and still not approved', async 
   const r = await repository()
   const report = onGitHub(r)
   assert.deepEqual(report.problems, [])
-  assert.deepEqual([report.result, report.approval, report.base, report.head, report.version], ['CHECKED', false, r.base, r.head, '1.2.0'])
+  assert.deepEqual([report.result, report.approval, report.base, report.head, report.version], ['PRECHECKED', false, r.base, r.head, '1.2.0'])
   assert.deepEqual([report.mergeTree, report.databaseTree], [r.git('rev-parse', `${r.merge}^{tree}`), r.git('rev-parse', `${r.merge}:database`)])
   assert.deepEqual(report.startsAfterMerge, AFTER_MERGE)
+  assert.deepEqual([report.reviewedTree, report.workflowsTree], [report.mergeTree, r.git('rev-parse', `${r.merge}:.github/workflows`)])
+  assert.deepEqual(report.run, { repository: 'o/r', pull: '7', id: '4711', attempt: '2' })
+  assert.ok(report.open.some(entry => /tag that their owners can move: .*actions\/deploy-pages@v4/.test(entry)))
+  const final = byHand(r, report)
+  assert.deepEqual([final.result, final.stage, final.approval, final.problems], ['CHECKED', 'FINAL', false, []])
   for (const open of [/^Approval/, /^LIVE catalog/, /^Database: 1 migration/, /^Hosting/, /^GitHub/]) assert.ok(report.open.some(entry => open.test(entry)), String(open))
 })
 
@@ -119,14 +130,71 @@ test('only jobs of this run count, and evidence only for exactly this candidate'
   const r = await repository()
   for (const result of ['failure', 'cancelled', 'skipped']) stops(onGitHub(r, { jobs: { ...green, code: { result } } }), new RegExp(`job code: ${result}`))
   stops(onGitHub(r, { jobs: {} }), /job code: missing/)
-  const local = evidence => check({ git: reader(r), base: r.base, head: r.head, evidence })
   const report = onGitHub(r)
-  assert.equal(local(report).result, 'CHECKED')
-  const withoutJobs = local(undefined)
-  assert.ok(withoutJobs.open.some(entry => /^Build and tests/.test(entry)))
-  for (const wrong of [null, {}, withoutJobs, { ...report, head: r.base }, { ...report, base: r.head }, { ...report, mergeTree: r.head }, { ...report, result: 'STOPPED' }, { ...report, jobs: { ...report.jobs, code: 'failure' } }]) {
-    stops(local(wrong), /evidence does not belong/)
+  const other = { ...report.run, id: '4712' }
+  for (const wrong of [undefined, null, {}, byHand(r, report), { ...report, head: r.base }, { ...report, base: r.head }, { ...report, mergeTree: r.head }, { ...report, reviewedTree: null },
+    { ...report, workflowsTree: r.head }, { ...report, databaseTree: r.head }, { ...report, version: '1.3.0' }, { ...report, result: 'STOPPED' }, { ...report, result: 'CHECKED' }, { ...report, problems: ['x'] },
+    { ...report, jobs: { ...report.jobs, code: 'failure' } }, { ...report, jobs: {} }, { ...report, run: other }, { ...report, run: undefined }]) {
+    stops(byHand(r, wrong), /evidence does not belong/)
   }
+  // The person names the run; the file cannot choose it.
+  for (const change of [{ id: '4712' }, { attempt: '1' }, { pull: 8 }, { repository: 'x/r' }]) stops(byHand(r, report, { run: { ...run, ...change } }), /evidence does not belong/)
+  for (const key of Object.keys(run)) {
+    stops(byHand(r, report, { run: { ...run, [key]: undefined } }), /not all named/)
+    stops(onGitHub(r, { run: { ...run, [key]: '' } }), /not all named/)
+  }
+})
+
+test('only the content that was reviewed passes; the candidate cannot name it itself', async () => {
+  const good = await repository()
+  const reviewed = reviewedOf(good)
+  const report = onGitHub(good)
+  for (const missing of [undefined, '', 'main', reviewed.slice(0, 12)]) {
+    stops(onGitHub(good, { reviewed: missing }), /no reviewed tree was given/)
+    stops(byHand(good, report, { reviewed: missing }), /no reviewed tree was given/)
+  }
+  const pages = '.github/workflows/vector-pages-redirect.yml'
+  for (const [name, body] of Object.entries({
+    [pages]: workflows[pages].replace('contents: read', 'contents: write'),
+    '.github/workflows/vector-calculation-tests.yml': `${workflows['.github/workflows/vector-calculation-tests.yml']}      - run: echo more\n`,
+    'scripts/check-pages-redirect.mjs': `${SCRIPTS['scripts/check-pages-redirect.mjs']}\nconsole.log('more')\n`,
+    'package.json': '{"version":"1.2.0","scripts":{"test:calculation":"node other.mjs","preinstall":"node other.mjs"}}',
+    'package-lock.json': '{}',
+    'tests/b.test.mjs': 'another test is run as well',
+  })) {
+    const r = await repository({ develop: { ...NEW, [name]: body } })
+    stops(onGitHub(r, { reviewed }), /reviewed was [0-9a-f]{40}: this content needs a new review/)
+    assert.equal(onGitHub(r).result, 'PRECHECKED', `${name}: fine again once exactly this content was reviewed`)
+  }
+})
+
+test('a branch that moves while the check runs stops it, and so does half an answer', async () => {
+  const r = await repository()
+  const report = onGitHub(r)
+  const final = git => byHand(r, report, { git })
+  for (const branch of ['main', 'develop']) {
+    for (const go of [git => final(git), git => onGitHub(r, { git })]) {
+      const read = reader(r)
+      const was = branch === 'main' ? r.base : r.head
+      const result = go((...args) => {
+        const answer = read(...args)
+        if (args[0] === 'ls-remote') r.git('push', '-q', '-f', 'origin', `${r.merge}:refs/heads/${branch}`)
+        return answer
+      })
+      r.git('push', '-q', '-f', 'origin', `${was}:refs/heads/${branch}`)
+      stops(result, new RegExp(`^end: ${branch} is at [0-9a-f]{40}`))
+    }
+    stops(final((...args) => args[0] === 'ls-remote' ? reader(r)(...args).split('\n').filter(line => !line.endsWith(`/${branch}`)).join('\n') : reader(r)(...args)), new RegExp(`start: ${branch} is at an unknown commit`))
+  }
+  let asked = 0
+  stops(final((...args) => args[0] === 'merge-tree' && asked++ ? r.head : reader(r)(...args)), /end: the merge tree is another one/)
+  stops(final((...args) => args.includes('--is-shallow-repository') ? 'true' : reader(r)(...args)), /clone is not complete/)
+  // A branch whose name only ends like main does not stand in for it.
+  r.git('push', '-q', 'origin', `${r.base}:refs/heads/x/refs/heads/main`)
+  r.git(`--git-dir=${r.dir}.git`, 'update-ref', '-d', 'refs/heads/main')
+  stops(final(reader(r)), /main is at an unknown commit/)
+  r.git('push', '-q', 'origin', `${r.base}:refs/heads/main`)
+  assert.equal(final(reader(r)).result, 'CHECKED')
 })
 
 test('a switched flag, another phase and mixed versions stop', async () => {
@@ -141,7 +209,12 @@ test('a merge that would start more than the two known workflows stops', async (
   const mirror = await repository({ develop: { ...NEW, 'data/scmdb/latest.json': '{}' } })
   stops(onGitHub(mirror), /would start vector-item-data-audit\.yml/)
   const extra = async source => onGitHub(await repository({ develop: { ...NEW, '.github/workflows/new.yml': source } }))
-  stops(await extra('on:\n  push:\n    branches: [main]\njobs:\n'), /would start new\.yml/)
+  for (const branch of ['main', "'mai+n'", "'ma[i]n'"]) stops(await extra(`on:\n  push:\n    branches: [${branch}]\njobs:\n`), /would start new\.yml/)
+  assert.equal((await extra('on:\n  push:\n    branches: [develop, "release/**"]\njobs:\n')).result, 'PRECHECKED')
+  const named = await repository({ develop: { ...NEW, '.github/workflows/übung.yml': 'on:\n  push:\njobs:\n' } })
+  stops(onGitHub(named), /would start übung\.yml/)
+  const many = await repository({ develop: { ...NEW, 'data/other.txt': 'x' } })
+  stops(onGitHub(many, { git: (...args) => args[0] === 'rev-list' && args[1] === '--count' ? '1001' : reader(many)(...args) }), /would start vector-item-data-audit\.yml/)
   for (const trigger of ['pull_request_target', 'workflow_run', 'deployment_status']) stops(await extra(`on:\n  ${trigger}:\njobs:\n`), new RegExp(`not allowed: ${trigger}`))
   stops(await extra('on:\n  pull_request:\n    types: [closed]\njobs:\n'), /pull_request closed/)
   stops(await extra('on: [push]\njobs:\n'), /unreadable/)
@@ -149,11 +222,25 @@ test('a merge that would start more than the two known workflows stops', async (
 
 test('triggers: what cannot be read for sure counts as started', () => {
   const starts = (push, changed = ['a/b.txt']) => readTriggers(`on:\n  push:\n${push}\njobs:\n`, changed).starts
-  for (const push of ['', '    branches: ["ma*"]', '    branches:\n      - \'main\'', '    branches-ignore: [develop]', '    branches: [main]\n    paths: ["a/**"]', '    branches: main', '    paths: ["**", "!a/**"]']) {
+  for (const push of ['', '    branches: ["ma*"]', '    branches:\n      - \'main\'', '    branches-ignore: [develop]', '    branches: [main]\n    paths: ["a/**"]', '    branches: main', '    branches: [main]\n    paths:\n      - "a/*.md"', '    paths: ["**", "!a/**"]']) {
     assert.equal(starts(push), true, push)
   }
-  for (const push of ['    branches: [develop]', '    branches: [main]\n    paths:\n      - "a/*.md"', '    branches: [main]\n    paths: ["b/**"]']) assert.equal(starts(push), false, push)
+  for (const push of ['    branches: [develop]', '    branches: [main]\n    paths:\n      - "c/*.md"', '    branches: [main]\n    paths: ["b/**"]']) assert.equal(starts(push), false, push)
   assert.equal(starts('    branches: [main]\r\n    paths:\r\n      - "a/**"\r'), true)
+})
+
+test('a filter rules a name out only when that is certain', () => {
+  for (const pattern of ['main', 'mai+n', 'ma[i]n', 'mai?n', 'main?', 'mainx?', 'm**', '*', '!main', '{main}', 'main # comment', '\\x6dain', '&a main', 'main+']) assert.equal(canMatch(pattern, 'main'), true, pattern)
+  for (const pattern of ['develop', 'mai', 'main2', 'Main', 'release/**', 'dev*', 'develop # main']) assert.equal(canMatch(pattern, 'main'), false, pattern)
+  const push = '  push:\n    branches: [develop]\n'
+  assert.equal(readTriggers(`on:\n${push}jobs:\n`, []).starts, false)
+  for (const source of [
+    `"on":\n${push}jobs:\n`, `on:\n${push}on:\n  push:\njobs:\n`, `on:\n${push}"on":\n  push:\njobs:\n`, `on:\n${push}  push:\njobs:\n`, `{on: {push: {}}}`,
+    `on:\n${push}    branches: [main]\njobs:\n`, 'on:\n  push:\n    branches: [develop,\n      main]\njobs:\n', 'on:\n  push:\n    branches: &a [develop]\njobs:\n',
+    'on:\n  push:\n    branches: []\njobs:\n', 'on:\n  push:\n    branches:\njobs:\n', 'on:\n  push:\n    "branches": [develop]\njobs:\n', 'on:\n  push: {branches: [main]}\njobs:\n',
+    `on:\n  #\u2028  push:\n  workflow_dispatch:\njobs:\n`, `on:\n  push:\n    tags: ['v*']\njobs:\n`, `on:\n  push:\n    branches:\n      - develop\n      - *a\njobs:\n`,
+  ]) assert.equal(readTriggers(source, []).starts, true, source)
+  for (const types of ['["clos\\x65d"]', '*a', '[opened, *a]']) assert.ok(readTriggers(`on:\n  pull_request:\n    types: ${types}\njobs:\n`, []).triggers.includes('pull_request closed'), types)
 })
 
 test('the workflow reads only, always runs and publishes nothing', () => {
@@ -161,7 +248,8 @@ test('the workflow reads only, always runs and publishes nothing', () => {
   const on = code.slice(code.indexOf('\non:'), code.indexOf('\npermissions:'))
   assert.match(on, /^\non:\n {2}pull_request:\n {4}branches: \[main\]\n {4}types: \[opened, synchronize, reopened, ready_for_review, edited\]\n$/)
   assert.match(code, /\npermissions:\n {2}contents: read\n\n/)
-  assert.doesNotMatch(code, /secrets|vars\.|: write|environment:|deploy|pull_request_target|continue-on-error|workflow_dispatch|\bgh /i)
+  assert.doesNotMatch(code, /secrets|: write|environment:|deploy|pull_request_target|continue-on-error|workflow_dispatch|\bgh /i)
+  assert.deepEqual(code.match(/\bvars\.\w+/g), ['vars.VECTOR_REVIEWED_TREE'])
   assert.deepEqual([...code.matchAll(/^ {4}uses: \.\/(.*)$/gm)].map(m => m[1]),
     ['release-preflight', 'scmdb-preflight', 'scaffold-check'].map(n => `.github/workflows/vector-${n}.yml`))
   const gate = code.slice(code.indexOf('\n  candidate:'))
@@ -171,7 +259,8 @@ test('the workflow reads only, always runs and publishes nothing', () => {
   for (const name of ['release-preflight', 'scmdb-preflight', 'scaffold-check']) {
     const called = workflows[`.github/workflows/vector-${name}.yml`]
     assert.match(called, /^ {2}workflow_call:$/m)
-    assert.doesNotMatch(called, /secrets\.|: write|github\.event\b/)
+    assert.doesNotMatch(called, /secrets\.|: write|github\.event\b|continue-on-error/)
+    assert.doesNotMatch(called, /^ {4}if:/m, 'a job left out inside would not be noticed')
   }
   // The real workflows: nothing but the two known ones follows a merge that changes code, tests and migrations.
   const changed = ['app/page.tsx', 'tests/a.test.mjs', 'package.json', 'src/calculation/a.js', 'database/migrations/a.sql', '.github/workflows/scmdb-live-publish.yml']
@@ -180,22 +269,31 @@ test('the workflow reads only, always runs and publishes nothing', () => {
 
 test('the command on a pull request: report, exit code, and no write to the repository', async () => {
   const r = await repository()
-  const run = async (headRef, jobs = green) => {
+  const command = async (headRef, jobs = green, more = {}) => {
     const eventFile = `${r.dir}.event.json`
-    await writeFile(eventFile, JSON.stringify({ pull_request: { base: { ref: 'main' }, head: { ref: headRef, sha: r.head, repo: { full_name: 'o/r' } } } }))
+    await writeFile(eventFile, JSON.stringify({ pull_request: { number: 7, base: { ref: 'main' }, head: { ref: headRef, sha: r.head, repo: { full_name: 'o/r' } } } }))
     const out = `${r.dir}.report.json`
     const done = spawnSync(process.execPath, [file('scripts/release/production-check.mjs'), '--out', out], { cwd: r.dir, encoding: 'utf8', env: {
-      ...env, GITHUB_ACTIONS: 'true', GITHUB_EVENT_NAME: 'pull_request', GITHUB_EVENT_PATH: eventFile, GITHUB_REPOSITORY: 'o/r', GITHUB_STEP_SUMMARY: '', JOBS: JSON.stringify(jobs) } })
+      ...env, GITHUB_ACTIONS: 'true', GITHUB_EVENT_NAME: 'pull_request', GITHUB_EVENT_PATH: eventFile, GITHUB_REPOSITORY: 'o/r', GITHUB_STEP_SUMMARY: '', JOBS: JSON.stringify(jobs),
+      GITHUB_RUN_ID: '4711', GITHUB_RUN_ATTEMPT: '2', REVIEWED_TREE: reviewedOf(r), ...more } })
     return { status: done.status, out: done.stdout, report: JSON.parse(await readFile(out, 'utf8')) }
   }
   const before = r.git('for-each-ref')
-  const good = await run('develop')
-  assert.deepEqual([good.status, good.report.result, good.report.approval], [0, 'CHECKED', false])
-  assert.match(good.out, /It is not approved by that, and nothing was published/)
-  const bad = await run('other')
+  const good = await command('develop')
+  assert.deepEqual([good.status, good.report.result, good.report.approval], [0, 'PRECHECKED', false])
+  assert.match(good.out, /final comparison is still missing\. It is not approved by that, and nothing was published/)
+  const bad = await command('other')
   assert.deepEqual([bad.status, bad.report.result], [1, 'STOPPED'])
   assert.match(bad.out, /Do not merge this state/)
-  assert.equal((await run('develop', {})).status, 1)
+  assert.equal((await command('develop', {})).status, 1)
+  const unset = await command('develop', green, { REVIEWED_TREE: '' })
+  assert.deepEqual([unset.status, unset.report.result], [1, 'STOPPED'], 'without the variable the check is red')
+  await writeFile(`${r.dir}.evidence.json`, JSON.stringify(good.report))
+  const final = (change = {}) => spawnSync(process.execPath, [file('scripts/release/production-check.mjs'), ...Object.entries({ base: r.base, head: r.head, tree: reviewedOf(r), repository: 'o/r', pull: '7', run: '4711', attempt: '2', evidence: `${r.dir}.evidence.json`, ...change })
+    .flatMap(([name, value]) => value ? [`--${name}`, value] : [])], { cwd: r.dir, encoding: 'utf8', env: { ...env, GITHUB_ACTIONS: '' } })
+  const done = final()
+  assert.deepEqual([done.status, /\*\*CHECKED\*\*/.test(done.stdout)], [0, true])
+  for (const change of [{ run: '4712' }, { tree: '' }, { tree: r.base }, { base: '' }, { evidence: '' }]) assert.equal(final(change).status, 1, JSON.stringify(change))
   assert.deepEqual([r.git('for-each-ref'), r.git('status', '--porcelain')], [before, ''])
 })
 

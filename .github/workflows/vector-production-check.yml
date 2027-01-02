@@ -4,6 +4,7 @@ name: VECTOR Production Check
 #
 # Checks the merge candidate of the release pull request develop -> main. Reads only:
 # no secret, no write permission, no deployment, no publication. Green is not an approval.
+# Red until the repository variable VECTOR_REVIEWED_TREE names the reviewed merge tree.
 # No path filter and no job condition on purpose: a check that does not run or is skipped
 # would not stop a wrong pull request.
 
@@ -47,6 +48,7 @@ jobs:
       - name: Check the merge candidate
         env:
           JOBS: ${{ toJSON(needs) }}
+          REVIEWED_TREE: ${{ vars.VECTOR_REVIEWED_TREE }}
         run: node scripts/release/production-check.mjs --out production-check/production-check.json
       - uses: actions/upload-artifact@v4
         if: always()
