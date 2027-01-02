@@ -14,14 +14,26 @@ ownership, acquisition windows and every redistribution right.
 
 ## 1. The address
 
-`GET /api/catalog/v1` below `https://develop.vectorverse.app` (DEVELOP) and `https://vectorverse.app` (PRODUCTION). Public, no
-sign-in, no parameter; cookies and tokens are neither needed nor read nor set.
+| Environment | The only address of the catalog |
+|---|---|
+| DEVELOP | `https://catalog-dev.vectorverse.app/api/catalog/v1` |
+| PRODUCTION | `https://vectorverse.app/api/catalog/v1` |
+
+Decided by the owner on 2027-01-02 and permanent. Only `GET`, public, no sign-in, no parameter, no redirect; cookies and tokens are
+neither needed nor read nor set. The address is fixed per environment: it is never derived from the address of the web app, and
+neither environment is a fallback for the other.
+
+Web, sign-in, players and crews of DEVELOP stay at `https://develop.vectorverse.app`, behind the full protection of the preview. That
+is no address of the catalog and does not redirect to one. In front of DEVELOP stands a small read-only worker that is operated
+outside this repository. It asks the same database function as the route of Web, `get_catalog_reference_v1`, holds no data and
+publishes nothing. PRODUCTION is answered by the route `/api/catalog/v1` of Web, which also serves local checks. Both give the same
+bytes and the same `ETag` for the same reference.
 
 | Answer | Meaning |
 |---|---|
 | `200`, `application/json` | The active reference, with a strong `ETag` |
-| `304` | `If-None-Match` names the active one |
-| `503` `{"error":"CATALOG_NOT_AVAILABLE"}`, `Retry-After` | The active catalog of Web has no reference. No older one is shown in its place |
+| `304` | `If-None-Match` names the active one. Another `activation_seq` alone is already another `ETag` |
+| `503` `{"error":"CATALOG_NOT_AVAILABLE"}`, `Retry-After: 900`, `Cache-Control: no-store` | The active catalog of Web has no reference. No older one is shown in its place |
 | anything else, also a `200` that is not JSON | Not an answer. Example: a sign-in page in front of the address |
 
 ## 2. Fields
@@ -136,6 +148,7 @@ Repository variable `SCMDB_CATALOG_REFERENCES`, unset: everything as before. `on
    `scripts/scmdb-publish/generators/catalog-local-v1`, pinned by SHA-256 in `catalog-generator.json`; the run takes them from its own
    checkout, loads no code and needs no further token. A missing file stops it with `CATALOG_GENERATOR_NOT_CONNECTED`, any other
    content with `CATALOG_GENERATOR_CHANGED`, both before the generator starts. The pinned values are never renewed by a run.
-3. The address reachable without a sign-in on DEVELOP. Today the protection of preview deployments answers first.
+3. The worker of section 1 at the address of DEVELOP, released and checked on its own. The protection of the preview stays as it is.
+   It answers only for the `generator_version` it knows, so a new one needs the worker before the first run with it.
 
 The frozen publication contract stays untouched: a reference holds revisions, totals and checksums, as SLP-14 allows for public places.

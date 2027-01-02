@@ -171,7 +171,7 @@ test('the public address: the answer of the database, ETag, and 503 for everythi
   const { catalogReferenceResponse } = await import(await loadTsModule(new URL('../', import.meta.url), 'lib/catalog/reference.ts'))
   const answer = { ...(await build()), environment: 'DEVELOP', catalog_revision: `cat1_${'1'.repeat(32)}`, activation_seq: 5 }
   const config = { url: 'https://db.example.invalid', key: 'publishable' }
-  const ask = (reply, headers = {}) => catalogReferenceResponse(new Request('https://web.example.invalid/api/catalog/v1', { headers: { cookie: 'session=secret', ...headers } }), config,
+  const ask = (reply, headers = {}) => catalogReferenceResponse(new Request('https://vectorverse.app/api/catalog/v1', { headers: { cookie: 'session=secret', ...headers } }), config,
     async (url, init) => {
       assert.equal(url, 'https://db.example.invalid/rest/v1/rpc/get_catalog_reference_v1')
       assert.deepEqual(Object.keys(init.headers), ['apikey', 'content-type'], 'nothing of the caller goes on')
@@ -182,12 +182,25 @@ test('the public address: the answer of the database, ETag, and 503 for everythi
   assert.match(ok.headers.get('content-type'), /^application\/json/)
   const etag = ok.headers.get('etag')
   for (const header of [etag, `W/${etag}`, `"x", ${etag}`]) assert.equal((await ask(() => Response.json(answer), { 'if-none-match': header })).status, 304)
-  assert.equal((await ask(() => Response.json({ ...answer, activation_seq: 6 }), { 'if-none-match': etag })).status, 200)
+  const unchanged = await ask(() => Response.json(answer), { 'if-none-match': etag })
+  assert.deepEqual([await unchanged.text(), unchanged.headers.get('etag')], ['', etag])
+  // Only the number of the activation differs: a new answer under a new ETag.
+  const next = await ask(() => Response.json({ ...answer, activation_seq: 6 }), { 'if-none-match': etag })
+  assert.deepEqual([next.status, (await next.json()).activation_seq, next.headers.get('etag') === etag], [200, 6, false])
   for (const reply of [() => Response.json(null), () => Response.json({ code: 'PGRST202' }, { status: 404 }), () => new Response('<html>'),
     () => { throw new TypeError('down') }, () => Response.json({ ...answer, extra: 'x' })]) {
     const response = await ask(reply)
-    assert.deepEqual([response.status, await response.json(), response.headers.get('cache-control')], [503, { error: 'CATALOG_NOT_AVAILABLE' }, 'no-store'])
+    assert.deepEqual([response.status, await response.json(), response.headers.get('cache-control'), response.headers.get('retry-after')],
+      [503, { error: 'CATALOG_NOT_AVAILABLE' }, 'no-store', '900'])
   }
+})
+
+test('the contract names one address per environment, and the protected preview is none of them', async () => {
+  const text = await readFile(new URL('../docs/proposed/CATALOG_REFERENCE_V3.md', import.meta.url), 'utf8')
+  assert.deepEqual(Object.fromEntries([...text.matchAll(/^\| (DEVELOP|PRODUCTION) \| `(https:[^`]+)` \|\r?$/gm)].map(m => [m[1], m[2]])), {
+    DEVELOP: 'https://catalog-dev.vectorverse.app/api/catalog/v1', PRODUCTION: 'https://vectorverse.app/api/catalog/v1',
+  })
+  assert.doesNotMatch(text, /develop\.vectorverse\.app\/api/)
 })
 
 test('the session of the web app is never touched at the public address', async () => {

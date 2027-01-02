@@ -19,7 +19,7 @@ node tests\integration\catalog-reference\serve.mjs 8787 <samples>
 On Linux and macOS the same with `/` and without `VECTOR_PYTHON`. Whoever gets finished samples needs only Node:
 `node serve.mjs 8787 samples` in the unpacked folder. Ctrl+C ends the server.
 
-Settings of the desktop, in a fresh user folder:
+Settings of the desktop, in a fresh user folder. They replace the fixed addresses of section 1 of the contract for this check only:
 
 | Setting | Value |
 |---|---|
