@@ -309,7 +309,8 @@ run with the repository variable `SCMDB_CATALOG_REFERENCES`.
 
 The same three files serve DEVELOP and PRODUCTION; each database needs its own approval, DEVELOP first. On PRODUCTION 013 comes after the
 package of release 01 and after its status was `NEW`: with 013 on top that status file answers `UNCLEAR`, because it
-knows only its own thirteen files. Its complete way back also needs 013 taken back first.
+knows only its own thirteen files. Its complete way back also needs 013 taken back first, and with stored references or a
+publication the steps in `database/packages/release-01-production/README.md`, "After the first catalog reference or publication".
 
 - **Target:** `SELECT target FROM private.scmdb_publisher;` names the database, if the token is entered. Compare it with the approval.
 - **Before:** run `013_catalog_reference_v1.check.sql` (reads only). It must answer `BEFORE_013`, or `BACK_WITH_REFERENCES` after a
