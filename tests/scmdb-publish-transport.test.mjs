@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
-import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { appendFile, cp, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import http from 'node:http'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -15,6 +15,7 @@ import { open, seal } from '../scripts/scmdb-publish/package.mjs'
 import { serializeSyncPayload } from '../scripts/scmdb-publish/payload-hash.mjs'
 import { DATABASE_CODES, PublicError, publicMessage, SOURCE_CODES } from '../scripts/scmdb-publish/public-message.mjs'
 import { checkedOrigin, createClient, Refused } from '../scripts/scmdb-publish/publish.mjs'
+import { commit, label, pin, sourceFiles } from './catalog-reference-fixture.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const works = command => spawnSync(command[0], command.slice(1), { stdio: 'ignore' }).status === 0
@@ -37,8 +38,8 @@ const git = (dir, ...args) => {
   return stdout.trim()
 }
 
-/** A repository like SCMDB_DATA with a handful of rows and two commits. */
-async function sourceRepository(name, edit = () => {}) {
+/** A repository like SCMDB_DATA with a handful of rows, and `more` blueprints without a reward, and two commits. */
+async function sourceRepository(name, edit = () => {}, more = 0) {
   const dir = path.join(work, name)
   const data = path.join(dir, 'data')
   await mkdir(data, { recursive: true })
@@ -51,6 +52,7 @@ async function sourceRepository(name, edit = () => {}) {
   const pool = contract.blueprintRewards[0].blueprintPool
   const rows = merged.blueprintPools[pool].blueprints
   const guids = new Set(rows.map(r => r.blueprintRecord))
+  for (const b of blueprints.blueprints.filter(b => !guids.has(b.guid)).slice(0, more)) guids.add(b.guid)
   contract.debugName = `${MARK} contract`
   merged.blueprintPools[pool].name = `${MARK} pool`
   rows.forEach((r, i) => { r.name = `${MARK} product ${i}` })
@@ -82,10 +84,11 @@ async function target(name) {
     db.tokens.add(req.headers['x-vector-publish-token'])
     const args = JSON.parse(body)
     const send = (status, answer) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(answer))
-    if (call === 'publish_scmdb_live_v1') {
+    if (call === 'get_catalog_reference_v1') return send(200, db.published?.p_reference ? { ...db.published.p_reference, environment: name, catalog_revision: `cat1_${'1'.repeat(32)}`, activation_seq: 1 } : null)
+    if (call === 'publish_scmdb_live_v1' || call === 'publish_catalog_reference_v1') {
       if (db.refuse) return send(400, typeof db.refuse === 'string' ? { code: '22023', message: db.refuse } : db.refuse)
       db.published = args
-      return send(200, { result: 'PUBLISHED', publication_id: 1, version: JSON.parse(args.p_content).catalog.p_version })
+      return send(200, { result: 'PUBLISHED', publication_id: 1, version: JSON.parse(args.p_content).catalog.p_version, ...(args.p_reference && { reference_result: 'PUBLISHED', activation_seq: 1 }) })
     }
     send(200, { target: name, version: db.published && VERSION, publication_id: db.published && 1, operation_id: db.published?.p_operation_id ?? null,
       content: args.p_with_content && db.published ? JSON.parse(db.published.p_content) : null })
@@ -136,9 +139,11 @@ const jobs = Object.fromEntries(lines.slice(lines.indexOf('\njobs:\n') + 7).spli
   return [name, { ...map(head, 4), steps: steps.split(/^ {6}- /m).filter(s => s.trim()).map(s => map(' '.repeat(8) + s, 8)) }]
 }))
 
-async function github({ targets, repository = source, second = repository, secrets = {}, vars = {}, between = {} } = {}) {
+/** `checkout`: the folder that stands for the checked out repository. */
+async function github({ targets, repository = source, second = repository, secrets = {}, vars = {}, between = {}, checkout = root } = {}) {
   const run = { log: '', summary: '', artifacts: {}, results: {} }
   const home = await mkdtemp(path.join(work, 'run-'))
+  run.home = home
   const context = {
     github: { ref: 'refs/heads/develop', event_name: 'schedule' }, inputs: {}, needs: {},
     vars: { SCMDB_LIVE_PUBLISH_TARGETS: targets, SCMDB_PACKAGE_CERT_DEVELOP: keys.DEVELOP.crt, SCMDB_PACKAGE_CERT_PRODUCTION: keys.PRODUCTION.crt, ...vars },
@@ -171,8 +176,8 @@ async function github({ targets, repository = source, second = repository, secre
       const outputs = {}
       if (step.uses === 'actions/checkout@v4') {
         // The publishing jobs get only what they check out: no npm package is there.
-        if (step.with['sparse-checkout']) await cp(path.join(root, step.with['sparse-checkout']), path.join(place, step.with['sparse-checkout']), { recursive: true })
-        else cwd = root
+        if (step.with['sparse-checkout']) await cp(path.join(checkout, step.with['sparse-checkout']), path.join(place, step.with['sparse-checkout']), { recursive: true })
+        else cwd = checkout
       } else if (step.uses === 'actions/upload-artifact@v4') {
         const file = text(step.with.path)
         run.artifacts[step.with.name] = { name: path.basename(file), bytes: await readFile(file) }
@@ -184,7 +189,7 @@ async function github({ targets, repository = source, second = repository, secre
         await Promise.all([output, summary].map(f => writeFile(f, '')))
         const env = Object.fromEntries(Object.entries(step.env ?? {}).map(([k, v]) => [k, text(v)]))
         const child = spawn('bash', ['--noprofile', '--norc', '-c', step.run], { cwd, env: {
-          PATH: `${bin}${path.delimiter}${process.env.PATH}`, HOME: home, RUNNER_TEMP: temp, GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: summary,
+          PATH: `${bin}${path.delimiter}${process.env.PATH}`, HOME: home, RUNNER_TEMP: temp, GITHUB_WORKSPACE: cwd, GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: summary,
           GIT_CONFIG_COUNT: '2', GIT_CONFIG_KEY_1: `url.${pathToFileURL(second)}.insteadOf`,
           GIT_CONFIG_VALUE_1: 'https://github.com/StarCitizenWiki/scunpacked-data.git', GIT_CONFIG_KEY_0: `url.${pathToFileURL(repository)}.insteadOf`,
           GIT_CONFIG_VALUE_0: 'https://github.com/KrovaxCode/SCMDB_DATA.git', ...env } })
@@ -406,21 +411,99 @@ test('the reference for the desktop travels inside the encrypted content, and a 
   assert.deepEqual(JSON.parse(await readFile(path.join(work, 'opened-with', 'reference.json'), 'utf8')), reference)
 })
 
-test('with the switch for the desktop reference nothing is published without the second source or the generator', { skip: skipRun }, async () => {
-  const on = { SCMDB_CATALOG_REFERENCES: 'on' }
-  const second = path.join(work, 'second-source')
-  git(work, 'init', '-q', '-b', 'main', second)
-  const files = ['ships', 'items', 'blueprints', 'labels', 'resources/commodities', 'resources/resources', 'resources/locations', 'resources/commodity_trade_locations']
-  await mkdir(path.join(second, 'resources'))
-  for (const file of files) await writeFile(path.join(second, `${file}.json`), '[]')
-  git(second, 'add', '.')
-  const [number, build] = VERSION.split('-live.')
-  for (const [message, code] of [[`${number}-PTU.${build}`, /CATALOG_SOURCE_NOT_READY: scunpacked has no commit for this LIVE build/], [`${number}-LIVE.${build}`, /CATALOG_GENERATOR_NOT_CONNECTED/]]) {
-    git(second, 'commit', '-q', '--allow-empty', '-m', message)
+// --- with the switch for the desktop reference: the real generator of the repository on invented sources ---
+
+const on = { SCMDB_CATALOG_REFERENCES: 'on' }
+const skipGenerator = skipRun || (!works(['python3', '--version']) && 'python3 is not available')
+const [number, build] = VERSION.split('-live.')
+let sources
+/** Both sources for one build with enough blueprints, and the second one also in a state without this build. */
+async function bothSources() {
+  sources ??= (async () => {
+    const repository = await sourceRepository('large', undefined, 120)
+    const blueprints = JSON.parse(await readFile(path.join(repository, 'data', `crafting_blueprints-${VERSION}.json`), 'utf8'))
+    const files = sourceFiles({ catalog: { p_version: VERSION, p_rewards: [] }, fabricator: { blueprints } }, { edit: label(`${MARK} place`) })
+    const [second, early] = ['second', 'second-early'].map(name => path.join(work, name))
+    await commit(early, 'scunpacked', files, `${number}-PTU.${build}`, '2027-01-01T00:00:00Z')
+    await commit(second, 'scunpacked', files, `${number}-LIVE.${build}`, '2027-01-01T00:00:00Z')
+    return { repository, second, early }
+  })()
+  return sources
+}
+/** A copy of what the first job needs of the repository. `edit` gets the folder of the generator. */
+async function checkoutCopy(name, edit) {
+  const checkout = path.join(work, `checkout-${name}`)
+  for (const part of ['scripts', 'lib', 'package.json', 'tsconfig.json']) await cp(path.join(root, part), path.join(checkout, part), { recursive: true })
+  await symlink(path.join(root, 'node_modules'), path.join(checkout, 'node_modules'))
+  await edit(path.join(checkout, 'scripts', 'scmdb-publish', 'generators', pin.generator_version))
+  return checkout
+}
+
+test('the reference with the real generator: off, prepared only, DEVELOP, and both targets with the same one', { skip: skipGenerator }, async () => {
+  const { repository, second } = await bothSources()
+  for (const [targets, vars, expected] of [
+    ['develop', {}, ['success', 'success', 'skipped']], [undefined, on, ['success', 'skipped', 'skipped']],
+    ['develop', on, ['success', 'success', 'skipped']], ['develop,production', on, ['success', 'success', 'success']],
+  ]) {
     reset()
-    const run = await github({ targets: 'develop,production', second, vars: on })
+    const run = await github({ targets, repository, second, vars })
+    const what = `${targets} ${JSON.stringify(vars)}`
+    assert.deepEqual(results(run), expected, `${what}\n${run.log}`)
+    const content = path.join(run.home, 'prepare', 'temp', 'content')
+    assert.equal((await readdir(content)).includes('reference.json'), vars === on, what)
+    // github() has looked for readable content in log, summary and artifacts; here, that only the package is one.
+    assert.deepEqual(Object.keys(run.artifacts), targets ? ['scmdb-live-encrypted'] : [], what)
+    if (vars !== on) { assert.equal(servers.DEVELOP.published.p_reference, undefined); continue }
+    const made = JSON.parse(await readFile(path.join(content, 'reference.json'), 'utf8')).reference
+    assert.deepEqual([made.game_version, made.generator_version, made.inputs.length], [VERSION, pin.generator_version, 11])
+    assert.match(run.log, /The generator has finished/)
+    const got = ['DEVELOP', 'PRODUCTION'].filter((_, i) => expected[i + 1] === 'success')
+    for (const name of got) assert.deepEqual(servers[name].published.p_reference, made, `${what} ${name}`)
+    for (const name of ['DEVELOP', 'PRODUCTION'].filter(n => !got.includes(n))) assert.deepEqual(servers[name].requests, [], `${what} ${name}`)
+    // The built catalogs stay with the first job.
+    for (const job of ['develop', 'production']) {
+      assert.ok(!(await readdir(path.join(run.home, job), { recursive: true }).catch(() => [])).some(name => /catalog-work|location_names_/.test(name)), what)
+    }
+  }
+})
+
+test('the reference: a refused or missing target gets no part of it', { skip: skipGenerator }, async () => {
+  const { repository, second } = await bothSources()
+  const both = { targets: 'develop,production', repository, second }
+  reset()
+  // The database proposal is not applied there.
+  servers.DEVELOP.refuse = { code: 'PGRST202', message: MARK }
+  const refused = await github({ ...both, vars: on })
+  assert.deepEqual(results(refused), ['success', 'failure', 'skipped'])
+  assert.match(refused.summary, /FAILED: publish_catalog_reference_v1: PGRST202\n/)
+  assert.deepEqual([servers.DEVELOP.published, servers.DEVELOP.requests.includes('publish_scmdb_live_v1'), servers.PRODUCTION.requests], [null, false, []])
+  reset()
+  const missing = await github({ ...both, vars: { ...on, SCMDB_PACKAGE_CERT_PRODUCTION: undefined } })
+  assert.deepEqual([results(missing), missing.artifacts, servers.DEVELOP.requests, servers.PRODUCTION.requests], [['failure', 'skipped', 'skipped'], {}, [], []])
+})
+
+test('the reference: without the second source or the exact generator nothing is published', { skip: skipGenerator }, async () => {
+  const { repository, second, early } = await bothSources()
+  const names = Object.keys(pin.files)
+  const changed = (name, edit) => checkoutCopy(name, folder => edit(path.join(folder, names[1])))
+  for (const [code, options] of [
+    [/CATALOG_SOURCE_NOT_READY: scunpacked has no commit for this LIVE build/, { second: early }],
+    [/CATALOG_GENERATOR_NOT_CONNECTED/, { checkout: await changed('missing', file => rm(file)) }],
+    [/CATALOG_GENERATOR_NOT_CONNECTED/, { checkout: await checkoutCopy('none', folder => rm(folder, { recursive: true })) }],
+    [/CATALOG_GENERATOR_CHANGED/, { checkout: await changed('changed', file => appendFile(file, '\n')) }],
+    [/CATALOG_GENERATOR_CHANGED/, { checkout: await changed('crlf', async file => writeFile(file, (await readFile(file, 'utf8')).replaceAll('\n', '\r\n'))) }],
+  ]) {
+    reset()
+    const run = await github({ targets: 'develop,production', repository, second, vars: on, ...options })
     assert.deepEqual(results(run), ['failure', 'skipped', 'skipped'])
     assert.match(run.log, code)
-    assert.deepEqual([run.artifacts, servers.DEVELOP.requests], [{}, []])
+    assert.deepEqual([run.artifacts, servers.DEVELOP.requests, servers.PRODUCTION.requests], [{}, [], []])
+    // Stopped before the generator was started.
+    const built = await readdir(path.join(run.home, 'prepare', 'temp', 'catalog-work')).catch(() => [])
+    assert.ok(!built.includes('output'), String(built))
   }
+  // An unknown further file beside the pinned ones is not run.
+  reset()
+  const extra = await checkoutCopy('extra', folder => writeFile(path.join(folder, 'json.py'), 'raise SystemExit(1)\n'))
+  assert.deepEqual(results(await github({ targets: 'develop', repository, second, vars: on, checkout: extra })), ['success', 'success', 'skipped'])
 })

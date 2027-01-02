@@ -2,8 +2,8 @@
 // One private reference build of the desktop catalog (docs/proposed/CATALOG_REFERENCE_V3.md).
 // It picks the revisions of the two public sources that belong to one LIVE build, reads
 // exactly the files a client reads, and runs the generator of the desktop project in one
-// fixed version. That code is not in this repository; only the SHA-256 of its files is
-// (catalog-generator.json). Nothing that is built here leaves the machine.
+// fixed version: generators/<generator_version>, unchanged files of that project, checked
+// against the SHA-256 in catalog-generator.json. Nothing that is built here leaves the machine.
 //
 // node scripts/scmdb-publish/catalog-generator.mjs --tool <folder with the pinned files> --version <LIVE version>
 //   --scmdb <git clone> --scunpacked <git clone> --work <new folder>
@@ -80,8 +80,7 @@ export async function runGenerator({ tool, pin, work, input = path.join(work, 'i
   python = process.env.VECTOR_PYTHON || (process.platform === 'win32' ? 'python' : 'python3') }) {
   if (!tool) throw new PublicError('CATALOG_GENERATOR_NOT_CONNECTED')
   // Only the pinned files are copied and run; whatever else lies beside them has no effect.
-  // The folder below `work` keeps the depth the generator expects.
-  const place = path.join(work, 'tool', 'generator', 'current')
+  const place = path.join(work, 'tool')
   await mkdir(place, { recursive: true })
   for (const [name, expected] of Object.entries(pin.files)) {
     if (path.basename(name) !== name) throw new PublicError('CATALOG_GENERATOR_INPUT_INVALID')

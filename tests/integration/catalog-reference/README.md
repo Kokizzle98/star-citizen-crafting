@@ -8,12 +8,11 @@ Contract: `docs/proposed/CATALOG_REFERENCE_V3.md`.
 
 ## Windows (PowerShell, in the root of the repository)
 
-Needs Node 24, Git and Python 3.12 or newer. `<generator>` is the folder with the four pinned files of
-`scripts/scmdb-publish/catalog-generator.json`, `<samples>` a new folder outside the repository.
+Needs Node 24, Git and Python 3.12 or newer. `<samples>` is a new folder outside the repository.
 
 ```powershell
 $env:VECTOR_PYTHON = (Get-Command python).Source   # or the full path of the python.exe to use
-node tests\integration\catalog-reference\samples.mjs <samples> --tool <generator>
+node tests\integration\catalog-reference\samples.mjs <samples> --tool scripts\scmdb-publish\generators\catalog-local-v1
 node tests\integration\catalog-reference\serve.mjs 8787 <samples>
 ```
 

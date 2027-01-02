@@ -2,7 +2,7 @@
 // public address and the samples for the desktop project. Generator and desktop are stand-ins.
 
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { after, test } from 'node:test'
@@ -218,6 +218,18 @@ a = a.parse_args(); z = pathlib.Path(a.ziel); z.mkdir()
   await assert.rejects(call(), /CATALOG_GENERATOR_CHANGED/)
   await assert.rejects(call({ pin }), /CATALOG_GENERATOR_NOT_CONNECTED/)
   await assert.rejects(call({ tool: undefined }), /CATALOG_GENERATOR_NOT_CONNECTED/)
+})
+
+test('the generator in the repository is exactly the pinned one and keeps its bytes on every system', async () => {
+  const folder = `scripts/scmdb-publish/generators/${pin.generator_version}`
+  const at = name => new URL(`../${folder}/${name}`, import.meta.url)
+  assert.deepEqual((await readdir(at(''))).sort(), Object.keys(pin.files).sort())
+  for (const [name, expected] of Object.entries(pin.files)) {
+    const bytes = await readFile(at(name))
+    assert.equal(sha256(bytes), expected, name)
+    assert.ok(!bytes.includes('\r'), name)
+  }
+  assert.match(await readFile(new URL('../.gitattributes', import.meta.url), 'utf8'), new RegExp(`^${folder}/\\*\\.py text eol=lf\\r?$`, 'm'))
 })
 
 test('a reference with anything unknown is invalid', async () => {

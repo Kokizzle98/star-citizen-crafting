@@ -1,8 +1,8 @@
 // KATALOG-01 R3, the side of Web, on PostgreSQL 17 with safeupdate and PostgREST: two isolated
 // databases as DEVELOP and PRODUCTION, the commands of the workflow and the code of the public
 // address. Programs as in ../blueprint-sync/README.md. Desktop and sources are simulated. The
-// generator is the stand-in; with VECTOR_CATALOG_TOOL (folder with the pinned files) the real one
-// runs as well, on invented sources.
+// generator is the stand-in; one test runs the real one on invented sources, from the repository or
+// from the folder in VECTOR_CATALOG_TOOL.
 
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
@@ -136,8 +136,8 @@ test('the complete real LIVE content of the mirror: one reference for both targe
   assert.equal(await production.public(), null)
 })
 
-test('the commands of the workflow with the real generator and invented sources', { skip: !process.env.VECTOR_CATALOG_TOOL && 'VECTOR_CATALOG_TOOL is not set' }, async () => {
-  const tool = path.resolve(process.env.VECTOR_CATALOG_TOOL)
+test('the commands of the workflow with the real generator and invented sources', async () => {
+  const tool = path.resolve(process.env.VECTOR_CATALOG_TOOL || fileURLToPath(new URL(`scripts/scmdb-publish/generators/${pin.generator_version}`, root)))
   const content = syntheticContent('900.0.0-live.9000001')
   const files = sourceFiles(content)
   const work = path.join(workFolder, 'real-tool')

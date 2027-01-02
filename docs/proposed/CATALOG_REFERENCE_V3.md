@@ -132,10 +132,10 @@ function shows them today.
 Repository variable `SCMDB_CATALOG_REFERENCES`, unset: everything as before. `on` needs, in this order:
 
 1. Independent review of the proposal, a number, and the approval per database.
-2. The generator reachable for the run. Its code is not here; `catalog-generator.json` pins the SHA-256 of its four files. Proposal:
-   the owner releases exactly the four files of the installer, in a folder of this repository. A run then needs no private machine
-   and no further token. Until then the step stops with `CATALOG_GENERATOR_NOT_CONNECTED`; on a machine that has the files,
-   `--tool <folder>` is enough.
+2. The owner's release of the four generator files for this public repository. They are the unchanged files of the installer, in
+   `scripts/scmdb-publish/generators/catalog-local-v1`, pinned by SHA-256 in `catalog-generator.json`; the run takes them from its own
+   checkout, loads no code and needs no further token. A missing file stops it with `CATALOG_GENERATOR_NOT_CONNECTED`, any other
+   content with `CATALOG_GENERATOR_CHANGED`, both before the generator starts. The pinned values are never renewed by a run.
 3. The address reachable without a sign-in on DEVELOP. Today the protection of preview deployments answers first.
 
 The frozen publication contract stays untouched: a reference holds revisions, totals and checksums, as SLP-14 allows for public places.
