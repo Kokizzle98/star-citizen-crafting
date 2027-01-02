@@ -1,11 +1,15 @@
--- PROPOSAL, not a migration (KATALOG-01 R3): which public sources and check values
--- belong to the active LIVE catalog, so that the desktop can build the same catalog
--- itself. It holds no game data.
+-- Which public sources and check values belong to the active LIVE catalog, so that
+-- the desktop can build the same catalog itself (KATALOG-01 R3). It holds no game data.
 --
--- Applied nowhere and part of no package. Before a use it needs a number below
--- database/migrations/, an independent review and the approval of
--- docs/frozen/DB_ENVIRONMENT_GOVERNANCE_V1_3.md for each database.
--- Rules: docs/proposed/CATALOG_REFERENCE_V3.md. Needs blueprints/006, 007 and 008.
+-- Repository migration only. It is not applied to any database by this file's
+-- presence; every hosted database needs the approval of
+-- docs/frozen/DB_ENVIRONMENT_GOVERNANCE_V1_3.md.
+-- Rules: docs/proposed/CATALOG_REFERENCE_V3.md. Needs 006, 007 and 008, nothing else;
+-- 009 to 012 may be there or not. The same file for DEVELOP and PRODUCTION.
+--
+-- It adds two private tables, seven functions and one trigger on
+-- private.scmdb_publications. No row, right or function of an earlier migration
+-- changes. Applied alone it only answers that there is no reference.
 --
 -- Why in the database: what is active is decided here and nowhere else, and
 -- catalog_revision cannot be read without a desktop session. Written in the
@@ -21,29 +25,37 @@ DO $$
 DECLARE
   v text;
 BEGIN
-  IF to_regclass('private.catalog_references') IS NOT NULL THEN
+  IF EXISTS (SELECT 1 FROM pg_catalog.pg_proc p WHERE p.pronamespace IN ('public'::regnamespace, 'private'::regnamespace)
+    AND p.proname IN ('catalog_reference_valid', 'catalog_reference_current', 'catalog_reference_activate', 'catalog_reference_follow',
+      'get_catalog_reference_v1', 'publish_catalog_reference_v1', 'withdraw_catalog_reference_v1')) THEN
     RAISE EXCEPTION 'CATALOG_REFERENCE_ALREADY_APPLIED';
   END IF;
+  -- Exactly the reviewed functions of 006, 007 and 008 behind it; line ends do not matter.
   SELECT string_agg(f.signature, ', ') INTO v FROM (VALUES
-      ('private.scmdb_publisher_check()'),
-      ('private.scmdb_publication_lock()'),
-      ('private.scmdb_active_publication()'),
-      ('private.blueprint_catalog_revision(public.scmdb_blueprint_datasets)'),
-      ('public.publish_scmdb_live_v1(text, text, text, timestamptz, text[], uuid, boolean)'),
-      ('public.restore_scmdb_live_v1(bigint, uuid, text)')
-    ) AS f(signature)
-  WHERE to_regprocedure(f.signature) IS NULL;
+      ('private.scmdb_publisher_check()', 'ce927af48a6aaec60b3791c581c02a59'),
+      ('private.scmdb_publication_lock()', 'f88c41e1f55c228fa60f2244ef321968'),
+      ('private.scmdb_active_publication()', '73987cfa4cdd8428ab3423b666b52a00'),
+      ('private.scmdb_activate(jsonb)', '1c083083a6d9558b7187d1343598a92a'),
+      ('private.blueprint_catalog_revision(public.scmdb_blueprint_datasets)', '378067825527eb22926e54205ab53197'),
+      ('public.publish_scmdb_live_v1(text, text, text, timestamptz, text[], uuid, boolean)', '5289e2d9964891438e4a0f763b36659a'),
+      ('public.restore_scmdb_live_v1(bigint, uuid, text)', '3656b0df1d4f893ca0f2b0810922c680')
+    ) AS f(signature, source)
+  LEFT JOIN pg_catalog.pg_proc p ON p.oid = to_regprocedure(f.signature)
+  WHERE p.oid IS NULL OR md5(replace(p.prosrc, E'\r', '')) <> f.source;
   IF v IS NOT NULL THEN
-    RAISE EXCEPTION 'CATALOG_REFERENCE_PRECONDITION_FAILED: missing %', v;
+    RAISE EXCEPTION 'CATALOG_REFERENCE_PRECONDITION_FAILED: missing or changed: %', v;
   END IF;
 END;
 $$;
 
+-- Both tables may be there already, without any function: the way back keeps what was
+-- stored. Their structure is compared below.
+--
 -- Every change of what clients see is one row; the newest counts, and only while
 -- the catalog is still exactly the one it was written for. `activation_seq` only ever
 -- grows, also over a way back and, because it follows the clock, over a reset or
 -- restored backup. So a client can tell an old cached answer from a real way back.
-CREATE TABLE private.catalog_references (
+CREATE TABLE IF NOT EXISTS private.catalog_references (
   activation_seq bigint PRIMARY KEY,
   release_id text NOT NULL CHECK (release_id ~ '^rel1_[0-9a-f]{64}$'),
   reference jsonb NOT NULL,
@@ -63,12 +75,47 @@ CREATE TABLE private.catalog_references (
 ALTER TABLE private.catalog_references ENABLE ROW LEVEL SECURITY;
 
 -- The newest accepted revision of the second source, as 006 keeps that of SCMDB_DATA.
-CREATE TABLE private.catalog_source_head (
+CREATE TABLE IF NOT EXISTS private.catalog_source_head (
   singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
   revision text NOT NULL CHECK (revision ~ '^[0-9a-f]{40}$')
 );
 ALTER TABLE private.catalog_source_head ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON private.catalog_references, private.catalog_source_head FROM PUBLIC, anon, authenticated, service_role;
+
+DO $$
+BEGIN
+  IF (SELECT pg_catalog.md5(pg_catalog.string_agg(x.line, E'\n' ORDER BY x.line COLLATE "C")) FROM (
+      SELECT pg_catalog.format('%s.%s %s %s %s %s', c.relname, a.attname, pg_catalog.format_type(a.atttypid, a.atttypmod), a.attnotnull,
+        pg_catalog.pg_get_expr(e.adbin, e.adrelid), a.attidentity::text || a.attgenerated::text) AS line
+      FROM pg_catalog.pg_class c JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+      LEFT JOIN pg_catalog.pg_attrdef e ON e.adrelid = c.oid AND e.adnum = a.attnum
+      WHERE c.relnamespace = 'private'::pg_catalog.regnamespace AND c.relkind = 'r' AND c.relname IN ('catalog_references', 'catalog_source_head')
+      UNION ALL
+      SELECT pg_catalog.format('%s %s', c.relname, pg_catalog.pg_get_constraintdef(k.oid))
+      FROM pg_catalog.pg_class c JOIN pg_catalog.pg_constraint k ON k.conrelid = c.oid AND k.contype <> 'n'
+      WHERE c.relnamespace = 'private'::pg_catalog.regnamespace AND c.relname IN ('catalog_references', 'catalog_source_head')
+      UNION ALL
+      SELECT pg_catalog.format('%s %s %s', c.relname, c.relrowsecurity, c.relforcerowsecurity) FROM pg_catalog.pg_class c
+      WHERE c.relnamespace = 'private'::pg_catalog.regnamespace AND c.relname IN ('catalog_references', 'catalog_source_head')
+      UNION ALL
+      SELECT pg_catalog.format('%s %s', t.tgrelid::pg_catalog.regclass, t.tgname) FROM pg_catalog.pg_trigger t
+      JOIN pg_catalog.pg_class c ON c.oid = t.tgrelid
+      WHERE c.relnamespace = 'private'::pg_catalog.regnamespace AND c.relname IN ('catalog_references', 'catalog_source_head')
+    ) x) <> '3b431e27ceb27f5c7c90b7e77a7cdae8' THEN
+    RAISE EXCEPTION 'CATALOG_REFERENCE_PRECONDITION_FAILED: other tables private.catalog_references, private.catalog_source_head';
+  END IF;
+END;
+$$;
+
+-- What 006 did while this was taken back. If 006 itself was away, its numbers start
+-- again: a stored row then belongs to no publication. Publications taken back in the
+-- meantime take their rows along, as the trigger below would have done.
+UPDATE private.catalog_references r SET publication_id = NULL
+WHERE r.publication_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM private.scmdb_publications p
+  WHERE p.id = r.publication_id AND p.published_at <= r.created_at AND p.content_sha256 = r.reference ->> 'content_sha256');
+UPDATE private.catalog_references r SET withdrawn_at = p.restored_at, withdraw_reason = p.restore_reason
+FROM private.scmdb_publications p
+WHERE p.id = r.publication_id AND p.restored_at IS NOT NULL AND r.withdrawn_at IS NULL;
 
 -- The reference of the active catalog. No row when the catalog was changed by
 -- anything that brought no reference: no answer is better than a wrong one. Small
@@ -176,15 +223,17 @@ CREATE TRIGGER catalog_reference_follows AFTER UPDATE OF restored_at, returned_a
   FOR EACH ROW EXECUTE FUNCTION private.catalog_reference_follow();
 
 -- ---------------------------------------------------------------------------
--- Public: what is active. No sign-in, no token, no parameter.
+-- Public: what is active. No sign-in, no token, no parameter. Without an entered
+-- publisher the database does not know which environment it is, so there is no answer.
 -- ---------------------------------------------------------------------------
 CREATE FUNCTION public.get_catalog_reference_v1() RETURNS jsonb
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
   SELECT r.reference || pg_catalog.jsonb_build_object(
-    'environment', (SELECT p.target FROM private.scmdb_publisher p),
+    'environment', p.target,
     'catalog_revision', private.blueprint_catalog_revision(d),
     'activation_seq', r.activation_seq)
   FROM private.catalog_reference_current() r JOIN public.scmdb_blueprint_datasets d ON d.id = r.dataset_id
+  CROSS JOIN private.scmdb_publisher p
 $$;
 
 -- ---------------------------------------------------------------------------

@@ -1,12 +1,13 @@
-// The proposal catalog-reference against PGlite, with the scripts of the run.
+// blueprints/013 against PGlite, with the scripts of the run.
 
 import assert from 'node:assert/strict'
 import { rm } from 'node:fs/promises'
 import { after, test } from 'node:test'
 import { Refused } from '../scripts/scmdb-publish/publish.mjs'
-import { catalogReferenceCheck, catalogReferenceMigration, catalogReferenceRollback, createSyncDriver, publicationMigration, safeUpdateMigration } from './blueprint-sync-fixture.mjs'
+import { catalogReferenceCheck, catalogReferenceMigration, catalogReferenceRollback, createSyncDriver, publicationMigration, publicationRollback, safeUpdateMigration, safeUpdateRollback } from './blueprint-sync-fixture.mjs'
+import { label } from './catalog-reference-fixture.mjs'
 import { go, referenced, scenarios, workFolder } from './catalog-reference-scenarios.mjs'
-import { run, setToken, state, status, token } from './scmdb-publication-scenarios.mjs'
+import { restore, run, setToken, state, status, token } from './scmdb-publication-scenarios.mjs'
 
 const drivers = []
 after(() => Promise.all([rm(workFolder, { recursive: true, force: true }), ...drivers.map(d => d.close())]))
@@ -37,25 +38,127 @@ test('catalog reference', async t => {
   for (const [name, scenario] of Object.entries(scenarios)) await t.test(name, () => scenario(x))
 })
 
-test('before, after and way back; a publication without a reference works as before in each', async () => {
+const checked = async x => (await x.d.db.exec(catalogReferenceCheck)).find(r => r.rows?.[0]?.state).rows[0].state
+const stored = x => x.sql('SELECT * FROM private.catalog_references ORDER BY activation_seq')
+async function refused(x, text, pattern) {
+  const before = await checked(x)
+  await assert.rejects(x.d.db.exec(text), pattern)
+  await x.d.db.exec('ROLLBACK')
+  assert.equal(await checked(x), before)
+}
+
+test('before, after and way back: what was stored stays, and the same state answers again', async () => {
   const x = await start({ applied: false })
-  const check = async () => (await x.d.db.exec(catalogReferenceCheck)).find(r => r.rows?.[0]?.state).rows[0].state
-  assert.equal(await check(), 'BEFORE')
+  assert.equal(await checked(x), 'BEFORE_013')
+  await refused(x, catalogReferenceRollback, /CATALOG_REFERENCE_ROLLBACK_REFUSED: 013 is not applied/)
   assert.equal((await run(x, state('7.0.0-live.3000'))).result, 'PUBLISHED')
   await x.d.db.exec(catalogReferenceMigration)
-  assert.equal(await check(), 'AFTER')
-  await assert.rejects(x.d.db.exec(catalogReferenceMigration), /CATALOG_REFERENCE_ALREADY_APPLIED/)
-  await x.d.db.exec('ROLLBACK')
+  assert.equal(await checked(x), 'AFTER_013')
+  await refused(x, catalogReferenceMigration, /CATALOG_REFERENCE_ALREADY_APPLIED/)
   assert.equal(await x.public(), null)
-  const next = await referenced(state('7.1.0-live.3100'))
-  await go(x, next)
-  const active = await status(x)
   await x.d.db.exec(catalogReferenceRollback)
-  assert.equal(await check(), 'BEFORE')
-  assert.deepEqual(await status(x), active)
-  assert.equal((await run(x, state('7.2.0-live.3200'))).result, 'PUBLISHED')
+  assert.equal(await checked(x), 'BEFORE_013', 'nothing stored, nothing left')
   await x.d.db.exec(catalogReferenceMigration)
-  assert.equal(await check(), 'AFTER')
+
+  const source = state('7.1.0-live.3100')
+  const first = await referenced(source, { edit: label('one') })
+  await go(x, first)
+  await go(x, await referenced(source, { edit: label('two') }))
+  const [active, answer, rows] = [await status(x), await x.public(), await stored(x)]
+  await x.d.db.exec(catalogReferenceRollback)
+  assert.equal(await checked(x), 'BACK_WITH_REFERENCES')
+  assert.deepEqual([await status(x), await stored(x)], [active, rows])
+  await assert.rejects(x.public(), /does not exist/)
+  await refused(x, catalogReferenceRollback, /013 is not applied/)
+  await x.d.db.exec(catalogReferenceMigration)
+  assert.equal(await checked(x), 'AFTER_013')
+  assert.deepEqual([await x.public(), await stored(x)], [answer, rows])
+
+  // A publication in between came without a reference; the numbers go on afterwards.
+  await x.d.db.exec(catalogReferenceRollback)
+  const plain = state('7.2.0-live.3200')
+  assert.equal((await run(x, plain)).result, 'PUBLISHED')
+  await x.d.db.exec(catalogReferenceMigration)
+  assert.equal(await x.public(), null)
+  await go(x, await referenced(plain))
+  assert.ok((await x.public()).activation_seq > answer.activation_seq)
+})
+
+test('a publication taken back while 013 was away takes its stored reference along', async () => {
+  const x = await start()
+  await go(x, await referenced(state('7.0.0-live.3000')))
+  await go(x, await referenced(state('7.1.0-live.3100')))
+  await x.d.db.exec(catalogReferenceRollback)
+  await restore(x, await status(x))
+  await x.d.db.exec(catalogReferenceMigration)
+  const rows = await stored(x)
+  assert.deepEqual(rows.map(r => r.withdrawn_at !== null), [false, true])
+  assert.equal(await x.public(), null, 'no answer until the next run')
+  await go(x, await referenced(state('7.3.0-live.3300')))
+  assert.equal((await x.public()).game_version, '7.3.0-live.3300')
+})
+
+test('006 taken back and applied again: a stored reference is not taken for that of a new publication', async () => {
+  const x = await start()
+  await go(x, await referenced(state('7.0.0-live.3000')))
+  await x.d.db.exec(catalogReferenceRollback + safeUpdateRollback + publicationRollback)
+  assert.equal(await checked(x), 'UNCLEAR', 'without 006 and 008')
+  await refused(x, catalogReferenceMigration, /CATALOG_REFERENCE_PRECONDITION_FAILED: missing or changed: .*publish_scmdb_live_v1/)
+  await x.d.db.exec(publicationMigration + safeUpdateMigration)
+  await x.sql(setToken)
+  // The new publication gets the number of the old one.
+  await run(x, state('7.4.0-live.3400'))
+  assert.equal((await status(x)).publication_id, (await stored(x))[0].publication_id)
+  assert.equal(await checked(x), 'BACK_WITH_REFERENCES')
+  await x.d.db.exec(catalogReferenceMigration)
+  assert.deepEqual([(await stored(x))[0].publication_id, await x.public()], [null, null])
+})
+
+test('013 stops without a change on anything but the reviewed state, and the check names it', async () => {
+  const x = await start({ applied: false })
+  const cases = [
+    [`ALTER FUNCTION private.scmdb_publication_lock() RENAME TO gone`, 'ALTER FUNCTION private.gone() RENAME TO scmdb_publication_lock', /missing or changed: private\.scmdb_publication_lock\(\)/],
+    [`CREATE TABLE private.catalog_source_head (singleton boolean)`, 'DROP TABLE private.catalog_source_head', /does not exist|other tables/],
+    [`CREATE TABLE private.catalog_references (activation_seq bigint PRIMARY KEY)`, 'DROP TABLE private.catalog_references', /does not exist|other tables/],
+    [`CREATE FUNCTION public.get_catalog_reference_v1(p text) RETURNS text LANGUAGE sql AS 'SELECT p'`, 'DROP FUNCTION public.get_catalog_reference_v1(text)', /ALREADY_APPLIED/],
+  ]
+  for (const [change, undo, pattern] of cases) {
+    await x.sql(change)
+    assert.equal(await checked(x), 'UNCLEAR', change)
+    await refused(x, catalogReferenceMigration, pattern)
+    await x.sql(undo)
+    assert.equal(await checked(x), 'BEFORE_013', undo)
+  }
+  // 008 missing: the function is there, but still that of 006.
+  await x.d.db.exec(safeUpdateRollback)
+  await refused(x, catalogReferenceMigration, /missing or changed: private\.scmdb_activate\(jsonb\)/)
+  await x.d.db.exec(safeUpdateMigration + catalogReferenceMigration)
+  assert.equal(await checked(x), 'AFTER_013')
+  for (const [change, undo] of [
+    ['GRANT SELECT ON private.catalog_references TO authenticated', 'REVOKE SELECT ON private.catalog_references FROM authenticated'],
+    ['GRANT EXECUTE ON FUNCTION public.get_catalog_reference_v1() TO authenticated', 'REVOKE EXECUTE ON FUNCTION public.get_catalog_reference_v1() FROM authenticated'],
+    ['REVOKE EXECUTE ON FUNCTION public.get_catalog_reference_v1() FROM anon', 'GRANT EXECUTE ON FUNCTION public.get_catalog_reference_v1() TO anon'],
+    ['ALTER TABLE private.catalog_references DISABLE ROW LEVEL SECURITY', 'ALTER TABLE private.catalog_references ENABLE ROW LEVEL SECURITY'],
+    ['ALTER TABLE private.scmdb_publications DISABLE TRIGGER catalog_reference_follows', 'ALTER TABLE private.scmdb_publications ENABLE TRIGGER catalog_reference_follows'],
+    ['ALTER FUNCTION public.get_catalog_reference_v1() SECURITY INVOKER', 'ALTER FUNCTION public.get_catalog_reference_v1() SECURITY DEFINER'],
+    ['ALTER TABLE private.catalog_references ADD COLUMN note text', 'ALTER TABLE private.catalog_references DROP COLUMN note'],
+  ]) {
+    await x.sql(change)
+    assert.equal(await checked(x), 'UNCLEAR', change)
+    await x.sql(undo)
+    assert.equal(await checked(x), 'AFTER_013', undo)
+  }
+})
+
+test('publisher withdrawn: no answer instead of one without an environment; entered again, the same answer', async () => {
+  const x = await start()
+  await go(x, await referenced(state('7.0.0-live.3000')))
+  const answer = await x.public()
+  await x.sql(`SELECT private.scmdb_publisher_set('DEVELOP', NULL)`)
+  assert.equal(await x.public(), null)
+  await assert.rejects(go(x, await referenced(state('7.1.0-live.3100'))), /SCMDB_PUBLISH_NOT_ALLOWED/)
+  await x.sql(setToken)
+  assert.deepEqual(await x.public(), answer)
 })
 
 test('nobody reads or writes the private tables', async () => {

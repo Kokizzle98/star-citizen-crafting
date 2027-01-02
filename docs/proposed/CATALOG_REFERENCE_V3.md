@@ -33,7 +33,7 @@ bytes and the same `ETag` for the same reference.
 |---|---|
 | `200`, `application/json` | The active reference, with a strong `ETag` |
 | `304` | `If-None-Match` names the active one. Another `activation_seq` alone is already another `ETag` |
-| `503` `{"error":"CATALOG_NOT_AVAILABLE"}`, `Retry-After: 900`, `Cache-Control: no-store` | The active catalog of Web has no reference. No older one is shown in its place |
+| `503` `{"error":"CATALOG_NOT_AVAILABLE"}`, `Retry-After: 900`, `Cache-Control: no-store` | The active catalog of Web has no reference, or the token of the publication is withdrawn. No older one is shown in its place |
 | anything else, also a `200` that is not JSON | Not an answer. Example: a sign-in page in front of the address |
 
 ## 2. Fields
@@ -132,8 +132,8 @@ rows of Web as they are.
 
 ## 7. Database
 
-`database/proposals/catalog-reference/` holds a proposal with check and way back. It is no migration, has no number and is in no package.
-It adds two private tables and three public functions: read for everybody, write only with the token of the publication. Every field
+`database/migrations/blueprints/013_catalog_reference_v1.sql` with check and way back, the same files for DEVELOP and PRODUCTION; order and
+instructions in the README there. Applied nowhere and in no package. It adds two private tables and three public functions: read for everybody, write only with the token of the publication. Every field
 is checked again there, so that the public answer can never carry anything but section 2. Nothing of `blueprints/006` changes.
 
 Without it the address answers `503`. What is active and its `catalog_revision` are decided only in the database, and no public
@@ -143,7 +143,7 @@ function shows them today.
 
 Repository variable `SCMDB_CATALOG_REFERENCES`, unset: everything as before. `on` needs, in this order:
 
-1. Independent review of the proposal, a number, and the approval per database.
+1. Independent review of `blueprints/013`, and the approval per database.
 2. The owner's release of the four generator files for this public repository. They are the unchanged files of the installer, in
    `scripts/scmdb-publish/generators/catalog-local-v1`, pinned by SHA-256 in `catalog-generator.json`; the run takes them from its own
    checkout, loads no code and needs no further token. A missing file stops it with `CATALOG_GENERATOR_NOT_CONNECTED`, any other
