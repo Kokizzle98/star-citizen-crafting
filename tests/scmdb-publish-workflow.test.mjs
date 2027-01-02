@@ -35,7 +35,10 @@ test('PRODUCTION follows only a successful DEVELOP and gets the same content', (
   assert.match(jobs.production, /needs: \[prepare, develop\]\n/)
   assert.match(jobs.production, /if: vars\.SCMDB_LIVE_PUBLISH_TARGETS == 'develop,production'\n/)
   assert.doesNotMatch(code, /always\(\)|failure\(\)|cancelled\(\)|continue-on-error/)
-  assert.equal([...code.matchAll(/git clone/g)].length, 1, 'one source revision per run')
+  assert.equal([...code.matchAll(/git clone/g)].length, 2, 'one revision of each source per run')
+  const second = code.split(/^ {6}- /m).filter(step => step.includes('scunpacked-data'))
+  assert.equal(second.length, 1)
+  assert.match(second[0], /^ {8}if: vars\.SCMDB_CATALOG_REFERENCES == 'on'$/m, 'the second source is read only with the switch')
   assert.doesNotMatch(code, /--depth|--shallow/, 'the ancestry of the source revision is complete')
   const same = block => block.slice(block.indexOf('    runs-on')).replaceAll('PRODUCTION', 'DEVELOP').replaceAll('production', 'develop').trim()
   assert.equal(same(jobs.production), same(jobs.develop), 'both targets run the same steps')
@@ -50,8 +53,8 @@ test('the job that reads foreign data has no secret; a job with a token installs
     assert.match(jobs[name], new RegExp(`--target ${target} `))
   }
   const imports = source => [...source.matchAll(/^import .* from '([^']+)'/gm)].map(m => m[1])
-  for (const file of ['publish', 'package', 'payload-hash', 'public-message']) {
-    assert.ok(imports(await text(`scripts/scmdb-publish/${file}.mjs`)).every(i => /^node:|^\.\/(payload-hash|public-message)\.mjs$/.test(i)), file)
+  for (const file of ['publish', 'package', 'payload-hash', 'public-message', 'catalog-reference']) {
+    assert.ok(imports(await text(`scripts/scmdb-publish/${file}.mjs`)).every(i => /^node:|^\.\/(payload-hash|public-message|catalog-reference)\.mjs$/.test(i)), file)
   }
   // Everything else that leaves a job is readable for everybody.
   assert.equal([...code.matchAll(/upload-artifact/g)].length, 1)

@@ -2,6 +2,7 @@ name: VECTOR Scaffold Check
 
 on:
   workflow_dispatch:
+  workflow_call:
   push:
     branches: [develop]
     paths:

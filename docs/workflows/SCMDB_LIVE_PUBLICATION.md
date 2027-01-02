@@ -44,6 +44,13 @@ new run; a run in between fails without a change.
 
 Production needs 006 and 008, and 008 builds on 004 and 007 with what they need (`database/migrations/PHASE1_ORDER.md`).
 
+## Reference for the desktop (proposed, off)
+
+With the repository variable `SCMDB_CATALOG_REFERENCES` set to `on`, a run also builds the reference of
+`docs/proposed/CATALOG_REFERENCE_V3.md` and activates it together with the catalog. It is not usable yet; section 8 there lists what is
+open. Unset, nothing changes. Codes with `CATALOG_` belong to it. Each of them means that neither Web nor Desktop has changed, except
+when the run ends as `UNKNOWN`.
+
 ## If a run fails
 
 The job summary names the cause. The last consistent state stays active. Texts of a database, a gateway or a parser are

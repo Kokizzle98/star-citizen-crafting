@@ -24,6 +24,7 @@ Already required: `blueprints/001`, `inventory/001` to `004`, `security/002`.
 | 7e | `blueprints/008_safeupdate_publication_v1.sql` | 3, 7c, 7d | `008_safeupdate_publication_v1.rollback.sql`, at any time and before those of 7d, 7c and step 3; not part of phase 1, without it the automatic LIVE data fails on a hosted database |
 | 7f | `blueprints/009_blueprint_index_v1.sql` | 7d | `009_blueprint_index_v1.rollback.sql`, at any time and before that of 7d; not part of phase 1, needed only for a desktop that fetches the current catalog itself |
 | 7g | `blueprints/010_content_session_v1.sql` | 1 | `010_content_session_v1.rollback.sql`, at any time; not part of phase 1, needed only for the content worker (CONTENT-02) |
+| 7h | `blueprints/013_catalog_reference_v1.sql` | 7c, 7d, 7e | `013_catalog_reference_v1.rollback.sql`, at any time and before those of 008, 007 and 006; not part of phase 1 or release 01, needed only for the catalog reference (KATALOG-01) |
 | 8 | web version of the same commit | 1 to 7 | the previous web shows ownership as unavailable and changes nothing |
 
 The local test stack applies the files in exactly this order. Every file is one transaction, checks what it needs first

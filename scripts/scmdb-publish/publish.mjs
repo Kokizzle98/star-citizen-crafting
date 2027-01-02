@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 // Publishes one prepared content to one target and proves it there
 // (docs/frozen/SCMDB_LIVE_PUBLICATION_V1.md). It needs no installed package: the
-// job that holds the token runs only this file and the two it imports.
+// job that holds the token runs only this file and those of this folder it imports.
 //
 // node scripts/scmdb-publish/publish.mjs --target DEVELOP|PRODUCTION --dir <folder of prepare.mjs> [--retry-restored]
 // Exit codes: 0 published or unchanged and checked, 1 failed with a known state, 3 state UNKNOWN.
 // Environment: SCMDB_TARGET_URL, SCMDB_TARGET_ORIGIN (the expected origin, set independently of the
-// URL), SCMDB_TARGET_KEY (publishable key), SCMDB_PUBLISH_TOKEN.
+// URL), SCMDB_TARGET_KEY (publishable key), SCMDB_PUBLISH_TOKEN. If the folder holds reference.json, the
+// reference of this content for the desktop (docs/proposed/CATALOG_REFERENCE_V3.md) goes along.
 
 import { randomUUID } from 'node:crypto'
 import { appendFile, readFile } from 'node:fs/promises'
@@ -14,7 +15,8 @@ import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
-import { serializeSyncPayload } from './payload-hash.mjs'
+import { checkReference } from './catalog-reference.mjs'
+import { canonicalJson, serializeSyncPayload } from './payload-hash.mjs'
 import { publicDatabaseError, PublicError, publicMessage, publicVersion } from './public-message.mjs'
 
 /** The server answered and refused: nothing was changed. */
@@ -73,10 +75,18 @@ const RESUME = 'Read the active state before anything else; docs/workflows/SCMDB
  * Publishes and checks. `report` gets short lines for the log.
  * Resolves with UNCHANGED or PUBLISHED only after the complete content was read
  * back and compared. Every other end throws, so no further target follows.
+ * With `desktop` ({ reference, catalog_source_history }) the reference for the desktop becomes active in the
+ * same transaction.
  */
-export async function publish({ rpc, target, content, manifest, retryRestored = false, report = () => {}, waits = [5_000, 20_000, 60_000] }) {
+export async function publish({ rpc, target, content, manifest, desktop = null, retryRestored = false, report = () => {}, waits = [5_000, 20_000, 60_000] }) {
   const text = content.toString('utf8')
   if (serializeSyncPayload(JSON.parse(text)).sha256 !== manifest.content_sha256) throw new PublicError('SCMDB_PUBLISH_LOCAL_CHECKSUM_MISMATCH')
+
+  if (desktop) {
+    if (checkReference(desktop.reference).content_sha256 !== manifest.content_sha256 || desktop.reference.game_version !== manifest.version) {
+      throw new PublicError('CATALOG_REFERENCE_CONTENT_MISMATCH')
+    }
+  }
 
   // Reading is repeated; it changes nothing.
   const read = async withContent => {
@@ -106,10 +116,11 @@ export async function publish({ rpc, target, content, manifest, retryRestored = 
   let answer
   for (let i = 0; !answer; i++) {
     try {
-      answer = await rpc('publish_scmdb_live_v1', {
+      answer = await rpc(desktop ? 'publish_catalog_reference_v1' : 'publish_scmdb_live_v1', {
         p_content: text, p_content_sha256: manifest.content_sha256, p_source_revision: manifest.source_revision,
         p_source_committed_at: manifest.source_committed_at, p_source_history: manifest.source_history,
         p_operation_id: operation, p_retry_restored: retryRestored,
+        ...(desktop && { p_reference: desktop.reference, p_catalog_source_history: desktop.catalog_source_history }),
       })
     } catch (error) {
       if (!(error instanceof Unclear)) throw error
@@ -117,7 +128,8 @@ export async function publish({ rpc, target, content, manifest, retryRestored = 
       const state = await read(false).catch(failure => {
         throw new Unknown(`SCMDB_PUBLISH_UNKNOWN: no clear answer to the publication and the state is not readable (${publicMessage(failure)}). ${RESUME}`)
       })
-      if (state.operation_id === operation) {
+      // With a reference the answer must name its activation, and the state does not hold it: the repeat below brings it.
+      if (state.operation_id === operation && !desktop) {
         answer = { result: 'PUBLISHED', publication_id: state.publication_id, version: state.version }
         report('The publication had arrived.')
       } else if (i >= waits.length) {
@@ -129,14 +141,13 @@ export async function publish({ rpc, target, content, manifest, retryRestored = 
     }
   }
 
-  let cause, state
+  let cause, state, verified = false
   try {
     state = await read(true)
     if (state.version === manifest.version && hash(state) === manifest.content_sha256) {
       report(`${answer.result === 'UNCHANGED' ? 'UNCHANGED' : 'PUBLISHED'}: ${publicVersion(state.version)}, read back and equal`)
-      return { result: answer.result, version: state.version, datasetId: state.dataset_id }
-    }
-    cause = 'the read back content differs'
+      verified = true
+    } else cause = 'the read back content differs'
   } catch (error) {
     cause = `the content could not be read back (${publicMessage(error)})`
     if (answer.result === 'UNCHANGED') {
@@ -148,10 +159,70 @@ export async function publish({ rpc, target, content, manifest, retryRestored = 
       throw new Unknown(`SCMDB_PUBLISH_UNKNOWN: ${cause}, and the active state is not readable (${publicMessage(failure)}). Nothing was taken back. ${RESUME}`)
     })
   }
+  // Outside the block above: what this finds is an end of its own, not an unreadable content.
+  if (verified) {
+    const result = { result: answer.result, version: state.version, datasetId: state.dataset_id }
+    if (!desktop) return result
+    cause = await referenceProblem({ rpc, target, desktop, answer, waits })
+    if (!cause) {
+      report(`Catalog reference ${answer.reference_result === 'UNCHANGED' ? 'UNCHANGED' : 'PUBLISHED'}: ${desktop.reference.release_id}`)
+      return { ...result, referenceResult: answer.reference_result, activationSeq: answer.activation_seq }
+    }
+    // The catalog of Web was not written by this run and is right; only the reference goes back.
+    if (answer.result === 'UNCHANGED') return await withdrawReference({ rpc, desktop, answer, operation, cause, waits, report })
+  }
   if (answer.result === 'UNCHANGED' || state.publication_id !== answer.publication_id || state.operation_id !== operation) {
     throw new PublicError(`SCMDB_PUBLISH_OVERTAKEN: another state is active (${publicVersion(state.version)}); it was left as it is`)
   }
   await takeBack({ rpc, read, hash, answer, operation, previous, cause, waits, report })
+}
+
+/** The answer without what the database itself adds is exactly this reference. */
+const sameReference = ({ environment, catalog_revision, activation_seq, ...seen }, reference) => canonicalJson(seen) === canonicalJson(reference)
+
+async function readReference(rpc, waits) {
+  for (let i = 0; ; i++) {
+    try {
+      return await rpc('get_catalog_reference_v1', {})
+    } catch (error) {
+      if (!(error instanceof Unclear) || i >= waits.length) throw error
+      await sleep(waits[i])
+    }
+  }
+}
+
+/** Null when everybody now gets exactly this reference for this target, else what is wrong. */
+async function referenceProblem({ rpc, target, desktop, answer, waits }) {
+  let seen
+  try { seen = await readReference(rpc, waits) } catch (error) { return `the catalog reference could not be read back (${publicMessage(error)})` }
+  const { environment, catalog_revision: revision, activation_seq: sequence } = seen ?? {}
+  // A later run has put its reference on top, perhaps for the same catalog. Nothing of it may be taken back from here.
+  if (sequence > answer.activation_seq) throw new PublicError('SCMDB_PUBLISH_OVERTAKEN: another catalog reference is active; it was left as it is')
+  return environment === target && /^cat1_[0-9a-f]{32}$/.test(revision) && sequence === answer.activation_seq
+    && sameReference(seen, desktop.reference) ? null : 'the catalog reference read back differs'
+}
+
+/** Takes back a reference that came without a new catalog, and proves it. Always throws. */
+async function withdrawReference({ rpc, desktop, answer, operation, cause, waits, report }) {
+  const unknown = detail => new Unknown(`SCMDB_PUBLISH_UNKNOWN: ${cause}. ${detail} ${RESUME}`)
+  if (answer.reference_result === 'UNCHANGED') throw unknown('This run has written nothing and takes nothing back.')
+  for (let i = 0; ; i++) {
+    let failure = null
+    try {
+      await rpc('withdraw_catalog_reference_v1', { p_activation_seq: answer.activation_seq, p_operation_id: operation, p_reason: cause })
+    } catch (error) {
+      failure = error
+      report(`${publicMessage(error)}. Reading the actual state first.`)
+    }
+    const seen = await readReference(rpc, waits).catch(error => { throw unknown(`The way back is not confirmed (${publicMessage(error)}).`) })
+    if (seen?.activation_seq !== answer.activation_seq) {
+      const other = seen && seen.activation_seq > answer.activation_seq && sameReference(seen, desktop.reference)
+      if (other) throw unknown('The reference is active again through another run; it was left as it is.')
+      throw new PublicError(`CATALOG_REFERENCE_CHECK_FAILED: ${cause}. Taken back; the catalog of Web is unchanged`)
+    }
+    if (!(failure instanceof Unclear) || i >= waits.length) throw unknown('The reference was NOT taken back and is still active, unchecked.')
+    await sleep(waits[i])
+  }
 }
 
 /**
@@ -201,7 +272,11 @@ async function main() {
     const origin = checkedOrigin(url, expected)
     const manifest = JSON.parse(await readFile(path.join(values.dir, 'manifest.json'), 'utf8'))
     const content = await readFile(path.join(values.dir, 'content.json'))
-    await publish({ rpc: createClient({ url: origin, key, token }), target: values.target, content, manifest, retryRestored: values['retry-restored'], report })
+    const desktop = await readFile(path.join(values.dir, 'reference.json'), 'utf8').then(JSON.parse, error => {
+      if (error.code === 'ENOENT') return null
+      throw error
+    })
+    await publish({ rpc: createClient({ url: origin, key, token }), target: values.target, content, manifest, retryRestored: values['retry-restored'], report, desktop })
   } catch (error) {
     report(`FAILED: ${publicMessage(error)}`)
     process.exitCode = error instanceof Unknown ? 3 : 1

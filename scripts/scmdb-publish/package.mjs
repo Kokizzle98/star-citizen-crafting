@@ -62,6 +62,11 @@ export async function seal({ dir, out, targets, certificates }) {
   const plain = gzipSync(JSON.stringify({
     manifest: JSON.parse(await readFile(path.join(dir, 'manifest.json'), 'utf8')),
     content: await readFile(path.join(dir, 'content.json'), 'utf8'),
+    // The reference for the desktop, if this run has one. It holds no game data.
+    reference: await readFile(path.join(dir, 'reference.json'), 'utf8').then(JSON.parse, error => {
+      if (error.code === 'ENOENT') return undefined
+      throw error
+    }),
   }))
   await temporary(async work => {
     const file = name => path.join(work, name)
@@ -89,11 +94,12 @@ export async function open({ file, dir, expected, key }) {
     return readFile(plainFile)
   })
   if (sha256(plain) !== expected) throw new PublicError('SCMDB_PACKAGE_CHECKSUM_MISMATCH')
-  const { manifest, content } = JSON.parse(gunzipSync(plain).toString('utf8'))
+  const { manifest, content, reference } = JSON.parse(gunzipSync(plain).toString('utf8'))
   if (serializeSyncPayload(JSON.parse(content)).sha256 !== manifest.content_sha256) throw new PublicError('SCMDB_PACKAGE_CONTENT_MISMATCH')
   await mkdir(dir, { recursive: true })
   await writeFile(path.join(dir, 'content.json'), content)
   await writeFile(path.join(dir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`)
+  if (reference) await writeFile(path.join(dir, 'reference.json'), JSON.stringify(reference))
   return manifest
 }
 
