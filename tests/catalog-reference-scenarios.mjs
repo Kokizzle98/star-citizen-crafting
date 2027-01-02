@@ -244,6 +244,34 @@ export const scenarios = {
     assert.deepEqual(await x.public(), before)
   },
 
+  async 'the line of the second source is complete, valid and contains the accepted revision, or nothing changes'(x) {
+    const everything = async () => JSON.stringify(await x.sql(`SELECT (SELECT json_agg(r ORDER BY r.activation_seq) FROM private.catalog_references r) AS r,
+      (SELECT json_agg(h) FROM private.catalog_source_head h) AS h, (SELECT json_agg(h) FROM private.scmdb_source_head h) AS s,
+      (SELECT count(*) FROM private.scmdb_publications) AS p, (SELECT json_agg(json_build_array(d.id, d.version, d.status, d.xmin::text) ORDER BY d.id) FROM public.scmdb_blueprint_datasets d) AS d`))
+    const before = await everything()
+    // A newer build through the real functions of 006: there the same line would be believed.
+    const ready = await referenced(state('6.4.5-live.2450'))
+    const good = ready.desktop.catalog_source_history
+    const head = ready.desktop.reference.sources.scunpacked.revision
+    const other = 'e'.repeat(40)
+    const old = (await x.sql('SELECT revision FROM private.catalog_source_head'))[0].revision
+    assert.ok(good.includes(old) && head === good[0] && head !== old)
+    const without = good.filter(r => r !== old)
+    for (const [history, pattern] of [
+      [[head, null], /CATALOG_REFERENCE_INVALID/], [[...without, null], /CATALOG_REFERENCE_INVALID/], [[...good, null], /CATALOG_REFERENCE_INVALID/], [[null, ...good], /CATALOG_REFERENCE_INVALID/],
+      [[...good, 'main'], /CATALOG_REFERENCE_INVALID/], [[...good, ''], /CATALOG_REFERENCE_INVALID/], [[...good, old.toUpperCase() + ' '], /CATALOG_REFERENCE_INVALID/], [[...good, old], /CATALOG_REFERENCE_INVALID/],
+      [[], /CATALOG_REFERENCE_INVALID/], [null, /CATALOG_REFERENCE_INVALID/], [[other, ...good.slice(1)], /CATALOG_REFERENCE_INVALID/],
+      [without, /CATALOG_REFERENCE_STALE/], [[head], /CATALOG_REFERENCE_STALE/], [[head, other], /CATALOG_REFERENCE_STALE/],
+    ]) {
+      await assert.rejects(send(x, { ...ready, desktop: { ...ready.desktop, catalog_source_history: history } }), pattern, JSON.stringify(history)?.slice(0, 120))
+      assert.equal(await everything(), before, 'head, references and catalog are as before')
+    }
+    b = ready
+    assert.equal((await send(x, ready)).reference_result, 'PUBLISHED')
+    await consistent(x, ready)
+    assert.equal((await x.sql('SELECT revision FROM private.catalog_source_head'))[0].revision, head)
+  },
+
   async 'a catalog that came without a reference has no answer, and its way back brings the reference again'(x) {
     const { desktop: _, ...plain } = await referenced(state('6.5.0-live.2500'))
     await go(x, plain)

@@ -10,6 +10,7 @@ Generator, checks and templates are those of [`../phase1-develop`](../phase1-dev
 | `release-01-production.sql` | the package: checks, thirteen files, checks, one `COMMIT` |
 | `release-01-production-status.sql` | reads only; writes the binding and tells the previous from the new state |
 | `way-back.sql` | first half of the complete way back; the second half is the backup |
+| `history-keep.sql`, `published-before.sql`, `published-after.sql`, `history-return.sql` | the complete way back after the first catalog reference or publication, see below |
 | `manifest.json`, `expected-structure.json`, `build.mjs` | inputs with SHA-256, every object that is added or changed, the list |
 
     node database/packages/release-01-production/build.mjs --check
@@ -66,7 +67,7 @@ Each step starts only after the one before it was checked.
 | 5 | Status `NEW`; merge to `main`; the Production deployment of exactly this commit is ready | before the first booking: complete way back below, and the previous web deployment |
 | 6 | Check with synthetic accounts: sign-in, empty account, own player, private lot, crew, blueprint, Fabricator, sign-out; `mark_blueprint_owned` answers `CLIENT_UPGRADE_REQUIRED`; the security advisor shows nothing new | as 5 |
 | 7 | **End of the write pause.** From the first new booking on only forward | fix with a further reviewed migration or web version |
-| 8 | Publication for Production: `docs/workflows/SCMDB_LIVE_PUBLICATION.md`, steps 3 to 9. Read the Fabricator before and after it | variable back to `develop`; the active data stays |
+| 8 | Publication for Production: `docs/workflows/SCMDB_LIVE_PUBLICATION.md`, steps 3 to 9. Read the Fabricator before and after it | variable back to `develop`; the active data stays. If the complete way back shall still be possible after it, do it before 7 |
 | 9 | Enable the OAuth server, register the public desktop client with its four loopback addresses, enter it in `private.blueprint_desktop_client` | remove the row: no desktop session works, the web goes on |
 | 10 | Final desktop package with the public values of Production, tested, released | the previous desktop version |
 | 11 | Open the first acquisition window on purpose, after 8, for exactly the active dataset. A new dataset ends a window | `SELECT private.blueprint_window_close();` stops every takeover at once |
@@ -96,8 +97,44 @@ Then the status has to say `OLD`, and the previous web deployment becomes active
 publication or a lot of a player exists. The rollback scripts of the single files run in reverse order (13 to 7, then 6 and 3) and keep the data, but
 they do not bring the previous ownership functions back.
 
+### After the first catalog reference or publication
+
+`way-back.sql` alone ends here, and that is right: a real publication also changes what the backup holds. It writes the four catalog
+tables (`scmdb_blueprint_datasets`, `_catalog`, `_reward_sources`, `blueprints`), and `restore_scmdb_live_v1` brings back the content but not
+the same rows. The status file then can never say `NEW`, and nothing may pretend that it does. What still works, **only in the same
+unbroken write pause as the backup**, is to put the backup in place of everything and to prove that nobody but the publication wrote:
+
+1. Set the repository variable `SCMDB_CATALOG_REFERENCES` back and let no publication run. If 013 is applied: its rollback file, then its
+   check file has to say `BEFORE_013` or `BACK_WITH_REFERENCES`.
+2. `history-keep.sql` in a transaction of its own. It moves the two tables of 013 with all rows and numbers into the closed schema
+   `vector_catalog_history` and copies the rows of the publications there. It deletes nothing.
+3. The status file with the binding of this write pause:
+
+   | Answer | Next |
+   | --- | --- |
+   | `state: NEW` | only references were stored: the way back above, unchanged |
+   | `state: UNCLEAR` with exactly `different from the review: 0, previous objects left: 0` and `target t, structure f, unchanged part t, rows f` | a publication: step 4 |
+   | anything else | stop. `history-return.sql` puts the tables of 013 back |
+
+4. One session and one transaction; the private guard of the runner stands after `BEGIN` and before `COMMIT` as in every other run:
+
+       psql -X -v ON_ERROR_STOP=1 -f binding.sql -c "SET vector.package_way_back = 'BACKUP_FOLLOWS'" -c BEGIN \
+         -f published-before.sql -f way-back.sql -f before.sql -f published-after.sql -c COMMIT
+
+   Every previous table except the four of the catalog is compared with the backup before `COMMIT`. One different row, a row in a table that only
+   users write, or an unexpected table with rows takes everything back.
+5. The status has to say `OLD`; then the previous web deployment.
+
+All of these files demand the binding of `way-back.sql` and `vector.package_pause_until`, a time in the future with time zone. They refuse at its end;
+a longer pause needs a new approval. **After the end of the write pause there is no automatic way back to the backup**: users may have written.
+Then only 013's own way back, `restore_scmdb_live_v1`, or forward.
+
+Forward again after that: backup, status, package, status `NEW`, `history-return.sql`, 013. The stored references and their numbers are back and the next number
+is higher than each of them. They stay history: none is answered for a catalog it was not written for. The publisher token has to be entered
+again. The copied rows of the publications stay in `vector_catalog_history.kept_rows`, because the numbers of 006 start again.
+
 ## Tried
 
-`tests/integration/production-package` (PostgreSQL 17, synthetic data, function bodies with CR LF and default rights as on a hosted project),
+`tests/integration/production-package` (PostgreSQL 17, synthetic data, function bodies with CR LF and default rights as on a hosted project), `catalog-history.mjs` beside it (way back after references and real publications, with safeupdate),
 `tests/integration/release-switch/run.mjs` (both web versions on both schemas) and `monde-01.mjs` (common acceptance, desktop simulated).
 Not shown by them: the hosted project itself, its real rows, its Auth settings, its gateway.

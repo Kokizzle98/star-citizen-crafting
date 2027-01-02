@@ -26,3 +26,16 @@ test('it holds the reviewed files of the release in the documented order, and no
   for (const { path: name, sha256: sum } of PROFILE.inputs) assert.equal(sha256(readFileSync(path.join(here, '../../..', name), 'utf8').replaceAll('\r\n', '\n')), sum, name)
   assert.ok(!PROFILE.inputs.some(i => /011|proposals/.test(i.path)))
 })
+
+test('the files for the way back after a publication have no transaction of their own and check users alike', () => {
+  const files = ['history-keep.sql', 'published-before.sql', 'published-after.sql', 'history-return.sql'].map(lf)
+  for (const text of files) {
+    assert.ok(!statements(text).some(s => /^(BEGIN|COMMIT|ROLLBACK)\b/.test(s.text)))
+    assert.match(text, /clock_timestamp\(\) < current_setting\('vector\.package_pause_until', true\)/)
+  }
+  const users = text => /-- >>> written by users[\s\S]*-- <<< written by users/.exec(text)[0]
+  assert.equal(users(files[0]), users(files[1]))
+  // Every new table is named: in the list of the users' tables or in that of the package and the publication.
+  const added = JSON.parse(lf('expected-structure.json')).objects.filter(o => o.new && /^relation /.test(o.name) && o.value.startsWith('r ')).map(o => o.name.slice(9))
+  for (const name of added) assert.notEqual(users(files[0]).includes(`'${name}'`), files[2].slice(files[2].indexOf('Tables the backup does not have')).includes(`'${name}'`), name)
+})

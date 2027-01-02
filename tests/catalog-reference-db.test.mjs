@@ -1,7 +1,7 @@
 // blueprints/013 against PGlite, with the scripts of the run.
 
 import assert from 'node:assert/strict'
-import { rm } from 'node:fs/promises'
+import { readFile, rm } from 'node:fs/promises'
 import { after, test } from 'node:test'
 import { Refused } from '../scripts/scmdb-publish/publish.mjs'
 import { catalogReferenceCheck, catalogReferenceMigration, catalogReferenceRollback, createSyncDriver, publicationMigration, publicationRollback, safeUpdateMigration, safeUpdateRollback } from './blueprint-sync-fixture.mjs'
@@ -129,12 +129,40 @@ test('013 stops without a change on anything but the reviewed state, and the che
     await x.sql(undo)
     assert.equal(await checked(x), 'BEFORE_013', undo)
   }
+  // The text of the functions is unchanged in each of these.
+  const publish = 'public.publish_scmdb_live_v1(text, text, text, timestamptz, text[], uuid, boolean)'
+  for (const [name, change, undo] of [
+    [publish, 'SECURITY INVOKER', 'SECURITY DEFINER'], [publish, 'RESET statement_timeout', "SET statement_timeout = '180s'"],
+    [publish, 'SET search_path = public', "SET search_path = ''"], ['private.scmdb_active_publication()', 'VOLATILE', 'STABLE'],
+    ['private.scmdb_publisher_check()', 'SECURITY DEFINER', 'SECURITY INVOKER'], ['private.scmdb_activate(jsonb)', 'RESET search_path', "SET search_path = ''"],
+    ['private.blueprint_catalog_revision(public.scmdb_blueprint_datasets)', 'OWNER TO service_role', 'OWNER TO postgres'],
+  ]) {
+    const back = undo.startsWith('SET search_path') || undo.startsWith('SET statement_timeout') ? ['RESET ALL', "SET search_path = ''", ...(name === publish ? ["SET statement_timeout = '180s'"] : [])] : [undo]
+    await x.sql(`ALTER FUNCTION ${name} ${change}`)
+    assert.equal(await checked(x), 'UNCLEAR', `${name} ${change}`)
+    await refused(x, catalogReferenceMigration, /CATALOG_REFERENCE_PRECONDITION_FAILED: missing or changed: /)
+    for (const text of back) await x.sql(`ALTER FUNCTION ${name} ${text}`)
+    assert.equal(await checked(x), 'BEFORE_013', `${name} ${undo}`)
+  }
+  for (const [change, undo] of [
+    [`GRANT EXECUTE ON FUNCTION ${publish} TO authenticated`, `REVOKE EXECUTE ON FUNCTION ${publish} FROM authenticated`],
+    [`REVOKE EXECUTE ON FUNCTION ${publish} FROM anon`, `GRANT EXECUTE ON FUNCTION ${publish} TO anon`],
+    ['GRANT EXECUTE ON FUNCTION private.scmdb_activate(jsonb) TO PUBLIC', 'REVOKE EXECUTE ON FUNCTION private.scmdb_activate(jsonb) FROM PUBLIC'],
+  ]) {
+    await x.sql(change)
+    assert.equal(await checked(x), 'UNCLEAR', change)
+    await refused(x, catalogReferenceMigration, /missing or changed: /)
+    await x.sql(undo)
+    assert.equal(await checked(x), 'BEFORE_013', undo)
+  }
   // 008 missing: the function is there, but still that of 006.
   await x.d.db.exec(safeUpdateRollback)
   await refused(x, catalogReferenceMigration, /missing or changed: private\.scmdb_activate\(jsonb\)/)
   await x.d.db.exec(safeUpdateMigration + catalogReferenceMigration)
   assert.equal(await checked(x), 'AFTER_013')
   for (const [change, undo] of [
+    ['GRANT SELECT (release_id) ON private.catalog_references TO service_role', 'REVOKE SELECT (release_id) ON private.catalog_references FROM service_role'],
+    ['GRANT UPDATE (revision) ON private.catalog_source_head TO PUBLIC', 'REVOKE UPDATE (revision) ON private.catalog_source_head FROM PUBLIC'],
     ['GRANT SELECT ON private.catalog_references TO authenticated', 'REVOKE SELECT ON private.catalog_references FROM authenticated'],
     ['GRANT EXECUTE ON FUNCTION public.get_catalog_reference_v1() TO authenticated', 'REVOKE EXECUTE ON FUNCTION public.get_catalog_reference_v1() FROM authenticated'],
     ['REVOKE EXECUTE ON FUNCTION public.get_catalog_reference_v1() FROM anon', 'GRANT EXECUTE ON FUNCTION public.get_catalog_reference_v1() TO anon'],
@@ -166,4 +194,21 @@ test('nobody reads or writes the private tables', async () => {
   const [r] = await x.sql(`SELECT bool_or(has_table_privilege(u.r, 'private.' || t.n, 'SELECT,INSERT,UPDATE,DELETE')) AS any
     FROM (VALUES ('anon'), ('authenticated'), ('service_role')) u(r), (VALUES ('catalog_references'), ('catalog_source_head')) t(n)`)
   assert.equal(r.any, false)
+})
+
+test('the migration and its check compare the same things, bound to the Production package', async () => {
+  const part = (text, from, to) => text.slice(text.indexOf(from), text.indexOf(to))
+  const open = text => part(text, '-- >>> who else', '-- <<< who else')
+  assert.ok(open(catalogReferenceMigration).length > 1000)
+  assert.equal(open(catalogReferenceMigration), open(catalogReferenceCheck))
+  const list = text => [...text.matchAll(/\('((?:public|private)\.[^']+\))', '([0-9a-f]{32})', (?:NULL|'(anon)')\)/g)].map(m => [m[1].replaceAll('timestamptz', 'timestamp with time zone'), m[2], m[3]])
+  const needed = list(catalogReferenceMigration)
+  assert.equal(needed.length, 7)
+  assert.deepEqual(list(catalogReferenceCheck).slice(0, 7), needed)
+  const { objects } = JSON.parse(await readFile(new URL('../database/packages/release-01-production/expected-structure.json', import.meta.url), 'utf8'))
+  const granted = objects.filter(o => o.name.startsWith('grant function '))
+  for (const [name, definition, caller] of needed) {
+    assert.equal(objects.find(o => o.name === `function ${name}`).md5, definition, name)
+    assert.deepEqual(granted.filter(o => o.name.startsWith(`grant function ${name} to `)).map(o => o.name.split(' to ')[1]), caller ? [caller] : [], name)
+  }
 })

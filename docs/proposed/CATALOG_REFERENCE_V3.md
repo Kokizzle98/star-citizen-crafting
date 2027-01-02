@@ -123,6 +123,7 @@ One run of the existing SCMDB publication, with the switch of section 8:
 | The built catalog is below the minimum of section 4 | `CATALOG_REFERENCE_CONTENTS_INVALID`. Neither side changes |
 | Other sources or another `generator_version`, same game build | New activation of the reference. The rows of Web stay untouched |
 | The same reference again | Nothing is written |
+| The history of `scunpacked` is incomplete, or does not contain the revision accepted last | `CATALOG_REFERENCE_INVALID` or `CATALOG_REFERENCE_STALE`, also for a newer build. Neither side changes; after a rewritten history the database owner decides |
 | Check after the write fails | Content and reference go back together; a correction of the reference alone goes back alone. Both get a higher `activation_seq` |
 | A catalog that came without a reference | `503`. Its way back brings the earlier reference again |
 
