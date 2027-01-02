@@ -375,7 +375,7 @@ test('messages of others are not repeated in the public log', async () => {
 
 test('the codes that may be shown are those of the code', async () => {
   const read = file => readFile(path.join(root, file), 'utf8')
-  const sql = (await Promise.all(['migrations/blueprints/006_live_catalog_publication_v1', 'proposals/catalog-reference/catalog_reference_v1'].map(f => read(`database/${f}.sql`)))).join('\n')
+  const sql = (await Promise.all(['migrations/blueprints/006_live_catalog_publication_v1', 'migrations/blueprints/013_catalog_reference_v1'].map(f => read(`database/${f}.sql`)))).join('\n')
   const raised = [...sql.matchAll(/RAISE EXCEPTION '([^']+)'/g)].map(m => m[1])
     // Those end the migration itself, not a call.
     .filter(m => !/^SCMDB_PUBLICATION_|_ALREADY_APPLIED$|_PRECONDITION_FAILED/.test(m))

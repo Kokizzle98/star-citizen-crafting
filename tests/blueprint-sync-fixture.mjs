@@ -60,7 +60,7 @@ export const [contentSessionMigration, contentSessionRollback, contentSessionChe
 
 export const [catalogReferenceMigration, catalogReferenceRollback, catalogReferenceCheck] = await Promise.all(
   ['.sql', '.rollback.sql', '.check.sql'].map(end => readFile(
-    new URL(`../database/proposals/catalog-reference/catalog_reference_v1${end}`, import.meta.url), 'utf8')))
+    new URL(`../database/migrations/blueprints/013_catalog_reference_v1${end}`, import.meta.url), 'utf8')))
 
 export const verificationMigration = await readFile(
   new URL('../database/migrations/identity/001_rsi_profile_verification.sql', import.meta.url),
