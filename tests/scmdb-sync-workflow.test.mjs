@@ -11,7 +11,9 @@ import { BASE_BRANCH, OBSERVATION_FILE, SYNC_BRANCH, UPSTREAM_REPOSITORY } from 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const WORKFLOWS = path.join(root, '.github', 'workflows')
 const SYNC = 'sync-scmdb-data.yml'
-const raw = readFileSync(path.join(WORKFLOWS, SYNC), 'utf8')
+// A Windows checkout may have CR LF: the checks compare lines, not line ends.
+const readLines = file => readFileSync(file, 'utf8').replaceAll('\r\n', '\n')
+const raw = readLines(path.join(WORKFLOWS, SYNC))
 
 const withoutComments = text => text.split('\n').filter(line => !line.trimStart().startsWith('#')).join('\n')
 const code = withoutComments(raw)
@@ -132,7 +134,7 @@ test('only first-party actions of the existing pinned major versions', () => {
 test('public repository boundary: no private path, identifier or token in the workflow or the scripts', () => {
   const files = [path.join(WORKFLOWS, SYNC), ...readdirSync(path.join(root, 'scripts', 'scmdb-sync')).map(name => path.join(root, 'scripts', 'scmdb-sync', name))]
   for (const file of files) {
-    const text = readFileSync(file, 'utf8')
+    const text = readLines(file)
     assert.doesNotMatch(text, /[A-Za-z]:\\Users\\|OneDrive|\/home\/[a-z]+\/|\.supabase\.(co|com)|eyJ[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{20,}|github_pat_/, file)
   }
 })
@@ -273,7 +275,7 @@ test('the observation record path matches no path filter of any other workflow',
   assert.ok(others.length >= 7)
   let checkedFilters = 0
   for (const name of others) {
-    for (const glob of listItems(readFileSync(path.join(WORKFLOWS, name), 'utf8'), 'paths')) {
+    for (const glob of listItems(readLines(path.join(WORKFLOWS, name)), 'paths')) {
       checkedFilters += 1
       assert.ok(!globToRegExp(glob).test(OBSERVATION_FILE), `${name}: path filter ${glob} would fire on ${OBSERVATION_FILE}`)
     }
@@ -286,7 +288,7 @@ test('the observation record path matches no path filter of any other workflow',
 
 test('no other workflow runs on a push to the sync branch', () => {
   for (const name of readdirSync(WORKFLOWS).filter(file => file.endsWith('.yml') && file !== SYNC)) {
-    for (const glob of listItems(readFileSync(path.join(WORKFLOWS, name), 'utf8'), 'branches')) {
+    for (const glob of listItems(readLines(path.join(WORKFLOWS, name)), 'branches')) {
       assert.ok(!globToRegExp(glob).test(SYNC_BRANCH), `${name}: branch filter ${glob} matches ${SYNC_BRANCH}`)
     }
   }

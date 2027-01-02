@@ -1,0 +1,2212 @@
+{
+ "objects": [
+  {
+   "name": "column private.blueprint_before_004.\"position\"",
+   "new": true,
+   "md5": "363c92bfe3ecb00c7c859962ab847e80",
+   "value": "integer NOT NULL identity a"
+  },
+  {
+   "name": "column private.blueprint_before_004.statement",
+   "new": true,
+   "md5": "afc378b6b51ab4828a439c0ef8bb982f",
+   "value": "text NOT NULL"
+  },
+  {
+   "name": "column private.blueprint_desktop_client.client_id",
+   "new": true,
+   "md5": "bd686a7f901de987746840a2d4c0c5de",
+   "value": "uuid NOT NULL"
+  },
+  {
+   "name": "column private.blueprint_desktop_client.singleton",
+   "new": true,
+   "md5": "0fd3697ffccba984a65a55c75444c79d",
+   "value": "boolean NOT NULL default true"
+  },
+  {
+   "name": "column private.blueprint_release_counter.generation",
+   "new": true,
+   "md5": "d346e2b12f39fcbb45e3b3ccdba14258",
+   "value": "bigint NOT NULL default 0"
+  },
+  {
+   "name": "column private.blueprint_release_counter.singleton",
+   "new": true,
+   "md5": "0fd3697ffccba984a65a55c75444c79d",
+   "value": "boolean NOT NULL default true"
+  },
+  {
+   "name": "column private.blueprint_release_windows.created_at",
+   "new": true,
+   "md5": "72b78efd24873dbf92743c749d0ffe98",
+   "value": "timestamp with time zone NOT NULL"
+  },
+  {
+   "name": "column private.blueprint_release_windows.dataset_id",
+   "new": true,
+   "md5": "bd686a7f901de987746840a2d4c0c5de",
+   "value": "uuid NOT NULL"
+  },
+  {
+   "name": "column private.blueprint_release_windows.id",
+   "new": true,
+   "md5": "d856b069a4e27717643877c2e1fae855",
+   "value": "bigint NOT NULL identity a"
+  },
+  {
+   "name": "column private.blueprint_release_windows.opened_at",
+   "new": true,
+   "md5": "72b78efd24873dbf92743c749d0ffe98",
+   "value": "timestamp with time zone NOT NULL"
+  },
+  {
+   "name": "column private.blueprint_release_windows.revoked_at",
+   "new": true,
+   "md5": "78a4814f9534f1fcc5c04078c5611170",
+   "value": "timestamp with time zone"
+  },
+  {
+   "name": "column private.blueprint_release_windows.source",
+   "new": true,
+   "md5": "afc378b6b51ab4828a439c0ef8bb982f",
+   "value": "text NOT NULL"
+  },
+  {
+   "name": "column private.blueprint_release_windows.valid_until",
+   "new": true,
+   "md5": "72b78efd24873dbf92743c749d0ffe98",
+   "value": "timestamp with time zone NOT NULL"
+  },
+  {
+   "name": "column private.inventory_before_005.\"position\"",
+   "new": true,
+   "md5": "363c92bfe3ecb00c7c859962ab847e80",
+   "value": "integer NOT NULL identity a"
+  },
+  {
+   "name": "column private.inventory_before_005.statement",
+   "new": true,
+   "md5": "afc378b6b51ab4828a439c0ef8bb982f",
+   "value": "text NOT NULL"
+  },
+  {
+   "name": "column private.player_verification_pause.paused_until",
+   "new": true,
+   "md5": "72b78efd24873dbf92743c749d0ffe98",
+   "value": "timestamp with time zone NOT NULL"
+  },
+  {
+   "name": "column private.player_verification_pause.singleton",
+   "new": true,
+   "md5": "0fd3697ffccba984a65a55c75444c79d",
+   "value": "boolean NOT NULL default true"
+  },
+  {
+   "name": "column private.player_verification_reviewers.user_id",
+   "new": true,
+   "md5": "bd686a7f901de987746840a2d4c0c5de",
+   "value": "uuid NOT NULL"
+  },
+  {
+   "name": "column private.player_verification_settings.enabled_since",
+   "new": true,
+   "md5": "78a4814f9534f1fcc5c04078c5611170",
+   "value": "timestamp with time zone"
+  },
+  {
+   "name": "column private.player_verification_settings.response_period",
+   "new": true,
+   "md5": "d2e16d3f793e62737a6cdf2d54b0d9c1",
+   "value": "interval"
+  },
+  {
+   "name": "column private.player_verification_settings.singleton",
+   "new": true,
+   "md5": "0fd3697ffccba984a65a55c75444c79d",
+   "value": "boolean NOT NULL default true"
+  },
+  {
+   "name": "column public.blueprint_accounts.revision",
+   "new": true,
+   "md5": "d346e2b12f39fcbb45e3b3ccdba14258",
+   "value": "bigint NOT NULL default 0"
+  },
+  {
+   "name": "column public.blueprint_accounts.sync_enabled",
+   "new": true,
+   "md5": "0fd3697ffccba984a65a55c75444c79d",
+   "value": "boolean NOT NULL default true"
+  },
+  {
+   "name": "column public.blueprint_accounts.sync_generation",
+   "new": true,
+   "md5": "d346e2b12f39fcbb45e3b3ccdba14258",
+   "value": "bigint NOT NULL default 0"
+  },
+  {
+   "name": "column public.blueprint_accounts.user_id",
+   "new": true,
+   "md5": "bd686a7f901de987746840a2d4c0c5de",
+   "value": "uuid NOT NULL"
+  },
+  {
+   "name": "column public.blueprint_events.blueprint_id",
+   "new": true,
+   "md5": "bd686a7f901de987746840a2d4c0c5de",
+   "value": "uuid NOT NULL"
+  },
+  {
+   "name": "column public.blueprint_events.created_at",
+   "new": true,
+   "md5": "72b78efd24873dbf92743c749d0ffe98",
+   "value": "timestamp with time zone NOT NULL"
+  },
+  {
+   "name": "column public.blueprint_events.event_type",
+   "new": true,
+   "md5": "afc378b6b51ab4828a439c0ef8bb982f",
+   "value": "text NOT NULL"
+  },
+  {
+   "name": "column public.blueprint_events.from_state",
+   "new": true,
+   "md5": "1cb251ec0d568de6a929b520c4aed8d1",
+   "value": "text"
+  },
+  {
+   "name": "column public.blueprint_events.game_account_id",
+   "new": true,
+   "md5": "ef7c876f00f3acddd00fa671f52d0b1f",
+   "value": "uuid"
+  },
+  {
+   "name": "column public.blueprint_events.revision_after",
+   "new": true,
+   "md5": "e5b488e593961c4f989e491abeb92e51",
+   "value": "bigint NOT NULL"
+  },
+  {
+   "name": "column public.blueprint_events.seq",
+   "new": true,
+   "md5": "e5b488e593961c4f989e491abeb92e51",
+   "value": "bigint NOT NULL"
+  },
+  {
+   "name": "column public.blueprint_events.to_state",
+   "new": true,
+   "md5": "afc378b6b51ab4828a439c0ef8bb982f",
+   "value": "text NOT NULL"
+  },
+  {
+   "name": "column public.blueprint_events.user_id",
+   "new": true,
+   "md5": "bd686a7f901de987746840a2d4c0c5de",
+   "value": "uuid NOT NULL"
+  },
+  {
+   "name": "column public.blueprint_operations.created_at",
+   "new": true,
+   "md5": "72b78efd24873dbf92743c749d0ffe98",
+   "value": "timestamp with time zone NOT NULL"
+  },
+  {
+   "name": "column public.blueprint_operations.operation_id",
+   "new": true,
+   "md5": "bd686a7f901de987746840a2d4c0c5de",
+   "value": "uuid NOT NULL"
+  },
+  {
+   "name": "column public.blueprint_operations.payload_hash",
+   "new": true,
+   "md5": "ec4dfc376770a89b29e6b689a0b9f21b",
+   "value": "bytea NOT NULL"
+  },
+  {
+   "name": "column public.blueprint_operations.pin_hash",
+   "new": true,
+   "md5": "916268636c08cedd4e8d48a437701291",
+   "value": "bytea"
+  },
+  {
+   "name": "column public.blueprint_operations.result",
+   "new": true,
+   "md5": "e6cf58703f01a05138c6e990a89270ea",
+   "value": "jsonb NOT NULL"
+  },
+  {
+   "name": "column public.blueprint_operations.user_id",
+   "new": true,
+   "md5": "bd686a7f901de987746840a2d4c0c5de",
+   "value": "uuid NOT NULL"
+  },
+  {
+   "name": "column public.blueprint_read_pins.account_revision",
+   "new": true,
+   "md5": "e5b488e593961c4f989e491abeb92e51",
+   "value": "bigint NOT NULL"
+  },
+  {
+   "name": "column public.blueprint_read_pins.consumed_at",
+   "new": true,
+   "md5": "78a4814f9534f1fcc5c04078c5611170",
+   "value": "timestamp with time zone"
+  },
+  {
+   "name": "column public.blueprint_read_pins.dataset_id",
+   "new": true,
+   "md5": "bd686a7f901de987746840a2d4c0c5de",
+   "value": "uuid NOT NULL"
+  },
+  {
+   "name": "column public.blueprint_read_pins.dataset_version",
+   "new": true,
+   "md5": "afc378b6b51ab4828a439c0ef8bb982f",
+   "value": "text NOT NULL"
+  },
+  {
+   "name": "column public.blueprint_read_pins.expires_at",
+   "new": true,
+   "md5": "72b78efd24873dbf92743c749d0ffe98",
+   "value": "timestamp with time zone NOT NULL"
+  },
+  {
+   "name": "column public.blueprint_read_pins.issued_at",
+   "new": true,
+   "md5": "72b78efd24873dbf92743c749d0ffe98",
+   "value": "timestamp with time zone NOT NULL"
+  },
+  {
+   "name": "column public.blueprint_read_pins.pin_hash",
+   "new": true,
+   "md5": "ec4dfc376770a89b29e6b689a0b9f21b",
+   "value": "bytea NOT NULL"
+  },
+  {
+   "name": "column public.blueprint_read_pins.sync_generation",
+   "new": true,
+   "md5": "428fda282c5955ae90508b5edf6812cf",
+   "value": "bigint"
+  },
+  {
+   "name": "column public.blueprint_read_pins.user_id",
+   "new": true,
+   "md5": "bd686a7f901de987746840a2d4c0c5de",
+   "value": "uuid NOT NULL"
+  },
+  {
+   "name": "column public.blueprint_read_pins.window_id",
+   "new": true,
+   "md5": "428fda282c5955ae90508b5edf6812cf",
+   "value": "bigint"
+  },
+  {
+   "name": "column public.inventory.game_account_id",
+   "new": true,
+   "md5": "ef7c876f00f3acddd00fa671f52d0b1f",
+   "value": "uuid"
+  },
+  {
+   "name": "column public.inventory.is_private",
+   "new": true,
+   "md5": "0fd3697ffccba984a65a55c75444c79d",
+   "value": "boolean NOT NULL default true"
+  },
+  {
+   "name": "column public.inventory.revision",
+   "new": true,
+   "md5": "de7ff2c73adcfe4d61950088a58c3ff3",
+   "value": "bigint NOT NULL default 1"
+  },
+  {
+   "name": "column public.player_blueprint_states.blueprint_id",
+   "new": true,
+   "md5": "bd686a7f901de987746840a2d4c0c5de",
+   "value": "uuid NOT NULL"
+  },
+  {
+   "name": "column public.player_blueprint_states.game_account_id",
+   "new": true,
+   "md5": "ef7c876f00f3acddd00fa671f52d0b1f",
+   "value": "uuid"
+  },
+  {
+   "name": "column public.player_blueprint_states.recording_provenance",
+   "new": true,
+   "md5": "afc378b6b51ab4828a439c0ef8bb982f",
+   "value": "text NOT NULL"
+  },
+  {
+   "name": "column public.player_blueprint_states.state",
+   "new": true,
+   "md5": "afc378b6b51ab4828a439c0ef8bb982f",
+   "value": "text NOT NULL"
+  },
+  {
+   "name": "column public.player_blueprint_states.state_changed_at",
+   "new": true,
+   "md5": "72b78efd24873dbf92743c749d0ffe98",
+   "value": "timestamp with time zone NOT NULL"
+  },
+  {
+   "name": "column public.player_blueprint_states.technical_source",
+   "new": true,
+   "md5": "afc378b6b51ab4828a439c0ef8bb982f",
+   "value": "text NOT NULL"
+  },
+  {
+   "name": "column public.player_blueprint_states.user_id",
+   "new": true,
+   "md5": "bd686a7f901de987746840a2d4c0c5de",
+   "value": "uuid NOT NULL"
+  },
+  {
+   "name": "column public.player_group_memberships.game_account_id",
+   "new": true,
+   "md5": "bd686a7f901de987746840a2d4c0c5de",
+   "value": "uuid NOT NULL"
+  },
+  {
+   "name": "column public.player_group_memberships.group_id",
+   "new": true,
+   "md5": "bd686a7f901de987746840a2d4c0c5de",
+   "value": "uuid NOT NULL"
+  },
+  {
+   "name": "column public.player_group_memberships.joined_at",
+   "new": true,
+   "md5": "72b78efd24873dbf92743c749d0ffe98",
+   "value": "timestamp with time zone NOT NULL"
+  },
+  {
+   "name": "column public.player_group_memberships.user_id",
+   "new": true,
+   "md5": "bd686a7f901de987746840a2d4c0c5de",
+   "value": "uuid NOT NULL"
+  },
+  {
+   "name": "column public.player_verification_dispute_parties.dispute_id",
+   "new": true,
+   "md5": "bd686a7f901de987746840a2d4c0c5de",
+   "value": "uuid NOT NULL"
+  },
+  {
+   "name": "column public.player_verification_dispute_parties.game_account_id",
+   "new": true,
+   "md5": "bd686a7f901de987746840a2d4c0c5de",
+   "value": "uuid NOT NULL"
+  },
+  {
+   "name": "column public.player_verification_dispute_parties.informed_at",
+   "new": true,
+   "md5": "78a4814f9534f1fcc5c04078c5611170",
+   "value": "timestamp with time zone"
+  },
+  {
+   "name": "column public.player_verification_dispute_parties.proof_channel",
+   "new": true,
+   "md5": "1cb251ec0d568de6a929b520c4aed8d1",
+   "value": "text"
+  },
+  {
+   "name": "column public.player_verification_dispute_parties.proof_reviewer_id",
+   "new": true,
+   "md5": "ef7c876f00f3acddd00fa671f52d0b1f",
+   "value": "uuid"
+  },
+  {
+   "name": "column public.player_verification_dispute_parties.proved_at",
+   "new": true,
+   "md5": "78a4814f9534f1fcc5c04078c5611170",
+   "value": "timestamp with time zone"
+  },
+  {
+   "name": "column public.player_verification_dispute_parties.technical_problem",
+   "new": true,
+   "md5": "21b3d15512bd3f396e91547db212b185",
+   "value": "boolean NOT NULL default false"
+  },
+  {
+   "name": "column public.player_verification_disputes.clarification_at",
+   "new": true,
+   "md5": "78a4814f9534f1fcc5c04078c5611170",
+   "value": "timestamp with time zone"
+  },
+  {
+   "name": "column public.player_verification_disputes.id",
+   "new": true,
+   "md5": "c0274dfe7674d20adb283c21d442823f",
+   "value": "uuid NOT NULL default gen_random_uuid()"
+  },
+  {
+   "name": "column public.player_verification_disputes.normalized_handle",
+   "new": true,
+   "md5": "afc378b6b51ab4828a439c0ef8bb982f",
+   "value": "text NOT NULL"
+  },
+  {
+   "name": "column public.player_verification_disputes.opened_at",
+   "new": true,
+   "md5": "72b78efd24873dbf92743c749d0ffe98",
+   "value": "timestamp with time zone NOT NULL"
+  },
+  {
+   "name": "column public.player_verification_disputes.resolved_at",
+   "new": true,
+   "md5": "78a4814f9534f1fcc5c04078c5611170",
+   "value": "timestamp with time zone"
+  },
+  {
+   "name": "column public.player_verification_events.channel",
+   "new": true,
+   "md5": "afc378b6b51ab4828a439c0ef8bb982f",
+   "value": "text NOT NULL"
+  },
+  {
+   "name": "column public.player_verification_events.created_at",
+   "new": true,
+   "md5": "72b78efd24873dbf92743c749d0ffe98",
+   "value": "timestamp with time zone NOT NULL"
+  },
+  {
+   "name": "column public.player_verification_events.game_account_id",
+   "new": true,
+   "md5": "bd686a7f901de987746840a2d4c0c5de",
+   "value": "uuid NOT NULL"
+  },
+  {
+   "name": "column public.player_verification_events.id",
+   "new": true,
+   "md5": "d856b069a4e27717643877c2e1fae855",
+   "value": "bigint NOT NULL identity a"
+  },
+  {
+   "name": "column public.player_verification_events.reviewer_id",
+   "new": true,
+   "md5": "ef7c876f00f3acddd00fa671f52d0b1f",
+   "value": "uuid"
+  },
+  {
+   "name": "column public.player_verification_requests.attempts",
+   "new": true,
+   "md5": "7437f6e9c0215a1368f48a5b9d8c3b3c",
+   "value": "integer NOT NULL default 0"
+  },
+  {
+   "name": "column public.player_verification_requests.close_reason",
+   "new": true,
+   "md5": "1cb251ec0d568de6a929b520c4aed8d1",
+   "value": "text"
+  },
+  {
+   "name": "column public.player_verification_requests.closed_at",
+   "new": true,
+   "md5": "78a4814f9534f1fcc5c04078c5611170",
+   "value": "timestamp with time zone"
+  },
+  {
+   "name": "column public.player_verification_requests.code_hash",
+   "new": true,
+   "md5": "916268636c08cedd4e8d48a437701291",
+   "value": "bytea"
+  },
+  {
+   "name": "column public.player_verification_requests.created_at",
+   "new": true,
+   "md5": "72b78efd24873dbf92743c749d0ffe98",
+   "value": "timestamp with time zone NOT NULL"
+  },
+  {
+   "name": "column public.player_verification_requests.expires_at",
+   "new": true,
+   "md5": "72b78efd24873dbf92743c749d0ffe98",
+   "value": "timestamp with time zone NOT NULL"
+  },
+  {
+   "name": "column public.player_verification_requests.game_account_id",
+   "new": true,
+   "md5": "bd686a7f901de987746840a2d4c0c5de",
+   "value": "uuid NOT NULL"
+  },
+  {
+   "name": "column public.player_verification_requests.id",
+   "new": true,
+   "md5": "c0274dfe7674d20adb283c21d442823f",
+   "value": "uuid NOT NULL default gen_random_uuid()"
+  },
+  {
+   "name": "column public.player_verification_requests.last_attempt_at",
+   "new": true,
+   "md5": "78a4814f9534f1fcc5c04078c5611170",
+   "value": "timestamp with time zone"
+  },
+  {
+   "name": "column public.player_verification_requests.manual_requested_at",
+   "new": true,
+   "md5": "78a4814f9534f1fcc5c04078c5611170",
+   "value": "timestamp with time zone"
+  },
+  {
+   "name": "column public.player_verification_requests.normalized_handle",
+   "new": true,
+   "md5": "afc378b6b51ab4828a439c0ef8bb982f",
+   "value": "text NOT NULL"
+  },
+  {
+   "name": "column public.player_verification_requests.technical_problem",
+   "new": true,
+   "md5": "21b3d15512bd3f396e91547db212b185",
+   "value": "boolean NOT NULL default false"
+  },
+  {
+   "name": "column public.player_verification_requests.user_id",
+   "new": true,
+   "md5": "bd686a7f901de987746840a2d4c0c5de",
+   "value": "uuid NOT NULL"
+  },
+  {
+   "name": "constraint private.blueprint_before_004 blueprint_before_004_pkey",
+   "new": true,
+   "md5": "22f6f189c1d64a63b127f2892f5a09be",
+   "value": "PRIMARY KEY (\"position\")"
+  },
+  {
+   "name": "constraint private.blueprint_desktop_client blueprint_desktop_client_pkey",
+   "new": true,
+   "md5": "7511e9a8e50c073e1d6eff73afcc0f24",
+   "value": "PRIMARY KEY (singleton)"
+  },
+  {
+   "name": "constraint private.blueprint_desktop_client blueprint_desktop_client_singleton_check",
+   "new": true,
+   "md5": "ae6f6dfbe38290d5bfa8f3e96d1aff91",
+   "value": "CHECK (singleton)"
+  },
+  {
+   "name": "constraint private.blueprint_release_counter blueprint_release_counter_generation_check",
+   "new": true,
+   "md5": "d3e88ad30ee48df530112e5f69152d2a",
+   "value": "CHECK ((generation >= 0))"
+  },
+  {
+   "name": "constraint private.blueprint_release_counter blueprint_release_counter_pkey",
+   "new": true,
+   "md5": "7511e9a8e50c073e1d6eff73afcc0f24",
+   "value": "PRIMARY KEY (singleton)"
+  },
+  {
+   "name": "constraint private.blueprint_release_counter blueprint_release_counter_singleton_check",
+   "new": true,
+   "md5": "ae6f6dfbe38290d5bfa8f3e96d1aff91",
+   "value": "CHECK (singleton)"
+  },
+  {
+   "name": "constraint private.blueprint_release_windows blueprint_release_windows_check",
+   "new": true,
+   "md5": "b0693bc26c8b1ea0b96753a7814a6672",
+   "value": "CHECK ((opened_at >= created_at))"
+  },
+  {
+   "name": "constraint private.blueprint_release_windows blueprint_release_windows_check1",
+   "new": true,
+   "md5": "d09275e05e94b83aba22ec7575b83ee7",
+   "value": "CHECK ((valid_until > opened_at))"
+  },
+  {
+   "name": "constraint private.blueprint_release_windows blueprint_release_windows_dataset_id_fkey",
+   "new": true,
+   "md5": "45d4426fc31943ad0c73f537a088039c",
+   "value": "FOREIGN KEY (dataset_id) REFERENCES public.scmdb_blueprint_datasets(id) ON DELETE CASCADE"
+  },
+  {
+   "name": "constraint private.blueprint_release_windows blueprint_release_windows_opened_at_check",
+   "new": true,
+   "md5": "7f7059497a85761265392f711437deef",
+   "value": "CHECK (isfinite(opened_at))"
+  },
+  {
+   "name": "constraint private.blueprint_release_windows blueprint_release_windows_pkey",
+   "new": true,
+   "md5": "4c6419b3704337bbfe50f018842a9ad3",
+   "value": "PRIMARY KEY (id)"
+  },
+  {
+   "name": "constraint private.blueprint_release_windows blueprint_release_windows_source_check",
+   "new": true,
+   "md5": "7d2949e9e49248899b92c8f25d852ae2",
+   "value": "CHECK (((btrim(source) <> ''::text) AND (length(source) <= 200)))"
+  },
+  {
+   "name": "constraint private.blueprint_release_windows blueprint_release_windows_valid_until_check",
+   "new": true,
+   "md5": "d4fc78cf6c3943de8c54b29f0a8c280e",
+   "value": "CHECK (isfinite(valid_until))"
+  },
+  {
+   "name": "constraint private.inventory_before_005 inventory_before_005_pkey",
+   "new": true,
+   "md5": "22f6f189c1d64a63b127f2892f5a09be",
+   "value": "PRIMARY KEY (\"position\")"
+  },
+  {
+   "name": "constraint private.player_verification_pause player_verification_pause_pkey",
+   "new": true,
+   "md5": "7511e9a8e50c073e1d6eff73afcc0f24",
+   "value": "PRIMARY KEY (singleton)"
+  },
+  {
+   "name": "constraint private.player_verification_pause player_verification_pause_singleton_check",
+   "new": true,
+   "md5": "ae6f6dfbe38290d5bfa8f3e96d1aff91",
+   "value": "CHECK (singleton)"
+  },
+  {
+   "name": "constraint private.player_verification_reviewers player_verification_reviewers_pkey",
+   "new": true,
+   "md5": "0a0db78b5fb70bf8475b3bd434e6842b",
+   "value": "PRIMARY KEY (user_id)"
+  },
+  {
+   "name": "constraint private.player_verification_reviewers player_verification_reviewers_user_id_fkey",
+   "new": true,
+   "md5": "85d8b2f5f0c0f6b4dcb854efb61a8cb1",
+   "value": "FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE"
+  },
+  {
+   "name": "constraint private.player_verification_settings player_verification_settings_pkey",
+   "new": true,
+   "md5": "7511e9a8e50c073e1d6eff73afcc0f24",
+   "value": "PRIMARY KEY (singleton)"
+  },
+  {
+   "name": "constraint private.player_verification_settings player_verification_settings_response_period_check",
+   "new": true,
+   "md5": "ed5ff338cc85b8c40c0becd3d98de427",
+   "value": "CHECK ((response_period >= '1 day'::interval))"
+  },
+  {
+   "name": "constraint private.player_verification_settings player_verification_settings_singleton_check",
+   "new": true,
+   "md5": "ae6f6dfbe38290d5bfa8f3e96d1aff91",
+   "value": "CHECK (singleton)"
+  },
+  {
+   "name": "constraint public.blueprint_accounts blueprint_accounts_pkey",
+   "new": true,
+   "md5": "0a0db78b5fb70bf8475b3bd434e6842b",
+   "value": "PRIMARY KEY (user_id)"
+  },
+  {
+   "name": "constraint public.blueprint_accounts blueprint_accounts_revision_check",
+   "new": true,
+   "md5": "f02ee38442083518cf544f73183f7d08",
+   "value": "CHECK ((revision >= 0))"
+  },
+  {
+   "name": "constraint public.blueprint_accounts blueprint_accounts_sync_generation_check",
+   "new": true,
+   "md5": "c3bdc8986ea3fa06d50c17cdec3b231a",
+   "value": "CHECK ((sync_generation >= 0))"
+  },
+  {
+   "name": "constraint public.blueprint_accounts blueprint_accounts_user_id_fkey",
+   "new": true,
+   "md5": "85d8b2f5f0c0f6b4dcb854efb61a8cb1",
+   "value": "FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE"
+  },
+  {
+   "name": "constraint public.blueprint_events blueprint_events_event_type_check",
+   "new": true,
+   "md5": "29d8c9f1bfb43a98ba13c8ec7634270c",
+   "value": "CHECK ((event_type = ANY (ARRAY['ADDED'::text, 'READDED'::text, 'REMOVED'::text, 'MOVED'::text])))"
+  },
+  {
+   "name": "constraint public.blueprint_events blueprint_events_from_state_check",
+   "new": true,
+   "md5": "262ee41573d21933c45e199cd6f47162",
+   "value": "CHECK ((from_state = ANY (ARRAY['OWNED'::text, 'REMOVED_BY_USER'::text])))"
+  },
+  {
+   "name": "constraint public.blueprint_events blueprint_events_pkey",
+   "new": true,
+   "md5": "f92c85b0a1cd4b4db322db66eb16f38c",
+   "value": "PRIMARY KEY (user_id, seq)"
+  },
+  {
+   "name": "constraint public.blueprint_events blueprint_events_to_state_check",
+   "new": true,
+   "md5": "54f17122c1e109f51ee1ae9891fa63b7",
+   "value": "CHECK ((to_state = ANY (ARRAY['OWNED'::text, 'REMOVED_BY_USER'::text])))"
+  },
+  {
+   "name": "constraint public.blueprint_events blueprint_events_user_id_fkey",
+   "new": true,
+   "md5": "85d8b2f5f0c0f6b4dcb854efb61a8cb1",
+   "value": "FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE"
+  },
+  {
+   "name": "constraint public.blueprint_operations blueprint_operations_pkey",
+   "new": true,
+   "md5": "ac27eb93474a31742d288ccd0d8ecf32",
+   "value": "PRIMARY KEY (user_id, operation_id)"
+  },
+  {
+   "name": "constraint public.blueprint_operations blueprint_operations_user_id_fkey",
+   "new": true,
+   "md5": "85d8b2f5f0c0f6b4dcb854efb61a8cb1",
+   "value": "FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE"
+  },
+  {
+   "name": "constraint public.blueprint_read_pins blueprint_read_pins_pkey",
+   "new": true,
+   "md5": "8b02d79cb27f8f85f9204636d183774e",
+   "value": "PRIMARY KEY (pin_hash)"
+  },
+  {
+   "name": "constraint public.blueprint_read_pins blueprint_read_pins_user_id_fkey",
+   "new": true,
+   "md5": "85d8b2f5f0c0f6b4dcb854efb61a8cb1",
+   "value": "FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE"
+  },
+  {
+   "name": "constraint public.game_accounts game_accounts_id_user_id_key",
+   "new": true,
+   "md5": "828ffa6fca060d2fd000ba94cf9744be",
+   "value": "UNIQUE (id, user_id)"
+  },
+  {
+   "name": "constraint public.inventory inventory_player_fkey",
+   "new": true,
+   "md5": "8928c91ac9448a1dece8ec44ad0b3173",
+   "value": "FOREIGN KEY (game_account_id, user_id) REFERENCES public.game_accounts(id, user_id)"
+  },
+  {
+   "name": "constraint public.inventory inventory_unassigned_is_private",
+   "new": true,
+   "md5": "cf3762be6adc3816568b11a5aa8e0d2a",
+   "value": "CHECK (((game_account_id IS NOT NULL) OR is_private))"
+  },
+  {
+   "name": "constraint public.player_blueprint_states player_blueprint_states_blueprint_id_fkey",
+   "new": true,
+   "md5": "41ab70ca7bad9a165ed81bc6ad680d73",
+   "value": "FOREIGN KEY (blueprint_id) REFERENCES public.blueprints(id) ON DELETE RESTRICT"
+  },
+  {
+   "name": "constraint public.player_blueprint_states player_blueprint_states_key",
+   "new": true,
+   "md5": "3377abb24947e15d919f86a8b756b35d",
+   "value": "UNIQUE NULLS NOT DISTINCT (user_id, game_account_id, blueprint_id)"
+  },
+  {
+   "name": "constraint public.player_blueprint_states player_blueprint_states_player_fkey",
+   "new": true,
+   "md5": "3a79551314ff24b1c24d68e5fc4bb187",
+   "value": "FOREIGN KEY (game_account_id, user_id) REFERENCES public.game_accounts(id, user_id) ON DELETE CASCADE"
+  },
+  {
+   "name": "constraint public.player_blueprint_states player_blueprint_states_source_check",
+   "new": true,
+   "md5": "1eb26d81ff8a2a36217390fdd2bd5979",
+   "value": "CHECK ((((recording_provenance = 'MANUAL'::text) AND (technical_source = 'WEB_UI'::text)) OR ((recording_provenance = 'WATCHER'::text) AND (technical_source = 'GAME_LOG_LIVE'::text))))"
+  },
+  {
+   "name": "constraint public.player_blueprint_states player_blueprint_states_state_check",
+   "new": true,
+   "md5": "58d06915064c15ed8d7f78f5574b0497",
+   "value": "CHECK ((state = ANY (ARRAY['OWNED'::text, 'REMOVED_BY_USER'::text])))"
+  },
+  {
+   "name": "constraint public.player_blueprint_states player_blueprint_states_user_id_fkey",
+   "new": true,
+   "md5": "85d8b2f5f0c0f6b4dcb854efb61a8cb1",
+   "value": "FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE"
+  },
+  {
+   "name": "constraint public.player_group_memberships player_group_memberships_member_fkey",
+   "new": true,
+   "md5": "805a4e06a8cacbac1babf93858ecfbd6",
+   "value": "FOREIGN KEY (group_id, user_id) REFERENCES public.group_members(group_id, user_id) ON DELETE CASCADE"
+  },
+  {
+   "name": "constraint public.player_group_memberships player_group_memberships_pkey",
+   "new": true,
+   "md5": "5383dc7414838c5ad69a4f0cd6aad2f3",
+   "value": "PRIMARY KEY (group_id, game_account_id)"
+  },
+  {
+   "name": "constraint public.player_group_memberships player_group_memberships_player_fkey",
+   "new": true,
+   "md5": "3a79551314ff24b1c24d68e5fc4bb187",
+   "value": "FOREIGN KEY (game_account_id, user_id) REFERENCES public.game_accounts(id, user_id) ON DELETE CASCADE"
+  },
+  {
+   "name": "constraint public.player_verification_dispute_parties player_verification_dispute_parties_dispute_id_fkey",
+   "new": true,
+   "md5": "76c974cd59cce14926d6a36abc628318",
+   "value": "FOREIGN KEY (dispute_id) REFERENCES public.player_verification_disputes(id) ON DELETE CASCADE"
+  },
+  {
+   "name": "constraint public.player_verification_dispute_parties player_verification_dispute_parties_game_account_id_fkey",
+   "new": true,
+   "md5": "acd4285fe320b48900543a467a66ac29",
+   "value": "FOREIGN KEY (game_account_id) REFERENCES public.game_accounts(id) ON DELETE CASCADE"
+  },
+  {
+   "name": "constraint public.player_verification_dispute_parties player_verification_dispute_parties_pkey",
+   "new": true,
+   "md5": "922388ca798d359e2b0699862b88bf4b",
+   "value": "PRIMARY KEY (dispute_id, game_account_id)"
+  },
+  {
+   "name": "constraint public.player_verification_dispute_parties player_verification_dispute_parties_proof_channel_check",
+   "new": true,
+   "md5": "2c53621ccb02fc7b28d27c134b32570b",
+   "value": "CHECK ((proof_channel = ANY (ARRAY['AUTOMATIC'::text, 'MANUAL'::text])))"
+  },
+  {
+   "name": "constraint public.player_verification_disputes player_verification_disputes_pkey",
+   "new": true,
+   "md5": "4c6419b3704337bbfe50f018842a9ad3",
+   "value": "PRIMARY KEY (id)"
+  },
+  {
+   "name": "constraint public.player_verification_events player_verification_events_channel_check",
+   "new": true,
+   "md5": "3981052bf378979cfba562a5f0cafba3",
+   "value": "CHECK ((channel = ANY (ARRAY['AUTOMATIC'::text, 'MANUAL'::text])))"
+  },
+  {
+   "name": "constraint public.player_verification_events player_verification_events_check",
+   "new": true,
+   "md5": "dfb5350bba786acfa61b83aaa37e3440",
+   "value": "CHECK (((channel = 'MANUAL'::text) = (reviewer_id IS NOT NULL)))"
+  },
+  {
+   "name": "constraint public.player_verification_events player_verification_events_game_account_id_fkey",
+   "new": true,
+   "md5": "acd4285fe320b48900543a467a66ac29",
+   "value": "FOREIGN KEY (game_account_id) REFERENCES public.game_accounts(id) ON DELETE CASCADE"
+  },
+  {
+   "name": "constraint public.player_verification_events player_verification_events_pkey",
+   "new": true,
+   "md5": "4c6419b3704337bbfe50f018842a9ad3",
+   "value": "PRIMARY KEY (id)"
+  },
+  {
+   "name": "constraint public.player_verification_requests player_verification_requests_check",
+   "new": true,
+   "md5": "391374d3cca3deb6759247afe08426c6",
+   "value": "CHECK ((((closed_at IS NULL) = (code_hash IS NOT NULL)) AND ((closed_at IS NULL) = (close_reason IS NULL))))"
+  },
+  {
+   "name": "constraint public.player_verification_requests player_verification_requests_close_reason_check",
+   "new": true,
+   "md5": "330eb9329c7f42ecdcbda8deb5279cae",
+   "value": "CHECK ((close_reason = ANY (ARRAY['VERIFIED'::text, 'REPLACED'::text, 'CANCELLED'::text, 'EXPIRED'::text, 'PLAYER_CHANGED'::text, 'CONFLICT'::text, 'RECHECK'::text, 'PROOF_RECORDED'::text, 'CLARIFICATION'::text])))"
+  },
+  {
+   "name": "constraint public.player_verification_requests player_verification_requests_pkey",
+   "new": true,
+   "md5": "4c6419b3704337bbfe50f018842a9ad3",
+   "value": "PRIMARY KEY (id)"
+  },
+  {
+   "name": "constraint public.player_verification_requests player_verification_requests_player_fkey",
+   "new": true,
+   "md5": "3a79551314ff24b1c24d68e5fc4bb187",
+   "value": "FOREIGN KEY (game_account_id, user_id) REFERENCES public.game_accounts(id, user_id) ON DELETE CASCADE"
+  },
+  {
+   "name": "function private.blueprint_active_players(uuid)",
+   "new": true,
+   "md5": "95ef7dc21dc6b5d21889632e447f088f",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.blueprint_actor(boolean)",
+   "new": true,
+   "md5": "f81a1a7fd7c6dd7be8c691e21a60769f",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.blueprint_count_dataset()",
+   "new": true,
+   "md5": "0a5ddde39642d622ee6d3f336a00e80f",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.blueprint_count_switch()",
+   "new": true,
+   "md5": "4ccd7ebc499f314c3cb4726ff95cb0d0",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.blueprint_current_window()",
+   "new": true,
+   "md5": "541c1abd4f46e14f0cdf87d998d7fd4e",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.blueprint_desktop_actor()",
+   "new": true,
+   "md5": "1e5a6d89f00ffa365d3e05cc2c8ba6f9",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.blueprint_fail(text, text, jsonb)",
+   "new": true,
+   "md5": "951fdecc3bb89f23dbe27b2f80ca19b1",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.blueprint_finish(uuid, uuid, bytea, bytea, jsonb, uuid, text)",
+   "new": true,
+   "md5": "001bdbfe79444dfa008a31b06f8d463c",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.blueprint_integer(jsonb)",
+   "new": true,
+   "md5": "d2ba7c2f70bd54128967e8cf99c394a1",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.blueprint_legacy_closed()",
+   "new": true,
+   "md5": "6d8f5e9cd1553c612deafa2a7871a243",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.blueprint_lock_account(uuid)",
+   "new": true,
+   "md5": "b005433c40bd3c889e03e19c8f525eb6",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.blueprint_operation_time(uuid)",
+   "new": true,
+   "md5": "29ccd8ea58fcbcd94ba62db6008dd2ac",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.blueprint_own_player(uuid, uuid)",
+   "new": true,
+   "md5": "2c03ef56cc0ac8d08b6dc5dc15bf124f",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.blueprint_release_generation()",
+   "new": true,
+   "md5": "b0ce787a11dc06c89eb64a5841ed2a0a",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.blueprint_replay(uuid, uuid, bytea, bytea)",
+   "new": true,
+   "md5": "4c16442cc8ade3ef6ab0d9f1e7691a42",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.blueprint_require_fresh(uuid)",
+   "new": true,
+   "md5": "a437f435ff2349af9f5c01c438960901",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.blueprint_require_v1(bigint)",
+   "new": true,
+   "md5": "881f830a2fbaeefbb356d6c460e402c2",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.blueprint_session_valid(uuid, uuid, boolean)",
+   "new": true,
+   "md5": "658d6f7c51d14932fecd87a13eb21bcb",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.blueprint_sha256(text)",
+   "new": true,
+   "md5": "137c017fdf6068609c35b53138fca009",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.blueprint_state_payload(uuid)",
+   "new": true,
+   "md5": "991270a0dff2f8c150c5a85c77807787",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.blueprint_sync_fields(bigint, private.blueprint_release_windows, timestamp with time zone)",
+   "new": true,
+   "md5": "590c2077b3b80c760bf2bc9f56e96b2b",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.blueprint_utc(timestamp with time zone)",
+   "new": true,
+   "md5": "458a8aafec32142a4e1b451231d9f34c",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.blueprint_uuid(jsonb)",
+   "new": true,
+   "md5": "de76e5ab1abde63e20b12d863cc1d326",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.blueprint_window_close()",
+   "new": true,
+   "md5": "86275a60462ec71ac32e529e25752180",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.blueprint_window_extend(timestamp with time zone)",
+   "new": true,
+   "md5": "0358fc9b24653204b84658f30bc8dd40",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.blueprint_window_open(text, timestamp with time zone, text, timestamp with time zone)",
+   "new": true,
+   "md5": "47cb92d2c740da593f9735a25cd14709",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.blueprint_window_status(private.blueprint_release_windows, timestamp with time zone)",
+   "new": true,
+   "md5": "a6f4fa5ffb8a1aadfca4cb5c646b3270",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.blueprint_write_state(uuid, uuid, uuid, text, boolean, text, text)",
+   "new": true,
+   "md5": "8320c7c9bbc619a608959aabe7546927",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.crew_audit(uuid, uuid, text, uuid, jsonb)",
+   "new": true,
+   "md5": "e92a2878e3e52d2e68d0f454f1196dde",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.crew_begin(uuid, uuid, jsonb, jsonb, jsonb)",
+   "new": true,
+   "md5": "185ca63a865cd7be0804d3907bbf7bb5",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.crew_description(jsonb)",
+   "new": true,
+   "md5": "925bfe548c0ec7a95a368a31e188e009",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.crew_end_membership(uuid, uuid)",
+   "new": true,
+   "md5": "ef63d36db5b904a49687f0c10a7de2b9",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.crew_ensure_active(uuid, uuid)",
+   "new": true,
+   "md5": "669b56189987236e5b84d19aa48c2285",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.crew_finish(uuid, jsonb, jsonb, text, uuid)",
+   "new": true,
+   "md5": "b648742cd80823590e84c2fe4595e0bf",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.crew_name(jsonb)",
+   "new": true,
+   "md5": "42d2b1628d89d7a7554502cdb4575c2a",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.crew_require_admin(uuid, uuid)",
+   "new": true,
+   "md5": "ec8253ef62302f119a0f40f5019f12f8",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.crew_role(uuid, uuid, boolean)",
+   "new": true,
+   "md5": "7bf9c1b27ea90801877d9e7827584b66",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.crew_target_role(uuid, uuid)",
+   "new": true,
+   "md5": "c061fd779622bcac981df499c72b88d0",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.crew_user(jsonb)",
+   "new": true,
+   "md5": "02d1afb886f36bcaaf4c3481ff3c2d21",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.inventory_active_crew(uuid)",
+   "new": true,
+   "md5": "4924e17fea14236e066710d44174ac09",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.inventory_amount(bigint, text)",
+   "new": true,
+   "md5": "d038931e7658d420d206ba7c767cb94b",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.inventory_bigint(jsonb, text)",
+   "new": true,
+   "md5": "4c005e3ffb73eb91a1a4e1b4c059502f",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.inventory_boolean(jsonb)",
+   "new": true,
+   "md5": "5a76ce0f2abf732a3d606a814100c85f",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.inventory_crew_lots(uuid)",
+   "new": true,
+   "md5": "4137cea87f1e4cf3e73cc973b70c00fc",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.inventory_finish(uuid, jsonb, jsonb, text, bigint)",
+   "new": true,
+   "md5": "396aa65fcc8ad72c52eee95a5a9e3464",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.inventory_increase(bigint, bigint)",
+   "new": true,
+   "md5": "d6fbdcc55aecf484ef471c6110954293",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.inventory_is_count(text)",
+   "new": true,
+   "md5": "1faf3cc1302ad8a88c281a0a7c871bea",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.inventory_lot_json(public.inventory, text)",
+   "new": true,
+   "md5": "ffa8e6c35fbb0995ad35ce7a8ac0451d",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.inventory_materials()",
+   "new": true,
+   "md5": "16bcacdc500fd734657b8299fb572f46",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.inventory_merge_target(uuid, text, integer, uuid, boolean, text, bigint, boolean)",
+   "new": true,
+   "md5": "5055c4ff708d5b0f2e68549f41cf5e22",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.inventory_own_lot(uuid, bigint, bigint)",
+   "new": true,
+   "md5": "d2dc06a6872f7b720523235bfe2e511a",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.inventory_quality(jsonb)",
+   "new": true,
+   "md5": "16121d060355a783b864d5642c391786",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.inventory_require_location(uuid)",
+   "new": true,
+   "md5": "5fb89390da2d67d9bdc5542fe016ccef",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.inventory_require_material(text, text)",
+   "new": true,
+   "md5": "950ce91e24119abffe398defb90384d9",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.inventory_unit(jsonb)",
+   "new": true,
+   "md5": "4b340b43348eed74c9bfef8b141e9990",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.player_sale_check(uuid, uuid)",
+   "new": true,
+   "md5": "20769b7f3110cb521a214542f26c967b",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.verification_confirm(public.player_verification_requests, text, uuid)",
+   "new": true,
+   "md5": "aa4bef7e12ec556d2b7c6480748cd91e",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.verification_enabled_since()",
+   "new": true,
+   "md5": "71202d972af7350a45d6e389aefb0a75",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.verification_independent(uuid, uuid, text)",
+   "new": true,
+   "md5": "7889c21af2d9e9e1f8a45b5ed23436e7",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.verification_lock_handle(text)",
+   "new": true,
+   "md5": "bab5e8f1daf6dda5841a927bb8cab623",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.verification_open_request(uuid, uuid)",
+   "new": true,
+   "md5": "f01c8a9dae7d1a998730b8ab98ef40c7",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.verification_paused()",
+   "new": true,
+   "md5": "c340d874814dd87da0b212bd8a5d0d43",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.verification_player_changed()",
+   "new": true,
+   "md5": "843383978ced250ad3a38c12a8473a32",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.verification_require_enabled()",
+   "new": true,
+   "md5": "f88d9472da3b2716a157ccceae43a2d2",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.verification_reviewer()",
+   "new": true,
+   "md5": "854d089cf7f1090884358c3b810d749f",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.verification_set_verified(uuid, text, uuid)",
+   "new": true,
+   "md5": "0d0b6b1770bf5dd56451dd748afa4b1d",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.verification_settle(text)",
+   "new": true,
+   "md5": "16a8b471a0df388b209d2b3a257e13cf",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function private.verification_technical_problem(uuid, uuid)",
+   "new": true,
+   "md5": "3af50f4c9aa581c5b32b29932d1d3beb",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function public.add_inventory_lot_v1(jsonb, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb)",
+   "new": true,
+   "md5": "f3df8e311e60d831defc2d26b73c919d",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function public.assign_inventory_lots_v1(jsonb, jsonb, jsonb, jsonb)",
+   "new": true,
+   "md5": "5720e2d0fee453e689f42a5e4913e20e",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function public.begin_rsi_profile_check_v1(uuid, uuid, uuid)",
+   "new": true,
+   "md5": "d3424365fc48b008cda027a7e8191842",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function public.cancel_player_verification_v1(jsonb, jsonb)",
+   "new": true,
+   "md5": "0710a2f569d0b0ca8653e6e3edb01f47",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function public.change_crew_role_v1(jsonb, jsonb, jsonb, jsonb, jsonb)",
+   "new": true,
+   "md5": "deb10b88a59194da357bc7333e32f59f",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function public.commit_blueprint_import_v1(jsonb, jsonb, jsonb, jsonb, jsonb, jsonb)",
+   "new": true,
+   "md5": "858a4e8715e485ac9783949b7a3184fe",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function public.create_crew_v1(jsonb, jsonb, jsonb, jsonb)",
+   "new": true,
+   "md5": "9fb234c24839895e8b687829cda817c9",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function public.create_player_v1(jsonb, jsonb, jsonb)",
+   "new": true,
+   "md5": "f55e892da5f23ef87a469e25d24318d7",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function public.decide_manual_verification_v1(jsonb, jsonb, jsonb, jsonb)",
+   "new": true,
+   "md5": "c1862f65071b4fdaded2893c4bbef40f",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function public.delete_inventory_lot_v1(jsonb, jsonb, jsonb, jsonb)",
+   "new": true,
+   "md5": "63dc2a890d6a7e63ed6e03814d42ba5f",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function public.end_desktop_session_v1(jsonb)",
+   "new": true,
+   "md5": "65e8ebb7d4615b28d754338595e4251f",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function public.finish_rsi_profile_check_v1(uuid, uuid, uuid, text, text, text[])",
+   "new": true,
+   "md5": "19193214fa2afbe268bac73b1c244d3d",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function public.get_active_crew_blueprint_status()",
+   "new": false,
+   "md5": "70c54bc79deaeab6c728199779cb7825",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function public.get_active_group_inventory()",
+   "new": false,
+   "md5": "3ca2658da527618bffcfa46b3a482f87",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function public.get_blueprint_state_v1(jsonb)",
+   "new": true,
+   "md5": "79e4faa78fa87954fee7b4f8f7e19657",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function public.get_crew_blueprint_view_v1(jsonb, jsonb, jsonb)",
+   "new": true,
+   "md5": "e20e7d05df6ae70bec0b02a468a2f304",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function public.get_crew_inventory_v1(jsonb)",
+   "new": true,
+   "md5": "e9415d817af73c134b5f9ce769c66321",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function public.get_crew_v1(jsonb, jsonb)",
+   "new": true,
+   "md5": "a10753b5487dfa34e40d8f21097dbd5e",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function public.get_inventory_materials_v1(jsonb)",
+   "new": true,
+   "md5": "f1376497608afc5eb76b047dabd2567a",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function public.get_my_archived_crews_v1(jsonb)",
+   "new": true,
+   "md5": "a6cd25b69e0b51557b2eb49a2ad19858",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function public.get_my_crews_v1(jsonb)",
+   "new": true,
+   "md5": "45906a1c2f59c5f7e8d64f64871ec712",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function public.get_my_inventory_v1(jsonb, jsonb)",
+   "new": true,
+   "md5": "f26a95738d9600d7232e6775bd905caa",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function public.get_player_disputes_v1(jsonb)",
+   "new": true,
+   "md5": "0a22e0d0e7789b06512e219b9c88d9e2",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function public.invite_crew_member_v1(jsonb, jsonb, jsonb, jsonb)",
+   "new": true,
+   "md5": "63a4776cf0d15e3eb8f2269624f4d310",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function public.leave_crew_v1(jsonb, jsonb, jsonb)",
+   "new": true,
+   "md5": "e8424f6239c9b3b3fb10ef4a1c705d9c",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function public.list_manual_verifications_v1(jsonb)",
+   "new": true,
+   "md5": "0ca5b0494825268bc697a3523255d45e",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function public.mark_blueprint_owned(uuid)",
+   "new": false,
+   "md5": "11662a7d149a0c62f5d59581ad8b6c7c",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function public.move_blueprint_state_v1(jsonb, jsonb, jsonb, jsonb, jsonb, jsonb)",
+   "new": true,
+   "md5": "a55395d1d15c3b383d8a4c14bdcc48ae",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function public.prepare_blueprint_sync_v1(jsonb)",
+   "new": true,
+   "md5": "3b6bee96d61c49c3de5734f977baee1f",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function public.remove_crew_member_v1(jsonb, jsonb, jsonb, jsonb)",
+   "new": true,
+   "md5": "a91a4676888d9b435f657364f25ac36a",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function public.request_manual_verification_v1(jsonb, jsonb)",
+   "new": true,
+   "md5": "f3c1ebe400cdea40c801310fb9636ae5",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function public.respond_crew_invite_v1(jsonb, jsonb, jsonb, jsonb, jsonb)",
+   "new": true,
+   "md5": "86b1cfde76078747ab13f95b6f371418",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function public.revoke_crew_invite_v1(jsonb, jsonb, jsonb)",
+   "new": true,
+   "md5": "b30587fee10f1a9c5355ba44b19e9e24",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function public.revoke_player_v1(jsonb, jsonb, jsonb, jsonb)",
+   "new": true,
+   "md5": "21289a1ca8f0289121c38a7696888e51",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function public.set_blueprint_state_v1(jsonb, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb)",
+   "new": true,
+   "md5": "ef1edc207187a7312716894da37c6bb2",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function public.set_blueprint_sync_v1(jsonb, jsonb, jsonb)",
+   "new": true,
+   "md5": "2d45822a9e086050f079f20d7baaade8",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function public.set_inventory_lot_private_v1(jsonb, jsonb, jsonb, jsonb, jsonb)",
+   "new": true,
+   "md5": "7fcf729f43c87c7050128d9de4d72268",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function public.set_my_nickname_v1(jsonb, jsonb, jsonb)",
+   "new": true,
+   "md5": "947f0290bd96b653ca1b78e1c9d7779e",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function public.set_player_crew_membership_v1(jsonb, jsonb, jsonb, jsonb, jsonb, jsonb)",
+   "new": true,
+   "md5": "bf4a7ee004a0641a40eedfc59226091e",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function public.start_player_verification_v1(jsonb, jsonb)",
+   "new": true,
+   "md5": "5102df3e71456d694560574c5a74bfd4",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function public.transfer_crew_ownership_v1(jsonb, jsonb, jsonb, jsonb)",
+   "new": true,
+   "md5": "93a43fb01b1a690a3f93f033f1629a0c",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function public.unmark_blueprint_owned(uuid)",
+   "new": false,
+   "md5": "926155cf08d467912cb4abd2a15031a6",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function public.update_crew_v1(jsonb, jsonb, jsonb, jsonb, jsonb)",
+   "new": true,
+   "md5": "094a6bc555a3d794b001e6842b489bae",
+   "value": "owner postgres"
+  },
+  {
+   "name": "function public.update_inventory_lot_v1(jsonb, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb)",
+   "new": true,
+   "md5": "0915d22497b6acd7616d7441ba59fb6e",
+   "value": "owner postgres"
+  },
+  {
+   "name": "grant function public.add_inventory_lot_v1(jsonb, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb) to authenticated",
+   "new": true,
+   "md5": "5d76688e2261e6805ee36ad961b3fa7a",
+   "value": "EXECUTE"
+  },
+  {
+   "name": "grant function public.assign_inventory_lots_v1(jsonb, jsonb, jsonb, jsonb) to authenticated",
+   "new": true,
+   "md5": "5d76688e2261e6805ee36ad961b3fa7a",
+   "value": "EXECUTE"
+  },
+  {
+   "name": "grant function public.begin_rsi_profile_check_v1(uuid, uuid, uuid) to service_role",
+   "new": true,
+   "md5": "5d76688e2261e6805ee36ad961b3fa7a",
+   "value": "EXECUTE"
+  },
+  {
+   "name": "grant function public.cancel_player_verification_v1(jsonb, jsonb) to authenticated",
+   "new": true,
+   "md5": "5d76688e2261e6805ee36ad961b3fa7a",
+   "value": "EXECUTE"
+  },
+  {
+   "name": "grant function public.change_crew_role_v1(jsonb, jsonb, jsonb, jsonb, jsonb) to authenticated",
+   "new": true,
+   "md5": "5d76688e2261e6805ee36ad961b3fa7a",
+   "value": "EXECUTE"
+  },
+  {
+   "name": "grant function public.commit_blueprint_import_v1(jsonb, jsonb, jsonb, jsonb, jsonb, jsonb) to authenticated",
+   "new": true,
+   "md5": "5d76688e2261e6805ee36ad961b3fa7a",
+   "value": "EXECUTE"
+  },
+  {
+   "name": "grant function public.create_crew_v1(jsonb, jsonb, jsonb, jsonb) to authenticated",
+   "new": true,
+   "md5": "5d76688e2261e6805ee36ad961b3fa7a",
+   "value": "EXECUTE"
+  },
+  {
+   "name": "grant function public.create_player_v1(jsonb, jsonb, jsonb) to authenticated",
+   "new": true,
+   "md5": "5d76688e2261e6805ee36ad961b3fa7a",
+   "value": "EXECUTE"
+  },
+  {
+   "name": "grant function public.decide_manual_verification_v1(jsonb, jsonb, jsonb, jsonb) to authenticated",
+   "new": true,
+   "md5": "5d76688e2261e6805ee36ad961b3fa7a",
+   "value": "EXECUTE"
+  },
+  {
+   "name": "grant function public.delete_inventory_lot_v1(jsonb, jsonb, jsonb, jsonb) to authenticated",
+   "new": true,
+   "md5": "5d76688e2261e6805ee36ad961b3fa7a",
+   "value": "EXECUTE"
+  },
+  {
+   "name": "grant function public.end_desktop_session_v1(jsonb) to authenticated",
+   "new": true,
+   "md5": "5d76688e2261e6805ee36ad961b3fa7a",
+   "value": "EXECUTE"
+  },
+  {
+   "name": "grant function public.finish_rsi_profile_check_v1(uuid, uuid, uuid, text, text, text[]) to service_role",
+   "new": true,
+   "md5": "5d76688e2261e6805ee36ad961b3fa7a",
+   "value": "EXECUTE"
+  },
+  {
+   "name": "grant function public.get_blueprint_state_v1(jsonb) to authenticated",
+   "new": true,
+   "md5": "5d76688e2261e6805ee36ad961b3fa7a",
+   "value": "EXECUTE"
+  },
+  {
+   "name": "grant function public.get_crew_blueprint_view_v1(jsonb, jsonb, jsonb) to authenticated",
+   "new": true,
+   "md5": "5d76688e2261e6805ee36ad961b3fa7a",
+   "value": "EXECUTE"
+  },
+  {
+   "name": "grant function public.get_crew_inventory_v1(jsonb) to authenticated",
+   "new": true,
+   "md5": "5d76688e2261e6805ee36ad961b3fa7a",
+   "value": "EXECUTE"
+  },
+  {
+   "name": "grant function public.get_crew_v1(jsonb, jsonb) to authenticated",
+   "new": true,
+   "md5": "5d76688e2261e6805ee36ad961b3fa7a",
+   "value": "EXECUTE"
+  },
+  {
+   "name": "grant function public.get_inventory_materials_v1(jsonb) to authenticated",
+   "new": true,
+   "md5": "5d76688e2261e6805ee36ad961b3fa7a",
+   "value": "EXECUTE"
+  },
+  {
+   "name": "grant function public.get_my_archived_crews_v1(jsonb) to authenticated",
+   "new": true,
+   "md5": "5d76688e2261e6805ee36ad961b3fa7a",
+   "value": "EXECUTE"
+  },
+  {
+   "name": "grant function public.get_my_crews_v1(jsonb) to authenticated",
+   "new": true,
+   "md5": "5d76688e2261e6805ee36ad961b3fa7a",
+   "value": "EXECUTE"
+  },
+  {
+   "name": "grant function public.get_my_inventory_v1(jsonb, jsonb) to authenticated",
+   "new": true,
+   "md5": "5d76688e2261e6805ee36ad961b3fa7a",
+   "value": "EXECUTE"
+  },
+  {
+   "name": "grant function public.get_player_disputes_v1(jsonb) to authenticated",
+   "new": true,
+   "md5": "5d76688e2261e6805ee36ad961b3fa7a",
+   "value": "EXECUTE"
+  },
+  {
+   "name": "grant function public.invite_crew_member_v1(jsonb, jsonb, jsonb, jsonb) to authenticated",
+   "new": true,
+   "md5": "5d76688e2261e6805ee36ad961b3fa7a",
+   "value": "EXECUTE"
+  },
+  {
+   "name": "grant function public.leave_crew_v1(jsonb, jsonb, jsonb) to authenticated",
+   "new": true,
+   "md5": "5d76688e2261e6805ee36ad961b3fa7a",
+   "value": "EXECUTE"
+  },
+  {
+   "name": "grant function public.list_manual_verifications_v1(jsonb) to authenticated",
+   "new": true,
+   "md5": "5d76688e2261e6805ee36ad961b3fa7a",
+   "value": "EXECUTE"
+  },
+  {
+   "name": "grant function public.move_blueprint_state_v1(jsonb, jsonb, jsonb, jsonb, jsonb, jsonb) to authenticated",
+   "new": true,
+   "md5": "5d76688e2261e6805ee36ad961b3fa7a",
+   "value": "EXECUTE"
+  },
+  {
+   "name": "grant function public.prepare_blueprint_sync_v1(jsonb) to authenticated",
+   "new": true,
+   "md5": "5d76688e2261e6805ee36ad961b3fa7a",
+   "value": "EXECUTE"
+  },
+  {
+   "name": "grant function public.remove_crew_member_v1(jsonb, jsonb, jsonb, jsonb) to authenticated",
+   "new": true,
+   "md5": "5d76688e2261e6805ee36ad961b3fa7a",
+   "value": "EXECUTE"
+  },
+  {
+   "name": "grant function public.request_manual_verification_v1(jsonb, jsonb) to authenticated",
+   "new": true,
+   "md5": "5d76688e2261e6805ee36ad961b3fa7a",
+   "value": "EXECUTE"
+  },
+  {
+   "name": "grant function public.respond_crew_invite_v1(jsonb, jsonb, jsonb, jsonb, jsonb) to authenticated",
+   "new": true,
+   "md5": "5d76688e2261e6805ee36ad961b3fa7a",
+   "value": "EXECUTE"
+  },
+  {
+   "name": "grant function public.revoke_crew_invite_v1(jsonb, jsonb, jsonb) to authenticated",
+   "new": true,
+   "md5": "5d76688e2261e6805ee36ad961b3fa7a",
+   "value": "EXECUTE"
+  },
+  {
+   "name": "grant function public.revoke_player_v1(jsonb, jsonb, jsonb, jsonb) to authenticated",
+   "new": true,
+   "md5": "5d76688e2261e6805ee36ad961b3fa7a",
+   "value": "EXECUTE"
+  },
+  {
+   "name": "grant function public.set_blueprint_state_v1(jsonb, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb) to authenticated",
+   "new": true,
+   "md5": "5d76688e2261e6805ee36ad961b3fa7a",
+   "value": "EXECUTE"
+  },
+  {
+   "name": "grant function public.set_blueprint_sync_v1(jsonb, jsonb, jsonb) to authenticated",
+   "new": true,
+   "md5": "5d76688e2261e6805ee36ad961b3fa7a",
+   "value": "EXECUTE"
+  },
+  {
+   "name": "grant function public.set_inventory_lot_private_v1(jsonb, jsonb, jsonb, jsonb, jsonb) to authenticated",
+   "new": true,
+   "md5": "5d76688e2261e6805ee36ad961b3fa7a",
+   "value": "EXECUTE"
+  },
+  {
+   "name": "grant function public.set_my_nickname_v1(jsonb, jsonb, jsonb) to authenticated",
+   "new": true,
+   "md5": "5d76688e2261e6805ee36ad961b3fa7a",
+   "value": "EXECUTE"
+  },
+  {
+   "name": "grant function public.set_player_crew_membership_v1(jsonb, jsonb, jsonb, jsonb, jsonb, jsonb) to authenticated",
+   "new": true,
+   "md5": "5d76688e2261e6805ee36ad961b3fa7a",
+   "value": "EXECUTE"
+  },
+  {
+   "name": "grant function public.start_player_verification_v1(jsonb, jsonb) to authenticated",
+   "new": true,
+   "md5": "5d76688e2261e6805ee36ad961b3fa7a",
+   "value": "EXECUTE"
+  },
+  {
+   "name": "grant function public.transfer_crew_ownership_v1(jsonb, jsonb, jsonb, jsonb) to authenticated",
+   "new": true,
+   "md5": "5d76688e2261e6805ee36ad961b3fa7a",
+   "value": "EXECUTE"
+  },
+  {
+   "name": "grant function public.update_crew_v1(jsonb, jsonb, jsonb, jsonb, jsonb) to authenticated",
+   "new": true,
+   "md5": "5d76688e2261e6805ee36ad961b3fa7a",
+   "value": "EXECUTE"
+  },
+  {
+   "name": "grant function public.update_inventory_lot_v1(jsonb, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb) to authenticated",
+   "new": true,
+   "md5": "5d76688e2261e6805ee36ad961b3fa7a",
+   "value": "EXECUTE"
+  },
+  {
+   "name": "grant sequence public.player_verification_events_id_seq to anon",
+   "new": true,
+   "md5": "e56d71d8e07e8e3fa1ac8e97c5dbf915",
+   "value": "SELECT UPDATE USAGE"
+  },
+  {
+   "name": "grant sequence public.player_verification_events_id_seq to authenticated",
+   "new": true,
+   "md5": "e56d71d8e07e8e3fa1ac8e97c5dbf915",
+   "value": "SELECT UPDATE USAGE"
+  },
+  {
+   "name": "grant sequence public.player_verification_events_id_seq to service_role",
+   "new": true,
+   "md5": "e56d71d8e07e8e3fa1ac8e97c5dbf915",
+   "value": "SELECT UPDATE USAGE"
+  },
+  {
+   "name": "index private.blueprint_before_004 blueprint_before_004_pkey",
+   "new": true,
+   "md5": "b396072b7e2efff69e0b7652907cb121",
+   "value": "CREATE UNIQUE INDEX blueprint_before_004_pkey ON private.blueprint_before_004 USING btree (\"position\") valid true"
+  },
+  {
+   "name": "index private.blueprint_desktop_client blueprint_desktop_client_pkey",
+   "new": true,
+   "md5": "c790d1c98a0a01a4db009fc9a65b2b58",
+   "value": "CREATE UNIQUE INDEX blueprint_desktop_client_pkey ON private.blueprint_desktop_client USING btree (singleton) valid true"
+  },
+  {
+   "name": "index private.blueprint_release_counter blueprint_release_counter_pkey",
+   "new": true,
+   "md5": "da483c608b3c84f5a55c85b58af174ad",
+   "value": "CREATE UNIQUE INDEX blueprint_release_counter_pkey ON private.blueprint_release_counter USING btree (singleton) valid true"
+  },
+  {
+   "name": "index private.blueprint_release_windows blueprint_release_windows_current_key",
+   "new": true,
+   "md5": "e308d84d099c13f8dcf4e3f44be37469",
+   "value": "CREATE UNIQUE INDEX blueprint_release_windows_current_key ON private.blueprint_release_windows USING btree (dataset_id) WHERE (revoked_at IS NULL) valid true"
+  },
+  {
+   "name": "index private.blueprint_release_windows blueprint_release_windows_pkey",
+   "new": true,
+   "md5": "5d9ebebecd3592cf2da484071a146810",
+   "value": "CREATE UNIQUE INDEX blueprint_release_windows_pkey ON private.blueprint_release_windows USING btree (id) valid true"
+  },
+  {
+   "name": "index private.inventory_before_005 inventory_before_005_pkey",
+   "new": true,
+   "md5": "b83333e140e2d655a0f382c17ac0c79c",
+   "value": "CREATE UNIQUE INDEX inventory_before_005_pkey ON private.inventory_before_005 USING btree (\"position\") valid true"
+  },
+  {
+   "name": "index private.player_verification_pause player_verification_pause_pkey",
+   "new": true,
+   "md5": "c6557780a8e97d571c27012d13a8351a",
+   "value": "CREATE UNIQUE INDEX player_verification_pause_pkey ON private.player_verification_pause USING btree (singleton) valid true"
+  },
+  {
+   "name": "index private.player_verification_reviewers player_verification_reviewers_pkey",
+   "new": true,
+   "md5": "5a0aa4d607e6805bc44ee4a30cdeaf67",
+   "value": "CREATE UNIQUE INDEX player_verification_reviewers_pkey ON private.player_verification_reviewers USING btree (user_id) valid true"
+  },
+  {
+   "name": "index private.player_verification_settings player_verification_settings_pkey",
+   "new": true,
+   "md5": "1ac16a7f5f9b41ae45788409b88cbcd2",
+   "value": "CREATE UNIQUE INDEX player_verification_settings_pkey ON private.player_verification_settings USING btree (singleton) valid true"
+  },
+  {
+   "name": "index public.blueprint_accounts blueprint_accounts_pkey",
+   "new": true,
+   "md5": "e3060512003aeac468b977ccc18e71e2",
+   "value": "CREATE UNIQUE INDEX blueprint_accounts_pkey ON public.blueprint_accounts USING btree (user_id) valid true"
+  },
+  {
+   "name": "index public.blueprint_events blueprint_events_pkey",
+   "new": true,
+   "md5": "da0adb8c537bf5ddf3b1032463f629c7",
+   "value": "CREATE UNIQUE INDEX blueprint_events_pkey ON public.blueprint_events USING btree (user_id, seq) valid true"
+  },
+  {
+   "name": "index public.blueprint_operations blueprint_operations_pkey",
+   "new": true,
+   "md5": "cb5debc0448d74bf47adf9fb6ffabd7f",
+   "value": "CREATE UNIQUE INDEX blueprint_operations_pkey ON public.blueprint_operations USING btree (user_id, operation_id) valid true"
+  },
+  {
+   "name": "index public.blueprint_read_pins blueprint_read_pins_pkey",
+   "new": true,
+   "md5": "8d425b6f15a654e1405e8c36759da945",
+   "value": "CREATE UNIQUE INDEX blueprint_read_pins_pkey ON public.blueprint_read_pins USING btree (pin_hash) valid true"
+  },
+  {
+   "name": "index public.blueprint_read_pins blueprint_read_pins_user_idx",
+   "new": true,
+   "md5": "b24b4262f140f509609275ace640a2c1",
+   "value": "CREATE INDEX blueprint_read_pins_user_idx ON public.blueprint_read_pins USING btree (user_id, issued_at) valid true"
+  },
+  {
+   "name": "index public.game_accounts game_accounts_active_handle_key",
+   "new": true,
+   "md5": "dd1f96bfd47ebf82f91768dd87ba7282",
+   "value": "CREATE UNIQUE INDEX game_accounts_active_handle_key ON public.game_accounts USING btree (user_id, game_code, lower(btrim(handle))) WHERE (revoked_at IS NULL) valid true"
+  },
+  {
+   "name": "index public.game_accounts game_accounts_id_user_id_key",
+   "new": true,
+   "md5": "28e611272081479630ad8718dd98aecc",
+   "value": "CREATE UNIQUE INDEX game_accounts_id_user_id_key ON public.game_accounts USING btree (id, user_id) valid true"
+  },
+  {
+   "name": "index public.game_accounts game_accounts_verified_handle_key",
+   "new": true,
+   "md5": "8d3c4dc5b186f9b73c7189f3cf1eb3ef",
+   "value": "CREATE UNIQUE INDEX game_accounts_verified_handle_key ON public.game_accounts USING btree (game_code, lower(btrim(handle))) WHERE ((verification_status = ANY (ARRAY['VERIFIED'::text, 'STALE'::text])) AND (revoked_at IS NULL)) valid true"
+  },
+  {
+   "name": "index public.inventory inventory_owner_player_idx",
+   "new": true,
+   "md5": "7902c8d4b4098ec579b89329b520b305",
+   "value": "CREATE INDEX inventory_owner_player_idx ON public.inventory USING btree (user_id, game_account_id, material, quality, location_id) valid true"
+  },
+  {
+   "name": "index public.inventory inventory_shared_player_idx",
+   "new": true,
+   "md5": "8e9a4cdef58e259b1e8d91cd99785656",
+   "value": "CREATE INDEX inventory_shared_player_idx ON public.inventory USING btree (game_account_id) WHERE (NOT is_private) valid true"
+  },
+  {
+   "name": "index public.player_blueprint_states player_blueprint_states_blueprint_idx",
+   "new": true,
+   "md5": "e5ade43684aee2e59b6f40dfa2ca7b3a",
+   "value": "CREATE INDEX player_blueprint_states_blueprint_idx ON public.player_blueprint_states USING btree (blueprint_id) valid true"
+  },
+  {
+   "name": "index public.player_blueprint_states player_blueprint_states_key",
+   "new": true,
+   "md5": "91fdcbba64a40b7bbabce5a719dad821",
+   "value": "CREATE UNIQUE INDEX player_blueprint_states_key ON public.player_blueprint_states USING btree (user_id, game_account_id, blueprint_id) NULLS NOT DISTINCT valid true"
+  },
+  {
+   "name": "index public.player_blueprint_states player_blueprint_states_player_idx",
+   "new": true,
+   "md5": "e62d6bff7b95eb6034f44e4ae5ac1e77",
+   "value": "CREATE INDEX player_blueprint_states_player_idx ON public.player_blueprint_states USING btree (game_account_id, blueprint_id) WHERE (state = 'OWNED'::text) valid true"
+  },
+  {
+   "name": "index public.player_group_memberships player_group_memberships_member_idx",
+   "new": true,
+   "md5": "6b0d1f07cdd49d6668a4406032d9d9cf",
+   "value": "CREATE INDEX player_group_memberships_member_idx ON public.player_group_memberships USING btree (group_id, user_id) valid true"
+  },
+  {
+   "name": "index public.player_group_memberships player_group_memberships_pkey",
+   "new": true,
+   "md5": "f50cc0e25b998944a9789d2cf78b09c8",
+   "value": "CREATE UNIQUE INDEX player_group_memberships_pkey ON public.player_group_memberships USING btree (group_id, game_account_id) valid true"
+  },
+  {
+   "name": "index public.player_group_memberships player_group_memberships_player_idx",
+   "new": true,
+   "md5": "362d6b475fdf0585fddbe8ce1ef111e0",
+   "value": "CREATE INDEX player_group_memberships_player_idx ON public.player_group_memberships USING btree (game_account_id, user_id) valid true"
+  },
+  {
+   "name": "index public.player_verification_dispute_parties player_verification_dispute_parties_pkey",
+   "new": true,
+   "md5": "e5f0d3797677285481245bb34bf1c705",
+   "value": "CREATE UNIQUE INDEX player_verification_dispute_parties_pkey ON public.player_verification_dispute_parties USING btree (dispute_id, game_account_id) valid true"
+  },
+  {
+   "name": "index public.player_verification_dispute_parties player_verification_dispute_parties_player_idx",
+   "new": true,
+   "md5": "d7333aa260734d076f831d065da76ae0",
+   "value": "CREATE INDEX player_verification_dispute_parties_player_idx ON public.player_verification_dispute_parties USING btree (game_account_id) valid true"
+  },
+  {
+   "name": "index public.player_verification_disputes player_verification_disputes_open_key",
+   "new": true,
+   "md5": "c1c0e1b7676c0c5bb71e0c0d39018597",
+   "value": "CREATE UNIQUE INDEX player_verification_disputes_open_key ON public.player_verification_disputes USING btree (normalized_handle) WHERE (resolved_at IS NULL) valid true"
+  },
+  {
+   "name": "index public.player_verification_disputes player_verification_disputes_pkey",
+   "new": true,
+   "md5": "a980ed6067a2b8e4810b2f5857d16940",
+   "value": "CREATE UNIQUE INDEX player_verification_disputes_pkey ON public.player_verification_disputes USING btree (id) valid true"
+  },
+  {
+   "name": "index public.player_verification_events player_verification_events_pkey",
+   "new": true,
+   "md5": "e3f166dff21aec2fffaf25a6b7b0869d",
+   "value": "CREATE UNIQUE INDEX player_verification_events_pkey ON public.player_verification_events USING btree (id) valid true"
+  },
+  {
+   "name": "index public.player_verification_events player_verification_events_player_idx",
+   "new": true,
+   "md5": "ad41165e963969619a5182a5cf752ab1",
+   "value": "CREATE INDEX player_verification_events_player_idx ON public.player_verification_events USING btree (game_account_id) valid true"
+  },
+  {
+   "name": "index public.player_verification_requests player_verification_requests_open_key",
+   "new": true,
+   "md5": "d53570c5e9c47f29d98b714296828a62",
+   "value": "CREATE UNIQUE INDEX player_verification_requests_open_key ON public.player_verification_requests USING btree (game_account_id) WHERE (closed_at IS NULL) valid true"
+  },
+  {
+   "name": "index public.player_verification_requests player_verification_requests_pkey",
+   "new": true,
+   "md5": "e18cb05ef9acfac9532b0823065770fb",
+   "value": "CREATE UNIQUE INDEX player_verification_requests_pkey ON public.player_verification_requests USING btree (id) valid true"
+  },
+  {
+   "name": "index public.player_verification_requests player_verification_requests_user_idx",
+   "new": true,
+   "md5": "cec6a976c8a8305b2c925d413e238e2d",
+   "value": "CREATE INDEX player_verification_requests_user_idx ON public.player_verification_requests USING btree (user_id, created_at) valid true"
+  },
+  {
+   "name": "relation private.blueprint_before_004",
+   "new": true,
+   "md5": "12a60a78b83a4518edab6a3e68ddc221",
+   "value": "r p owner postgres rls t forced f"
+  },
+  {
+   "name": "relation private.blueprint_before_004_position_seq",
+   "new": true,
+   "md5": "32f975982e12f1e787d159a050165251",
+   "value": "S p owner postgres rls f forced f"
+  },
+  {
+   "name": "relation private.blueprint_desktop_client",
+   "new": true,
+   "md5": "12a60a78b83a4518edab6a3e68ddc221",
+   "value": "r p owner postgres rls t forced f"
+  },
+  {
+   "name": "relation private.blueprint_release_counter",
+   "new": true,
+   "md5": "12a60a78b83a4518edab6a3e68ddc221",
+   "value": "r p owner postgres rls t forced f"
+  },
+  {
+   "name": "relation private.blueprint_release_windows",
+   "new": true,
+   "md5": "12a60a78b83a4518edab6a3e68ddc221",
+   "value": "r p owner postgres rls t forced f"
+  },
+  {
+   "name": "relation private.blueprint_release_windows_id_seq",
+   "new": true,
+   "md5": "32f975982e12f1e787d159a050165251",
+   "value": "S p owner postgres rls f forced f"
+  },
+  {
+   "name": "relation private.inventory_before_005",
+   "new": true,
+   "md5": "12a60a78b83a4518edab6a3e68ddc221",
+   "value": "r p owner postgres rls t forced f"
+  },
+  {
+   "name": "relation private.inventory_before_005_position_seq",
+   "new": true,
+   "md5": "32f975982e12f1e787d159a050165251",
+   "value": "S p owner postgres rls f forced f"
+  },
+  {
+   "name": "relation private.player_verification_pause",
+   "new": true,
+   "md5": "12a60a78b83a4518edab6a3e68ddc221",
+   "value": "r p owner postgres rls t forced f"
+  },
+  {
+   "name": "relation private.player_verification_reviewers",
+   "new": true,
+   "md5": "12a60a78b83a4518edab6a3e68ddc221",
+   "value": "r p owner postgres rls t forced f"
+  },
+  {
+   "name": "relation private.player_verification_settings",
+   "new": true,
+   "md5": "12a60a78b83a4518edab6a3e68ddc221",
+   "value": "r p owner postgres rls t forced f"
+  },
+  {
+   "name": "relation public.blueprint_accounts",
+   "new": true,
+   "md5": "12a60a78b83a4518edab6a3e68ddc221",
+   "value": "r p owner postgres rls t forced f"
+  },
+  {
+   "name": "relation public.blueprint_events",
+   "new": true,
+   "md5": "12a60a78b83a4518edab6a3e68ddc221",
+   "value": "r p owner postgres rls t forced f"
+  },
+  {
+   "name": "relation public.blueprint_operations",
+   "new": true,
+   "md5": "12a60a78b83a4518edab6a3e68ddc221",
+   "value": "r p owner postgres rls t forced f"
+  },
+  {
+   "name": "relation public.blueprint_read_pins",
+   "new": true,
+   "md5": "12a60a78b83a4518edab6a3e68ddc221",
+   "value": "r p owner postgres rls t forced f"
+  },
+  {
+   "name": "relation public.player_blueprint_states",
+   "new": true,
+   "md5": "12a60a78b83a4518edab6a3e68ddc221",
+   "value": "r p owner postgres rls t forced f"
+  },
+  {
+   "name": "relation public.player_group_memberships",
+   "new": true,
+   "md5": "12a60a78b83a4518edab6a3e68ddc221",
+   "value": "r p owner postgres rls t forced f"
+  },
+  {
+   "name": "relation public.player_verification_dispute_parties",
+   "new": true,
+   "md5": "12a60a78b83a4518edab6a3e68ddc221",
+   "value": "r p owner postgres rls t forced f"
+  },
+  {
+   "name": "relation public.player_verification_disputes",
+   "new": true,
+   "md5": "12a60a78b83a4518edab6a3e68ddc221",
+   "value": "r p owner postgres rls t forced f"
+  },
+  {
+   "name": "relation public.player_verification_events",
+   "new": true,
+   "md5": "12a60a78b83a4518edab6a3e68ddc221",
+   "value": "r p owner postgres rls t forced f"
+  },
+  {
+   "name": "relation public.player_verification_events_id_seq",
+   "new": true,
+   "md5": "32f975982e12f1e787d159a050165251",
+   "value": "S p owner postgres rls f forced f"
+  },
+  {
+   "name": "relation public.player_verification_requests",
+   "new": true,
+   "md5": "12a60a78b83a4518edab6a3e68ddc221",
+   "value": "r p owner postgres rls t forced f"
+  },
+  {
+   "name": "trigger public.blueprint_accounts blueprint_accounts_count_switch",
+   "new": true,
+   "md5": "6540891d148b996ba38caf1de87c53c1",
+   "value": "CREATE TRIGGER blueprint_accounts_count_switch BEFORE UPDATE ON public.blueprint_accounts FOR EACH ROW WHEN ((old.sync_enabled IS DISTINCT FROM new.sync_enabled)) EXECUTE FUNCTION private.blueprint_count_switch() enabled O"
+  },
+  {
+   "name": "trigger public.game_accounts game_accounts_verification_player_changed",
+   "new": true,
+   "md5": "2f5223edb2edb323fdd94ebb051a679f",
+   "value": "CREATE TRIGGER game_accounts_verification_player_changed AFTER UPDATE OF handle, revoked_at ON public.game_accounts FOR EACH ROW WHEN (((old.handle IS DISTINCT FROM new.handle) OR (old.revoked_at IS DISTINCT FROM new.revoked_at))) EXECUTE FUNCTION private.verification_player_changed() enabled O"
+  },
+  {
+   "name": "trigger public.scmdb_blueprint_datasets scmdb_blueprint_datasets_count_active",
+   "new": true,
+   "md5": "68d804f81c149c39830445b267e67f63",
+   "value": "CREATE TRIGGER scmdb_blueprint_datasets_count_active AFTER INSERT OR DELETE OR UPDATE ON public.scmdb_blueprint_datasets FOR EACH ROW EXECUTE FUNCTION private.blueprint_count_dataset() enabled O"
+  },
+  {
+   "name": "trigger public.user_blueprint_ownership user_blueprint_ownership_closed",
+   "new": true,
+   "md5": "b4874fd9eab1d4bdb5f5e8e9cb6bd829",
+   "value": "CREATE TRIGGER user_blueprint_ownership_closed BEFORE INSERT OR DELETE OR UPDATE ON public.user_blueprint_ownership FOR EACH ROW EXECUTE FUNCTION private.blueprint_legacy_closed() enabled O"
+  }
+ ]
+}

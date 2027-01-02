@@ -121,11 +121,19 @@ The private inventory (owner archive) records which of these areas Production ac
 
 | Data | Loaded today by | Path for DEVELOP |
 |---|---|---|
-| SCMDB blueprint catalog and reward sources (per dataset version) | `scripts/sync-scmdb-blueprint-catalog.mjs --apply --expect-version <version>`, one RPC call with the secret key, from the repository-pinned `data/scmdb/` mirror | Same runner, pointed at DEVELOP through a separate env file (section 6.3). One run per dataset version. |
+| SCMDB blueprint catalog and reward sources (per dataset version) | `scripts/sync-scmdb-blueprint-catalog.mjs --apply --expect-version <version> --expect-payload-sha256 <64 hex> --expect-target "<target display name>"`, one RPC call with the secret key, from the repository-pinned `data/scmdb/` mirror (see the runner notes below the table) | Same runner, pointed at DEVELOP through a separate env file (section 6.3). One run per dataset version. |
 | SCMDB location catalog, promotion to inventory locations | Builder in `lib/scmdb/` and the location RPCs; there is **no** owner-side runner script in the repository yet | Gap: a small runner analogous to the blueprint runner is needed (its own work package), or a one-time offline-generated payload. |
 | Legacy location bindings | One-time owner decisions on Production | Not reproduced by default; DEVELOP starts with automatic mappings only. Replay only if a test needs it. |
 | System fallback location (`Unbekannt`) | Repository migration | Comes with the schema / migrations. |
 | Small configuration tables (identity provider list, game list) | Only in the live database, no seed in the repository | Must become part of the seed (non-personal rows). The exact rows are listed privately. |
+
+Runner notes for the blueprint catalog sync (K1 runner gates, WP-C):
+
+- The dry run (`node scripts/sync-scmdb-blueprint-catalog.mjs`, no network, no secret) prints the SHA-256 of the reproducibly serialized payload. `--apply` needs exactly this full value (64 hex characters) in `--expect-payload-sha256`. A shortened or different value stops before any client exists.
+- `--expect-target` must equal the display name that the owner declares in `VECTOR_SUPABASE_TARGET_NAME` in the env file of that target. This is a local self-declaration bound to the env file. It is not a server-side identity check of the project behind the URL. No env values belong in the repository or in evidence.
+- Any error, invalid or missing answer of the RPC is reported as `UNKNOWN` (exit code 3). The runner never retries within a run. An organizational retry block applies: `--apply` must not be run again until the owner decides on evidence that the operation ended and on its state. The runner does not enforce this block technically across runs (there is no persistent lock); a new start is technically possible and is forbidden by process only. The server may still commit after a lost answer.
+- `--postcheck` (same bindings) is a limited read-only comparison of the dataset row, the `ACTIVE` state and the row counts. It does not compare row contents or a payload hash, it runs separate reads without a consistent snapshot, and it confirms neither that a call committed nor that it did not. An `UNKNOWN` operation stays `UNKNOWN`.
+- These gates do not replace any owner GO. A Production write still needs its own explicit, named owner GO (`DB-ENV-04`). On `DEVELOP` the standing GO of `DB-ENV-12` applies inside an assigned work package.
 
 ### 6.2 Synthetic test data (never copied from Production)
 

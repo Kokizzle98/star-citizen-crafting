@@ -5,7 +5,7 @@ import { connectDesktop } from './actions'
 
 export const dynamic = 'force-dynamic'
 
-type Props = { searchParams?: Record<string, string | string[] | undefined> }
+type Props = { searchParams?: Promise<Record<string, string | string[] | undefined>> }
 
 function Panel({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -20,7 +20,8 @@ function Panel({ title, children }: { title: string; children: React.ReactNode }
   )
 }
 
-export default async function DesktopLoginPage({ searchParams }: Props) {
+export default async function DesktopLoginPage({ searchParams: query }: Props) {
+  const searchParams = await query
   const params = parseDesktopLoginParams({
     state: searchParams?.state, port: searchParams?.port, geraet: searchParams?.geraet,
   })

@@ -12,7 +12,7 @@
 // FILE_GIT. Database-backed consumers (blueprint catalog, crew status) are
 // DATABASE. The two paths are never aligned silently (section 35.3).
 
-export const REGISTER_VERSION = '1'
+export const REGISTER_VERSION = '4'
 
 export const ACTIVATION_PATHS = Object.freeze(['FILE_GIT', 'DATABASE'])
 
@@ -41,7 +41,9 @@ export const CHANNEL_ROLES = Object.freeze({
  * Channel-independent files. `non_trigger` files are hashed and recorded but a
  * change in them alone never triggers anything (36.3). `site_settings` is the
  * one guarded file: only the listed keys are non-trigger, any other change is
- * HELD_FOR_REVIEW (owner decision 19).
+ * HELD_FOR_REVIEW (owner decision 19). `channel_switch_keys` names the upstream
+ * on/off switch of a channel: a change of only this key between true and false is
+ * recorded and does not hold the other channel (36.2, 35.4).
  */
 export const STATIC_ROLES = Object.freeze({
   latest: { file: 'latest.json', class: 'IDENTITY_INDEX' },
@@ -58,6 +60,7 @@ export const STATIC_ROLES = Object.freeze({
     class: 'REVIEW',
     guarded: true,
     non_trigger_keys: Object.freeze(['mema_cache_last_refreshed', 'updated_at']),
+    channel_switch_keys: Object.freeze({ ptu_enabled: 'PTU' }),
   },
 })
 
@@ -108,9 +111,11 @@ export const DOMAINS = Object.freeze([
       { role: 'crafting_items', sections: ['items'], section_patterns: [{ pattern: '^.+Pools$', min_matches: 1 }] },
     ],
     consumers: [
-      { path: 'lib/fabricator/fabricator-live-source-read.ts', kind: 'MIRROR_READER', activation_path: 'FILE_GIT' },
-      { path: 'lib/fabricator/fabricator-live-source-cache.ts', kind: 'MIRROR_READER', activation_path: 'FILE_GIT' },
-      { path: 'lib/fabricator/fabricator-live-source.ts', kind: 'MIRROR_TRANSFORM', activation_path: 'FILE_GIT' },
+      // Version 3: the documents are published with the active catalog. The mirror is read only
+      // while a database has no published documents yet.
+      { path: 'lib/fabricator/fabricator-live-source-read.ts', kind: 'MIRROR_READER', activation_path: 'DATABASE' },
+      { path: 'lib/fabricator/fabricator-live-source-cache.ts', kind: 'MIRROR_READER', activation_path: 'DATABASE' },
+      { path: 'lib/fabricator/fabricator-live-source.ts', kind: 'MIRROR_TRANSFORM', activation_path: 'DATABASE' },
     ],
   },
   {
@@ -119,7 +124,9 @@ export const DOMAINS = Object.freeze([
     depends_on: [],
     inputs: [sections('crafting_blueprints', ['items', 'resources'])],
     consumers: [
-      { path: 'lib/inventory/material-units.ts', kind: 'MIRROR_READER', activation_path: 'FILE_GIT' },
+      // Version 2: read from the database catalog, whose recipes name exactly these materials
+      // (tests/inventory-materials.test.mjs).
+      { path: 'lib/inventory/material-units.ts', kind: 'DATABASE_READER', activation_path: 'DATABASE' },
     ],
   },
   {
@@ -162,6 +169,11 @@ export const EVIDENCE_CONSUMERS = Object.freeze([
 export const WORKFLOW_REFERENCES = Object.freeze([
   { path: '.github/workflows/sync-scmdb-data.yml', kind: 'MIRROR_WRITER' },
   { path: 'scripts/scmdb-sync/decide.mjs', kind: 'MIRROR_TOOLING' },
+  { path: 'scripts/scmdb-sync/retain-ptu.mjs', kind: 'MIRROR_TOOLING' },
+  // Reads the source itself, not the mirror, and writes only the two databases.
+  { path: '.github/workflows/scmdb-live-publish.yml', kind: 'LIVE_PUBLICATION' },
+  { path: 'scripts/scmdb-publish/prepare.mjs', kind: 'LIVE_PUBLICATION' },
+  { path: 'scripts/scmdb-publish/publish.mjs', kind: 'LIVE_PUBLICATION' },
   { path: '.github/workflows/vector-scmdb-preflight.yml', kind: 'PREFLIGHT' },
   { path: '.github/workflows/vector-release-preflight.yml', kind: 'PREFLIGHT' },
   { path: '.github/workflows/vector-item-data-audit.yml', kind: 'EVIDENCE_AUDIT' },

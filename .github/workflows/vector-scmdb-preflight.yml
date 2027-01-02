@@ -2,6 +2,7 @@ name: VECTOR SCMDB PreFlight
 
 on:
   workflow_dispatch:
+  workflow_call:
   push:
     branches:
       - develop

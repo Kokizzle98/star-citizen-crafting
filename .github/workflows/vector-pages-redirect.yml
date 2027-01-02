@@ -25,6 +25,9 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
 
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
       - name: Create redirect artifact
         shell: bash
         run: |
@@ -38,26 +41,26 @@ jobs:
             <meta name="viewport" content="width=device-width, initial-scale=1">
             <meta
               http-equiv="refresh"
-              content="0; url=https://https://sc-vector-terminal.vercel.app/"
+              content="0; url=https://vectorverse.app/"
             >
             <meta name="robots" content="noindex, nofollow">
             <link
               rel="canonical"
-              href="https://https://sc-vector-terminal.vercel.app/"
+              href="https://vectorverse.app/"
             >
             <title>VECTOR wird geöffnet</title>
           </head>
           <body>
             <p>
               VECTOR wurde verschoben.
-              <a href="https://https://sc-vector-terminal.vercel.app/">
+              <a href="https://vectorverse.app/">
                 Weiter zu VECTOR
               </a>
             </p>
 
             <script>
               window.location.replace(
-                "https://https://sc-vector-terminal.vercel.app/"
+                "https://vectorverse.app/"
               );
             </script>
           </body>
@@ -66,6 +69,9 @@ jobs:
 
           cp pages-redirect/index.html pages-redirect/404.html
           touch pages-redirect/.nojekyll
+
+      - name: Check redirect targets
+        run: node scripts/check-pages-redirect.mjs pages-redirect
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5

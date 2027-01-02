@@ -10,7 +10,8 @@ type AccountDrawerProps = {
   groupName?: string
   groupRole?: string
   isAdmin: boolean
-  rsiLinked: boolean
+  /** An own player has to prove its RSI profile again. */
+  recheckNeeded: boolean
 }
 
 const DRAWER_ID = 'vector-account-drawer'
@@ -23,7 +24,7 @@ export function AccountDrawer({
   groupName,
   groupRole,
   isAdmin,
-  rsiLinked,
+  recheckNeeded,
 }: AccountDrawerProps) {
   const pathname = usePathname()
   const [open, setOpen] = useState(false)
@@ -139,7 +140,7 @@ export function AccountDrawer({
               </span>
             </>
           ) : (
-            <span>Kein aktiver Crew Context</span>
+            <span>Keine aktive Crew</span>
           )}
         </header>
 
@@ -157,8 +158,12 @@ export function AccountDrawer({
               Verknüpfte Accounts
             </Link>
 
-            <Link href="/account/security">
-              Game Accounts {rsiLinked ? '✓' : ''}
+            <Link href="/account/security#spielkonten">
+              Spielkonten{recheckNeeded ? ' · Bestätigung prüfen' : ''}
+            </Link>
+
+            <Link href="/hilfe/rsi-verifizierung">
+              Hilfe: RSI-Profil bestätigen
             </Link>
           </section>
 
@@ -167,8 +172,8 @@ export function AccountDrawer({
               CREW
             </p>
 
-            <Link href="/vector">
-              Crew Übersicht
+            <Link href="/vector/crews">
+              Meine Crews
             </Link>
           </section>
 
@@ -212,7 +217,7 @@ export function AccountDrawer({
           <span>
             {groupName
               ? `${groupName}${groupRole ? ` · ${groupRole}` : ''}`
-              : 'Kein Crew Context'}
+              : 'Keine aktive Crew'}
           </span>
         </span>
 

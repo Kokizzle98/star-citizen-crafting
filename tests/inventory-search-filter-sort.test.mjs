@@ -24,7 +24,7 @@ const { filterInventoryRows, sortInventoryRows } = module
 const rows = [
   {
     inventory_id: '10',
-    owner_user_id: 'user-a',
+    player_id: 'user-a',
     player_name: 'Kokizzle98',
     material: 'Copper',
     amount: '1.000000',
@@ -38,7 +38,7 @@ const rows = [
   },
   {
     inventory_id: '2',
-    owner_user_id: 'user-b',
+    player_id: 'user-b',
     player_name: 'AccaliaAyame',
     material: 'Aluminum',
     amount: '2.000000',
@@ -52,7 +52,7 @@ const rows = [
   },
   {
     inventory_id: '7',
-    owner_user_id: 'user-a',
+    player_id: 'user-a',
     player_name: 'Kokizzle98',
     material: 'Copper',
     amount: '3.000000',
@@ -143,8 +143,8 @@ test('Inventory UI filters before grouping in both views', () => {
 })
 
 test('Inventory UI keeps edit delete ownership and focus contracts intact', () => {
-  assert.match(view, /row\.owner_user_id === editing\.currentUserId/)
+  assert.match(view, /own && row\.own/)
   assert.match(view, /restoreEditFocusId/)
   assert.match(view, /restoreDeleteFocusId/)
-  assert.match(view, /editing\.confirmDelete\(row\.inventory_id\)/)
+  assert.match(view, /editing\.confirmDelete\(row\)/)
 })

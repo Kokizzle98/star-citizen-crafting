@@ -6,16 +6,17 @@ import { createSupabaseServerClient } from '@/lib/supabase/server'
 export const dynamic = 'force-dynamic'
 
 type LoginPageProps = {
-  searchParams?: {
+  searchParams?: Promise<{
     // Repeated query parameters arrive as an array; safeRelativePath treats
     // anything but a plain string as "no value".
     next?: string | string[]
-  }
+  }>
 }
 
 export default async function LoginPage({
-  searchParams,
+  searchParams: query,
 }: LoginPageProps) {
+  const searchParams = await query
   const nextPath = safeRelativePath(searchParams?.next, '/vector')
   const supabase = createSupabaseServerClient()
   const {

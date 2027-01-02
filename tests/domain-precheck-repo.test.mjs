@@ -66,7 +66,7 @@ test('register: every consumer exists, and every FILE_GIT consumer really reads 
       assert.ok(consumer.kind === 'MIRROR_READER' || consumer.kind === 'MIRROR_TRANSFORM', consumer.path)
     }
     if (consumer.kind === 'DATABASE_READER') {
-      assert.ok(/\.from\('scmdb_blueprint_catalog'\)|\.rpc\('get_active_crew_blueprint_status'\)/.test(source), `${consumer.path} reads the database`)
+      assert.ok(/\.from\('scmdb_blueprint_catalog'\)|\.rpc\('get_active_crew_blueprint_status'\)|\.rpc\('get_inventory_materials_v1'/.test(source), `${consumer.path} reads the database`)
       assert.ok(!readsMirror, `${consumer.path} does not read the mirror`)
     }
   }
@@ -94,8 +94,6 @@ test('register: the section names exist in the real mirror files and in the real
   for (const section of ['blueprints', 'properties', 'resources', 'items']) read('lib/fabricator/fabricator-live-source.ts', `blueprintDocument.${section}`)
   read('lib/fabricator/fabricator-live-source.ts', 'itemDocument.items')
   read('lib/fabricator/fabricator-live-source.ts', "endsWith('Pools')")
-  read('lib/inventory/material-units.ts', 'dataset.items')
-  read('lib/inventory/material-units.ts', 'dataset.resources')
 })
 
 function walk(directory, out = []) {
@@ -245,11 +243,11 @@ test('git history: the first full import carries an unknown file, so the prechec
   assert.ok(output.findings.some(finding => finding.code === 'MISSING_FILE' && finding.role === 'local_mirror_manifest'))
 })
 
-test('git history: the real PTU build change flips ptu_enabled, which holds (owner decision 19)', { skip: historySkip }, () => {
+test('git history: the real PTU build change flips only ptu_enabled, which does not hold (36.2)', { skip: historySkip }, () => {
   const output = precheckRefs(HISTORY.ptuBefore, HISTORY.ptuAfter)
-  assert.equal(output.result, 'HELD_FOR_REVIEW')
-  const finding = output.findings.find(entry => entry.code === 'SITE_SETTINGS_CHANGED')
-  assert.deepEqual(finding.keys, ['ptu_enabled'])
+  assert.equal(output.result, 'CHANGED')
+  assert.deepEqual(output.findings.map(({ code, key, channel }) => ({ code, key, channel })),
+    [{ code: 'SITE_SETTINGS_CHANNEL_SWITCHED', key: 'ptu_enabled', channel: 'PTU' }])
 })
 
 test('git history: PTU build change 12999338 -> 13032516 matches the upstream deltas pair', { skip: historySkip }, () => {

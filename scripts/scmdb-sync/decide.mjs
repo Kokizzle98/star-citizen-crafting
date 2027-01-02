@@ -67,6 +67,16 @@ export function resolveMode({ variable, forceDryRun } = {}) {
 const isAcceptance = finding => isObject(finding) && finding.code === ACCEPTED_CODE && finding.scope === 'GLOBAL'
   && isChangeHash(finding.change_hash) && Array.isArray(finding.keys) && finding.keys.length > 0 && finding.keys.every(key => typeof key === 'string')
 
+/**
+ * A well-formed switch of a channel (register: `channel_switch_keys`). Only the registered key with its own channel
+ * and a boolean state passes, once, and never next to an acknowledgement.
+ */
+const SWITCH_CODE = 'SITE_SETTINGS_CHANNEL_SWITCHED'
+const SWITCH_KEYS = DOMAIN_REGISTER.static_roles.site_settings.channel_switch_keys
+const isSwitch = finding => isObject(finding) && finding.code === SWITCH_CODE && finding.scope === 'GLOBAL'
+  && typeof finding.key === 'string' && Object.hasOwn(SWITCH_KEYS, finding.key) && SWITCH_KEYS[finding.key] === finding.channel
+  && typeof finding.enabled === 'boolean'
+
 /** The acknowledgements of a precheck result: `[{change_hash, keys}]` from valid acceptance findings. */
 export function acknowledgementsOf(precheck) {
   if (!Array.isArray(precheck?.findings)) return []
@@ -171,9 +181,9 @@ export function decide(precheck) {
   const sha = precheck.source_export_revision?.upstream_commit_sha
   if (typeof sha !== 'string' || !COMMIT_SHA_PATTERN.test(sha)) reasons.push({ code: 'SOURCE_SHA_MISSING' })
   if (Array.isArray(precheck.findings)) {
-    // The one informational code (a valid, single acceptance) does not hold; every other finding does.
-    const accepted = precheck.findings.filter(isAcceptance)
-    const allowedOnce = INFORMATIONAL_FINDING_CODES.includes(ACCEPTED_CODE) && accepted.length === 1 ? accepted[0] : null
+    // One valid acceptance or one valid channel switch does not hold; every other finding does, also a second one.
+    const informational = precheck.findings.filter(finding => isAcceptance(finding) || isSwitch(finding))
+    const allowedOnce = informational.length === 1 && INFORMATIONAL_FINDING_CODES.includes(informational[0].code) ? informational[0] : null
     const holding = precheck.findings.filter(finding => finding !== allowedOnce)
     if (holding.length > 0) {
       reasons.push({ code: 'PRECHECK_FINDINGS', count: holding.length, finding_codes: [...new Set(holding.map(finding => finding?.code ?? null))].sort() })
@@ -344,6 +354,7 @@ export function buildPrBody(decision, precheck, { runUrl = null, observationFile
     `- \`${observationFile}\`: the append-only observation record. The entries collected on the sync branch since the last merge ride along.`,
     '',
     ...acknowledgementLines(decision),
+    ...switchLines(precheck, '###'),
     '### Reviewer notes',
     '',
     '- Review and merge by hand. Prefer a merge commit over a squash so that the rolling sync branch fast-forwards to `develop` afterwards.',
@@ -422,6 +433,20 @@ function acknowledgementSummary(decision) {
   ]
 }
 
+/** A switched channel, for the pull request and the job summary; empty when there is none. */
+function switchLines(precheck, heading) {
+  const found = Array.isArray(precheck?.findings) ? precheck.findings.filter(isSwitch) : []
+  if (found.length === 0) return []
+  return [
+    `${heading} Channel switched upstream`,
+    '',
+    ...found.map(({ key, channel, enabled }) => enabled
+      ? `- ${channel} is on again upstream (\`${key}\` false -> true). ${channel} is compared as usual.`
+      : `- ${channel} is off upstream (\`${key}\` true -> false). It has no current source and is not available; the last known ${channel} files stay in the mirror as \`STALE\`. LIVE is compared and proposed as usual.`),
+    '',
+  ]
+}
+
 const shorten = (value, limit = 120) => {
   const text = cell(value)
   return text.length > limit ? `${text.slice(0, limit)}...` : text
@@ -475,6 +500,7 @@ export function buildSummary(decision, precheck, { mode, modeReason = null, obse
     lines.push('## Changed channels', '', ...identityTable(decision.changed_channels, revision.upstream_commit_sha), '')
   }
   lines.push(...acknowledgementSummary(decision))
+  lines.push(...switchLines(precheck, '##'))
   lines.push(...siteSettingsHoldSummary(precheck))
   if (decision.reasons.length > 0) {
     lines.push('## Why this run is held', '', ...decision.reasons.map(reason => `- \`${cell(reason.code)}\`${reason.channel ? ` ${cell(reason.channel)}` : ''}${reason.domain ? `/${cell(reason.domain)}` : ''}`), '')

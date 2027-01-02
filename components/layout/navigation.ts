@@ -1,10 +1,10 @@
 // Main navigation: the ONE place for order, numbers and availability.
 //
-// The order follows INVENTORY_UX_V1_1 section 13.1 (1 Dashboard, 2 Inventory,
-// 3 Blueprints, 4 Fabricator, 5 Fleet, 6 Trading). Changing it requires an
-// amendment of that document. The numbers are display only; key handling is a
-// later work package. Entries with `soon: true` are not built yet: they are
-// shown with "BALD", are not links and cannot be focused.
+// The order follows INVENTORY_UX_V1_2 section 13.1 (positions 1 to 6). Changing
+// it requires an amendment of that document. The labels Übersicht and Inventar
+// are the owner's German names for its Dashboard and Inventory. The numbers are
+// display only; key handling is a later work package. Entries with `soon: true`
+// are not built yet: they are shown with "BALD", are not links and cannot be focused.
 
 export type NavigationItem = {
   number: string
@@ -16,8 +16,8 @@ export type NavigationItem = {
 }
 
 export const NAVIGATION: readonly NavigationItem[] = [
-  { number: '01', label: 'Dashboard', icon: '⌂', href: '/vector', soon: false },
-  { number: '02', label: 'Inventory', icon: '▤', href: '/vector/inventory', soon: false },
+  { number: '01', label: 'Übersicht', icon: '⌂', href: '/vector', soon: false },
+  { number: '02', label: 'Inventar', icon: '▤', href: '/vector/inventory', soon: false },
   { number: '03', label: 'Blueprints', icon: '▱', href: '/vector/blueprints', soon: false },
   { number: '04', label: 'Fabricator', icon: '◇', href: '/vector/fabricator', soon: false },
   { number: '05', label: 'Fleet', icon: '△', href: null, soon: true },

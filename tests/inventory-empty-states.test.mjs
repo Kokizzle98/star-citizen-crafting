@@ -7,19 +7,19 @@ const read = path => readFile(new URL(`../${path}`, import.meta.url), 'utf8')
 
 test('case 1: own inventory without lots names the add action', async () => {
   const page = await read('app/vector/inventory/page.tsx')
-  assert.match(page, /ownRows\.length === 0[\s\S]*noch kein Material im Inventory[\s\S]*„Lot hinzufügen“/)
+  assert.match(page, /own\.rows\.length === 0[\s\S]*noch kein Material im Inventar[\s\S]*„Lot hinzufügen“/)
 })
 
 test('case 2: crew inventory without lots names the next step', async () => {
   const page = await read('app/vector/inventory/crew/page.tsx')
-  assert.match(page, /result\.rows\.length === 0[\s\S]*noch kein Inventory vorhanden[\s\S]*„Mein Inventory“ Lots hinzufügen/)
+  assert.match(page, /result\.rows\.length === 0[\s\S]*noch keine geteilten Lots[\s\S]*„Mein Inventar“ Lots eintragen/)
 })
 
-test('case 3: Location view explains when every lot is in Unbekannt', async () => {
+test('case 3: Lagerort view explains when every lot is in Unbekannt', async () => {
   const view = await read('components/inventory/InventoryView.tsx')
   assert.match(view, /view === 'LOCATION' && rows\.length > 0 && rows\.every\(\(row\) => row\.location_name === 'Unbekannt'\)/)
-  assert.match(view, /Alle Lots liegen in „Unbekannt“, deshalb zeigt die Location-Ansicht nichts anderes als Global/)
-  assert.match(view, /über „Bearbeiten“ eine Location/)
+  assert.match(view, /Alle Lots liegen in „Unbekannt“, deshalb zeigt die Ansicht „Lagerort“ nichts anderes als „Global“/)
+  assert.match(view, /über „Bearbeiten“ einen Lagerort/)
 })
 
 test('case 4: empty filter result names the reset action and its key', async () => {
@@ -28,8 +28,8 @@ test('case 4: empty filter result names the reset action and its key', async () 
   assert.match(view, />\s*Filter zurücksetzen\s*</)
 })
 
-test('case 5: missing player name message is understandable without developer knowledge', async () => {
+test('case 5: missing player message is understandable without developer knowledge', async () => {
   const messages = await read('lib/inventory/inventory-error-messages.ts')
-  assert.match(messages, /PLAYER_CONTEXT_REQUIRED:\s*'Für dein Konto ist noch kein Spielername hinterlegt/)
+  assert.match(messages, /PLAYER_CONTEXT_REQUIRED:\s*'Bitte wähle zuerst den Player/)
   assert.doesNotMatch(messages, /Spielerprofil/)
 })

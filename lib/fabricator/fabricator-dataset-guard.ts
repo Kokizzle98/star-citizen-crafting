@@ -1,5 +1,6 @@
-// Version guard between the repository-pinned LIVE SCMDB mirror and the
-// ACTIVE LIVE blueprint dataset in the database (owner decision D3 = A).
+// Version guard between the Fabricator source (published documents or the mirror
+// in the repository) and the ACTIVE LIVE blueprint dataset in the database
+// (owner decision D3 = A).
 //
 // This is a correctness and security contract, not a convenience check:
 // recipe material identity is the exact SCMDB name and is only valid inside

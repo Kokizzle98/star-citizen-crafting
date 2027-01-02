@@ -26,6 +26,7 @@ export async function middleware(request: NextRequest) {
   return response
 }
 
+// /api/catalog/v1 is the same for everybody: no session is read or renewed there.
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)'],
+  matcher: ['/((?!api/catalog/v1$|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)'],
 }

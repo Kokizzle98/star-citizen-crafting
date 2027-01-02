@@ -1,34 +1,15 @@
 import 'server-only'
 
-import { getCrewContext } from '@/lib/groups/crew-context'
-import type { InventoryErrorCode } from '@/lib/inventory/inventory-error-messages'
+import { changeInventory, type InventoryFailure } from '@/lib/inventory/inventory-rpc'
 import { canonicalizeInventoryId } from '@/lib/inventory/inventory-update'
-import { isAuthorizationError } from '@/lib/inventory/inventory-write'
-import { createSupabaseServerClient } from '@/lib/supabase/server'
+import type { LotChange } from '@/lib/inventory/inventory-update-write'
 
-export type DeleteInventoryLotResult =
-  | { ok: true; code: 'LOT_DELETED' }
-  | { ok: false; code: InventoryErrorCode }
+export type DeleteInventoryLotResult = { ok: true; code: 'LOT_DELETED' } | InventoryFailure
 
-export async function deleteInventoryLot(inventoryId: string): Promise<DeleteInventoryLotResult> {
-  const supabase = createSupabaseServerClient()
-  const { data: { user }, error: authError } = await supabase.auth.getUser()
-  if (authError || !user) return { ok: false, code: 'AUTH_REQUIRED' }
-
-  const crewContext = await getCrewContext(user.id)
-  if (!crewContext.activeGroupId) return { ok: false, code: 'ACTIVE_GROUP_REQUIRED' }
-
-  const canonicalId = canonicalizeInventoryId(inventoryId)
-  if (!canonicalId) return { ok: false, code: 'LOT_ID_INVALID' }
-
-  const { data, error } = await supabase
-    .from('inventory')
-    .delete()
-    .eq('id', canonicalId)
-    .eq('user_id', user.id)
-    .select('id')
-    .maybeSingle()
-  if (error) return { ok: false, code: isAuthorizationError(error) ? 'DELETE_NOT_ALLOWED' : 'DELETE_FAILED' }
-  if (!data) return { ok: false, code: 'LOT_NOT_FOUND' }
-  return { ok: true, code: 'LOT_DELETED' }
+export async function deleteInventoryLot(input: LotChange & { inventoryId: string }): Promise<DeleteInventoryLotResult> {
+  const lot = canonicalizeInventoryId(input.inventoryId)
+  if (!lot) return { ok: false, code: 'LOT_ID_INVALID' }
+  const change = await changeInventory('delete_inventory_lot_v1', input.operation,
+    { p_lot_id: lot, p_expected_revision: input.revision }, 'DELETE_FAILED', 'DELETE_NOT_ALLOWED')
+  return change.ok ? { ok: true, code: 'LOT_DELETED' } : change
 }

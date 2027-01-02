@@ -23,3 +23,6 @@ tsconfig.tsbuildinfo
 # the derived index is committed (licence / redistribution of scunpacked-data unresolved).
 /data/derived/
 /data/external/
+
+# Private binding of a database package (README.md in database/packages/phase1-develop).
+/database/packages/**/binding*.sql

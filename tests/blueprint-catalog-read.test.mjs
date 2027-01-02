@@ -4,12 +4,13 @@ import test from 'node:test'
 import ts from 'typescript'
 
 // Blueprint PR 4: result validation, status derivation and the server read
-// boundary of /vector/blueprints (active LIVE catalog, own ownership, optional
-// crew status). Supabase is replaced by a recording fake; no database access.
+// boundary of /vector/blueprints (active LIVE catalog, state of one player,
+// optional crew view). Supabase is replaced by a recording fake; no database access.
 
 const read = path => readFile(new URL(`../${path}`, import.meta.url), 'utf8')
-const [resultSource, readSource] = await Promise.all([
+const [resultSource, playerSource, readSource] = await Promise.all([
   read('lib/blueprints/blueprint-catalog-result.ts'),
+  read('lib/players/player-state.ts'),
   read('lib/blueprints/blueprint-catalog-read.ts'),
 ])
 const code = source => source.replace(/\/\/.*$/gm, '')
@@ -29,6 +30,13 @@ const catalogRow = (n, extra = {}) => ({
   scmdb_suggested_name: null, ...extra,
 })
 
+const [ALPHA, BETA, GROUP] = [id(0xa1), id(0xb1), id(0xc1)]
+const player = (gameAccountId, handle, linkStatus = 'ACTIVE') => ({
+  game_account_id: gameAccountId, handle, verification_status: 'UNVERIFIED', link_status: linkStatus })
+const entry = (n, gameAccountId, entryState = 'OWNED') => ({
+  blueprint_id: id(n), game_account_id: gameAccountId, state: entryState })
+const holder = (handle, nickname = null, confirmed = false) => ({ handle, nickname, confirmed })
+
 let state
 const calls = []
 function respond(call) {
@@ -36,14 +44,18 @@ function respond(call) {
   const slice = rows => ({ data: rows.slice(call.range[0], call.range[1] + 1), error: null })
   if (call.table === 'scmdb_blueprint_datasets') return state.datasets
   if (call.table === 'scmdb_blueprint_catalog') return slice(state.catalog)
-  if (call.table === 'user_blueprint_ownership') return state.ownError ? { data: null, error: state.ownError } : slice(state.own)
-  if (call.name === 'get_active_crew_blueprint_status') return state.crewError ? { data: null, error: state.crewError } : slice(state.crew)
+  if (call.name === 'get_blueprint_state_v1') return state.ownError ? { data: null, error: state.ownError } : { data: state.own, error: null }
+  if (call.table === 'user_settings') return { data: { active_group_id: state.group && GROUP }, error: null }
+  if (call.table === 'groups') return { data: state.group, error: null }
+  if (call.name === 'get_crew_blueprint_view_v1') return state.crewError ? { data: null, error: state.crewError } : { data: state.crew, error: null }
   throw new Error(`unexpected call ${JSON.stringify(call)}`)
 }
 function builder(call) {
   const b = {
     select(value) { call.select = value; return b },
     eq(key, value) { call.eq.push([key, value]); return b },
+    is(key, value) { call.eq.push([key, value]); return b },
+    maybeSingle() { return b },
     order(key, options) { call.order = [key, options]; return b },
     range(from, to) { call.range = [from, to]; return b },
     then(resolve, reject) { return Promise.resolve().then(() => respond(call)).then(resolve, reject) },
@@ -58,19 +70,25 @@ globalThis.__blueprintReadTest = {
 }
 const boundary = await load(`
   const { createSupabaseServerClient } = globalThis.__blueprintReadTest;
-  ${transpile(resultSource + '\n' + readSource)}
+  ${transpile(resultSource + '\n' + playerSource + '\n' + readSource)}
 `)
 function reset() {
   calls.length = 0
   state = {
     datasets: { data: [DATASET], error: null },
     catalog: Array.from({ length: 1618 }, (_, i) => catalogRow(i + 1)),
-    own: [{ blueprint_id: id(1) }, { blueprint_id: id(2) }],
-    crew: [
-      { blueprint_id: id(1), status: 'SELF', crew_owner_nicknames: [] },
-      { blueprint_id: id(2), status: 'SELF', crew_owner_nicknames: ['Bob'] },
-      { blueprint_id: id(3), status: 'CREW', crew_owner_nicknames: ['adam', 'Bob'] },
-    ],
+    own: {
+      contract_version: 1, account_revision: 7, sync_areas: { BLUEPRINTS: true }, players: [player(ALPHA, 'Synth-Alpha')],
+      entries: [entry(1, ALPHA), entry(2, ALPHA, 'REMOVED_BY_USER'), entry(9, null)],
+    },
+    group: { name: 'Synthetic Crew' },
+    crew: {
+      contract_version: 1, complete: true, catalog: { dataset: DATASET.version },
+      blueprints: [
+        { blueprint_id: id(1), holders: [] },
+        { blueprint_id: id(3), holders: [holder('Synth-Adam'), holder('Synth-Bob', 'Bob', true)] },
+      ],
+    },
     ownError: null,
     crewError: null,
     throwOn: null,
@@ -129,41 +147,97 @@ test('missing, duplicate or foreign-channel active datasets stop before further 
   }
 })
 
-test('own ownership comes from the RLS-scoped table and its failure never pretends "not known"', async () => {
+test('the own state belongs to one player and its failure never pretends "not known"', async () => {
   reset()
   let data = await boundary.getBlueprintPageData()
-  assert.deepEqual(data.own, { status: 'success', ownedIds: [id(1), id(2)] })
-  const ownCall = calls.find(call => call.table === 'user_blueprint_ownership')
-  assert.equal(ownCall.select, 'blueprint_id')
-  assert.deepEqual(ownCall.eq, [], 'no client-supplied user filter; RLS scopes the rows')
-  reset(); state.ownError = { message: 'boom' }
-  data = await boundary.getBlueprintPageData()
-  assert.equal(data.catalog.status, 'success')
-  assert.deepEqual(data.own, { status: 'read_error' })
-  reset(); state.own = [{ blueprint_id: id(1) }, { blueprint_id: id(1) }]
-  assert.deepEqual((await boundary.getBlueprintPageData()).own, { status: 'read_error' })
+  assert.deepEqual(data.own, {
+    status: 'success', revision: 7, players: [{ id: ALPHA, handle: 'Synth-Alpha', verified: false }], target: ALPHA,
+    unassigned: 1, recordedByPlayer: {},
+    states: { [id(1)]: 'OWNED', [id(2)]: 'REMOVED_BY_USER' },
+  }, 'an entry without a player is counted, not mixed in')
+  assert.deepEqual(calls.find(call => call.name === 'get_blueprint_state_v1').args, { p_contract_version: 1 }, 'no user id is sent')
+
+  for (const mutate of [
+    s => { s.ownError = { message: 'boom' } },
+    s => { s.own.contract_version = 2 },
+    s => { s.own.entries[0].state = 'INVENTED' },
+    s => { s.own.players[0].link_status = 'INVENTED' },
+    s => { delete s.own.entries },
+  ]) {
+    reset(); mutate(state)
+    data = await boundary.getBlueprintPageData()
+    assert.equal(data.catalog.status, 'success')
+    assert.deepEqual(data.own, { status: 'read_error' })
+    assert.deepEqual(data.crew, { status: 'read_error' })
+  }
 })
 
-test('crew status is optional: its error contract maps without affecting catalog and own ownership', async () => {
+test('several players are never guessed; a foreign or removed choice selects nobody', async () => {
+  reset()
+  state.own.players = [player(ALPHA, 'Synth-Alpha'), player(BETA, 'Synth-Beta'), player(id(0xd1), 'Synth-Old', 'REVOKED')]
+  state.own.entries.push(entry(5, BETA))
+  for (const requested of [undefined, '', id(0xe1), id(0xd1), [BETA]]) {
+    const data = await boundary.getBlueprintPageData(requested)
+    assert.equal(data.own.target, null)
+    assert.deepEqual(data.own.states, {})
+    assert.deepEqual(data.crew, { status: 'no_player' })
+  }
+  const data = await boundary.getBlueprintPageData(BETA)
+  assert.deepEqual(data.own.states, { [id(5)]: 'OWNED' })
+  assert.deepEqual(data.own.players.map(p => p.handle), ['Synth-Alpha', 'Synth-Beta'])
+  // Without any player the entries stay personal.
+  reset(); state.own.players = []
+  const personal = await boundary.getBlueprintPageData()
+  assert.deepEqual(personal.own.states, { [id(9)]: 'OWNED' })
+  assert.deepEqual(personal.crew, { status: 'no_player' })
+})
+
+test('entries without a player stay a choice next to one or several players, only while there are any', async () => {
+  for (const players of [[player(ALPHA, 'Synth-Alpha')], [player(ALPHA, 'Synth-Alpha'), player(BETA, 'Synth-Beta')]]) {
+    reset(); state.own.players = players
+    let { own, crew } = await boundary.getBlueprintPageData('UNASSIGNED')
+    assert.equal(own.target, 'UNASSIGNED')
+    assert.equal(own.unassigned, 1)
+    assert.deepEqual(own.states, { [id(9)]: 'OWNED' })
+    // A removed entry of the player counts too: an assignment must not undo it.
+    assert.deepEqual(own.recordedByPlayer[ALPHA], [id(1), id(2)])
+    assert.deepEqual(crew, { status: 'no_player' })
+    for (const rest of [[], [entry(9, null, 'REMOVED_BY_USER')]]) {
+      reset(); state.own.players = players
+      state.own.entries = [entry(1, ALPHA), ...rest]
+      own = (await boundary.getBlueprintPageData('UNASSIGNED')).own
+      assert.equal(own.unassigned, 0)
+      assert.equal(own.target, players.length === 1 ? ALPHA : null)
+    }
+  }
+})
+
+test('known owners always count; only the server can call the crew view complete, for the same catalog', async () => {
   reset()
   let data = await boundary.getBlueprintPageData()
-  assert.deepEqual(data.crew, { status: 'success', crewOwners: { [id(2)]: ['Bob'], [id(3)]: ['adam', 'Bob'] } })
-  const crewCall = calls.find(call => call.name === 'get_active_crew_blueprint_status')
-  assert.equal(crewCall.args, undefined, 'the crew RPC takes no arguments')
-  for (const [message, status] of [
-    ['ACTIVE_GROUP_REQUIRED', 'no_active_crew'],
-    ['ACTIVE_GROUP_NOT_ALLOWED', 'not_allowed'],
-    ['AUTH_REQUIRED', 'not_allowed'],
-    ['private details', 'read_error'],
+  assert.deepEqual(data.crew, { status: 'success', crewName: 'Synthetic Crew', groupId: GROUP,
+    crewOwners: { [id(3)]: ['Synth-Adam, unbestätigt', 'Bob (Synth-Bob, bestätigt)'] }, complete: true })
+  const known = data.crew
+  assert.deepEqual(calls.find(call => call.name === 'get_crew_blueprint_view_v1').args,
+    { p_contract_version: 1, p_group_id: GROUP, p_game_account_id: ALPHA })
+  for (const [mutate, expected] of [
+    [s => { s.group = null }, { status: 'no_active_crew' }],
+    [s => { s.crewError = { message: 'CREW_ACCESS_DENIED' } }, { status: 'not_joined', crewName: 'Synthetic Crew', groupId: GROUP }],
+    [s => { s.crewError = { message: 'private details' } }, { status: 'read_error' }],
+    [s => { s.crew.complete = false }, { ...known, complete: false }],
+    [s => { s.crew.catalog.dataset = 'other' }, { ...known, complete: false }],
+    [s => { s.crew.catalog = null }, { ...known, complete: false }],
+    [s => { s.crew = { ...s.crew, complete: false, blueprints: [] } }, { ...known, crewOwners: {}, complete: false }],
+    [s => { delete s.crew.complete }, { status: 'read_error' }],
+    [s => { delete s.crew.blueprints[1].holders[0].confirmed }, { status: 'read_error' }],
+    [s => { s.crew.blueprints[0].holders = null }, { status: 'read_error' }],
   ]) {
-    reset(); state.crewError = { message }
+    reset(); mutate(state)
     data = await boundary.getBlueprintPageData()
-    assert.deepEqual(data.crew, { status })
+    assert.deepEqual(data.crew, expected)
     assert.equal(data.catalog.status, 'success')
     assert.equal(data.own.status, 'success')
   }
-  reset(); state.crew = [{ blueprint_id: id(3), status: 'CREW', crew_owner_nicknames: [] }]
-  assert.deepEqual((await boundary.getBlueprintPageData()).crew, { status: 'read_error' })
 })
 
 test('an unexpected exception makes every part unavailable', async () => {

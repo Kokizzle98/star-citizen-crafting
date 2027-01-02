@@ -1,6 +1,7 @@
 import 'server-only'
-import { getActiveGroupInventory } from '@/lib/inventory/inventory-read'
+import { getCrewInventory } from '@/lib/inventory/inventory-read'
 import { buildFabricatorCatalog, type FabricatorCatalog } from './fabricator-catalog'
+import { placeOfBlueprint, type FabricatorPlace } from './fabricator-link'
 import type { FabricatorCrewLot } from './fabricator-craftability'
 import { getFabricatorLiveSource } from './fabricator-live-source-read'
 import type { FabricatorPreparedSource } from './fabricator-live-source-cache'
@@ -9,19 +10,21 @@ import type { FabricatorDatasetGuardResult } from './fabricator-dataset-guard'
 // Server read boundary of /vector/fabricator (F2). Read-only:
 // - the guarded LIVE mirror from F1 (version must equal the ACTIVE LIVE
 //   database dataset, otherwise fail closed; no PTU, no fallback);
-// - the active crew's lots through the existing get_active_group_inventory()
-//   RPC (its AUTH_REQUIRED / ACTIVE_GROUP_REQUIRED / ACTIVE_GROUP_NOT_ALLOWED
-//   semantics are kept; no crew is chosen silently).
+// - the shared lots of the active crew through get_crew_inventory_v1. Private
+//   lots never arrive here, the person's own included; no crew is chosen
+//   silently.
 // Nothing is reserved, consumed, moved or written.
 
 export type FabricatorCrewResult =
   | { status: 'success'; lots: FabricatorCrewLot[] }
   | { status: 'no_active_crew' }
+  | { status: 'player_not_in_crew' }
   | { status: 'unauthorized' }
   | { status: 'read_error' }
 
 export type FabricatorWorkspaceData =
-  | { status: 'ready'; catalog: FabricatorCatalog; crew: FabricatorCrewResult }
+  /** `linked`: place of the blueprint the address names; 'missing' when the active catalog does not have it. */
+  | { status: 'ready'; catalog: FabricatorCatalog; crew: FabricatorCrewResult; linked: FabricatorPlace | 'missing' | null }
   | { status: 'guard_failed'; guard: Exclude<FabricatorDatasetGuardResult, { status: 'MATCH' }> }
   | { status: 'read_error' }
 
@@ -38,8 +41,9 @@ function catalogFor(prepared: FabricatorPreparedSource): FabricatorCatalog {
   return catalog
 }
 
-export async function getFabricatorWorkspaceData(): Promise<FabricatorWorkspaceData> {
-  const [source, inventory] = await Promise.all([getFabricatorLiveSource(), getActiveGroupInventory()])
+/** `guid`: blueprint to open, by its game id. A name is never used to guess one. */
+export async function getFabricatorWorkspaceData(guid?: string | string[]): Promise<FabricatorWorkspaceData> {
+  const [source, inventory] = await Promise.all([getFabricatorLiveSource(), getCrewInventory()])
   if (source.status === 'guard_failed') return { status: 'guard_failed', guard: source.guard }
   if (source.status !== 'ready') return { status: 'read_error' }
 
@@ -47,7 +51,7 @@ export async function getFabricatorWorkspaceData(): Promise<FabricatorWorkspaceD
   if (inventory.status === 'success') {
     crew = {
       status: 'success',
-      // Only what the workspace shows; owner ids and timestamps stay on the server.
+      // Only what the workspace shows; player ids and timestamps stay on the server.
       lots: inventory.rows.map(row => ({
         id: row.inventory_id,
         playerName: row.player_name,
@@ -65,7 +69,11 @@ export async function getFabricatorWorkspaceData(): Promise<FabricatorWorkspaceD
   }
 
   try {
-    return { status: 'ready', catalog: catalogFor(source), crew }
+    const catalog = catalogFor(source)
+    // The catalog keeps the order of the source.
+    const index = guid ? source.source.blueprints.findIndex(blueprint => blueprint.sourceGuid === guid) : -1
+    const linked = guid ? (index < 0 ? null : placeOfBlueprint(catalog, index)) ?? 'missing' as const : null
+    return { status: 'ready', catalog, crew, linked }
   } catch (error) {
     console.error('Fabricator catalog could not be built', error)
     return { status: 'read_error' }

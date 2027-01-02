@@ -3,10 +3,16 @@ import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { getLayoutUser } from '@/components/layout/layout-user'
 import { AccountDrawer } from '@/components/account/AccountDrawer'
 import { getCrewContext } from '@/lib/groups/crew-context'
+import { getMyCrews } from '@/lib/crews/crew-read'
+import { CrewEntry } from '@/components/crews/CrewEntry'
 import { CrewSelector } from '@/components/layout/CrewSelector'
+import { ContextStrip } from '@/components/players/ContextStrip'
+import { ContextWatch } from '@/components/players/ContextWatch'
+import { PlayerSelector } from '@/components/players/PlayerSelector'
+import { getContextStamp, getOwnPlayers, rememberedPlayer, toOwnPlayers } from '@/lib/players/player-view-read'
 import { UnitControl } from '@/components/layout/UnitPreference'
 import { liveDatasetLabel } from '@/components/layout/dataset-label'
-import { SCMDB_BLUEPRINT_LIVE_SYNC_PIN } from '@/lib/blueprints/blueprint-sync-payload'
+import { HelpCenter } from '@/components/help/HelpCenter'
 
 type AppRole = 'USER' | 'ONTOLOGY_ADMIN' | 'SYSTEM_ADMIN'
 
@@ -18,6 +24,7 @@ export async function VectorTopbar() {
   if (!user) {
     return (
       <header className="vector-topbar vector-topbar--anonymous">
+        <ContextWatch userId={null} stamp={null} />
         <Link className="vector-topbar__login" href="/login">
           Anmelden
         </Link>
@@ -27,9 +34,13 @@ export async function VectorTopbar() {
 
   const [
     { data: profile },
-    { data: game },
+    games,
+    remembered,
+    stamp,
     { data: appRole },
     crewContext,
+    myCrews,
+    { data: liveDataset },
   ] = await Promise.all([
     supabase
       .from('profiles')
@@ -37,20 +48,27 @@ export async function VectorTopbar() {
       .eq('id', user.id)
       .maybeSingle(),
 
-    supabase
-      .from('game_accounts')
-      .select('id')
-      .eq('user_id', user.id)
-      .eq('game_code', 'STAR_CITIZEN')
-      .eq('verification_status', 'VERIFIED')
-      .maybeSingle(),
-
+    getOwnPlayers(user.id),
+    rememberedPlayer(),
+    getContextStamp(),
     supabase.rpc('get_my_app_role'),
     getCrewContext(user.id),
+    getMyCrews(),
+    // The active catalog, not a version in the code: it changes without a release of the web.
+    supabase
+      .from('scmdb_blueprint_datasets')
+      .select('version')
+      .eq('source', 'SCMDB')
+      .eq('channel', 'LIVE')
+      .eq('status', 'ACTIVE')
+      .maybeSingle(),
   ])
 
-  const activeGroup = crewContext.activeGroup
-  const dataset = liveDatasetLabel(SCMDB_BLUEPRINT_LIVE_SYNC_PIN.version)
+  // Only a crew that is stored as active counts; the fallback crew has no data behind it.
+  const activeGroup = crewContext.status === 'active' ? crewContext.activeGroup : null
+  const recheck = games?.some((game) => game.verification_status === 'CONFLICT') ?? false
+  const players = toOwnPlayers(games)
+  const dataset = liveDatasetLabel(liveDataset?.version ?? '')
   const datasetText = dataset.gameVersion ? `LIVE · ${dataset.gameVersion}` : 'LIVE'
 
   const nickname =
@@ -58,12 +76,26 @@ export async function VectorTopbar() {
     'VECTOR Account'
 
   return (
+    <>
     <header className="vector-topbar">
+      <ContextWatch key={`watch:${user.id}`} userId={user.id} stamp={stamp} />
       <div className="vector-topbar__context">
+        <PlayerSelector
+          key={`player:${user.id}`}
+          userId={user.id}
+          players={players}
+          failed={games === null}
+          remembered={remembered}
+        />
+
         <CrewSelector
-          activeGroupId={crewContext.activeGroupId}
+          key={user.id}
+          userId={user.id}
+          activeGroupId={activeGroup?.id ?? null}
+          failed={crewContext.status === 'error'}
           availableGroups={crewContext.availableGroups}
         />
+        <CrewEntry invitations={myCrews ? myCrews.invitations.length : null} />
 
         <button
           type="button"
@@ -81,13 +113,21 @@ export async function VectorTopbar() {
         <UnitControl />
       </div>
 
+      {recheck && (
+        <Link className="vector-topbar__login" href="/account/security#spielkonten">RSI-Bestätigung prüfen</Link>
+      )}
+
+      <HelpCenter key={user.id} userId={user.id} crewStatus={crewContext.status} />
+
       <AccountDrawer
         nickname={nickname}
         groupName={activeGroup?.name}
         groupRole={activeGroup?.role}
         isAdmin={(appRole as AppRole) === 'SYSTEM_ADMIN'}
-        rsiLinked={Boolean(game)}
+        recheckNeeded={recheck}
       />
     </header>
+    <ContextStrip key={`strip:${user.id}`} userId={user.id} players={players} />
+    </>
   )
 }

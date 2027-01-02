@@ -118,7 +118,7 @@ test('key B is blocked like every letter: fields, inline editor, Strg/Alt/Meta, 
   for (const modifier of ['ctrlKey', 'altKey', 'metaKey']) assert.equal(keys.resolveKey({ key: 'b', [modifier]: true }, idle), null, modifier)
 })
 
-test('hint bar shows "B bearbeiten" only on Mein Inventory with an own lot selected', () => {
+test('hint bar shows "B bearbeiten" only on Mein Inventar with an own lot selected', () => {
   const own = { page: 'own', inlineEditorActive: false, deleteConfirmOpen: false }
   assert.ok(!ids(own).includes('edit'))
   assert.ok(!ids({ ...own, ownLotSelected: false }).includes('edit'))
@@ -132,7 +132,7 @@ test('wiring: B calls the same start function as the button; no key deletes; no 
   const view = await readText('components/inventory/InventoryView.tsx')
   assert.match(view, /editing\.start\(id\)/)
   assert.match(view, /onClick=\{\(\) => editing\.start\(row\.inventory_id\)\}/)
-  assert.match(view, /row\.owner_user_id !== currentUserId/)
+  assert.match(view, /!row\?\.own/)
   assert.match(view, /ownLotSelected=\{editableLotId\(selectedKey\) !== null\}/)
   const hook = await readText('components/inventory/useInventoryKeys.ts')
   assert.match(hook, /case 'edit':/)

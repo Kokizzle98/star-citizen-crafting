@@ -9,9 +9,9 @@ export function KeyHintBar({ page, inlineEditorActive, deleteConfirmOpen, ownLot
   page: 'own' | 'crew'
   inlineEditorActive: boolean
   deleteConfirmOpen: boolean
-  /** Mein Inventory only: an own lot that can be edited is selected. */
+  /** Mein Inventar only: an own lot that can be edited is selected. */
   ownLotSelected: boolean
-  /** Mein Inventory only: a material or location row is selected. */
+  /** Mein Inventar only: a material or location row is selected. */
   groupSelected: boolean
   /** Entry ids that do not apply on the page using the bar (e.g. `view` outside the inventory). */
   omit?: readonly string[]

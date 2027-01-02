@@ -12,7 +12,6 @@ import { loadBlueprintSyncModules, readScmdbBlueprintChannel } from '../scripts/
 
 const m = await loadBlueprintSyncModules()
 const build = m.buildScmdbBlueprintSyncPayload
-const pin = m.SCMDB_BLUEPRINT_LIVE_SYNC_PIN
 const live = await readScmdbBlueprintChannel('LIVE', { modules: m })
 const ptu = await readScmdbBlueprintChannel('PTU', { modules: m })
 const payload = build(live.catalog, live.rewards)
@@ -30,11 +29,7 @@ const REWARD_FIELDS = ['source_contract_id', 'source_reward_index', 'source_pool
 
 const rejects = (fn, code) => assert.throws(fn, new RegExp(`^Error: SCMDB_BLUEPRINT_PAYLOAD_${code}$`))
 
-test('PR 3: the pinned LIVE dataset builds with the expected counts', () => {
-  assert.deepEqual({ ...pin }, {
-    channel: 'LIVE', version: '4.10.3-live.13220821', blueprintTotal: 1634, blueprintValid: 1627,
-    blueprintReviewRequired: 7, rewardTotal: 7503, duplicateSourceRows: 4,
-  })
+test('PR 3: the mirrored LIVE dataset builds with the expected counts', () => {
   assert.equal(payload.p_source, 'SCMDB')
   assert.equal(payload.p_channel, 'LIVE')
   assert.equal(payload.p_version, '4.10.3-live.13220821')
@@ -122,28 +117,27 @@ test('PR 3: PTU and channel conflicts are rejected', () => {
   rejects(() => build(ptu.catalog, live.rewards), 'CHANNEL_UNSUPPORTED')
   rejects(() => build({ ...live.catalog, channel: 'PTU' }, live.rewards), 'CHANNEL_UNSUPPORTED')
   rejects(() => build(live.catalog, { ...live.rewards, channel: 'PTU' }), 'CHANNEL_UNSUPPORTED')
-  // PTU stays rejected even when it is labelled with the pinned LIVE version.
-  rejects(() => build({ ...ptu.catalog, version: pin.version }, { ...ptu.rewards, version: pin.version }),
+  // PTU stays rejected even when it is labelled with a LIVE version.
+  rejects(() => build({ ...ptu.catalog, version: live.catalog.version }, { ...ptu.rewards, version: live.catalog.version }),
     'CHANNEL_UNSUPPORTED')
 })
 
-test('PR 3 fix: the dataset pin is fixed to 4.10.3-live.13220821 and cannot be replaced', () => {
-  // Exactly the pinned LIVE dataset is accepted.
-  assert.equal(build(live.catalog, live.rewards).p_version, '4.10.3-live.13220821')
-  assert.equal(build.length, 2, 'the builder takes no pin parameter')
+test('a newer LIVE version needs no code change; its files must carry the same version', () => {
+  const of = (version, files = version) => [
+    { ...live.catalog, version, sourceFile: `crafting_blueprints-${files}.json` },
+    { ...live.rewards, version, sourceFile: `merged-${files}.json` },
+  ]
+  const next = build(...of('5.0.0-live.13468618'))
+  assert.equal(next.p_version, '5.0.0-live.13468618')
+  assert.equal(next.p_catalog_source_file, 'crafting_blueprints-5.0.0-live.13468618.json')
+  assert.equal(m.SCMDB_BLUEPRINT_LIVE_SYNC_PIN, undefined)
 
-  // Another LIVE dataset version is rejected, also when a caller tries to
-  // pass a matching pin as an extra argument.
-  const other = '4.10.3-live.13100000'
-  const otherCatalog = { ...live.catalog, version: other }
-  const otherRewards = { ...live.rewards, version: other }
-  rejects(() => build(otherCatalog, otherRewards), 'PIN_MISMATCH')
-  rejects(() => build(otherCatalog, otherRewards, { ...pin, version: other }), 'PIN_MISMATCH')
-
-  // The exported pin is frozen; it cannot be changed at runtime.
-  assert.ok(Object.isFrozen(pin))
-  assert.throws(() => { pin.version = other }, TypeError)
-  assert.equal(pin.version, '4.10.3-live.13220821')
+  rejects(() => build(...of('5.0.0-live.13468618', '4.10.3-live.13220821')), 'SOURCE_FILE_MISMATCH')
+  for (const version of ['5.0.0-ptu.13429580', '5.0.0', '5.0-live.1', '5.0.0-live.1 ']) {
+    rejects(() => build(...of(version)), 'VERSION_INVALID')
+  }
+  const [catalog, rewards] = of('5.0.0-live.13468618')
+  rejects(() => build(catalog, { ...rewards, rewards: [], counts: { ...rewards.counts, rewards: 0, duplicateSourceRows: 0 } }), 'EMPTY')
 })
 
 test('PR 3 fix: blueprint source GUIDs must be canonical lowercase UUIDs, uncorrected', () => {
@@ -204,7 +198,7 @@ test('PR 3: duplicate stable blueprint GUIDs and duplicate occurrences are rejec
   rejects(() => build(live.catalog, rewards), 'DUPLICATE_OCCURRENCE')
 })
 
-test('PR 3: wrong counts and anything but the pinned dataset are rejected', () => {
+test('PR 3: wrong counts and contradictory rows are rejected', () => {
   const withCounts = (counts) => ({ ...live.catalog, counts: { ...live.catalog.counts, ...counts } })
   rejects(() => build(withCounts({ total: 1619 }), live.rewards), 'COUNT_MISMATCH')
   rejects(() => build(withCounts({ valid: 1609, reviewRequired: 9 }), live.rewards), 'COUNT_MISMATCH')
@@ -215,19 +209,19 @@ test('PR 3: wrong counts and anything but the pinned dataset are rejected', () =
       'DUPLICATE_COUNT_MISMATCH')
   }
 
-  // Internally consistent but not the pinned dataset.
+  // Another dataset that is consistent in itself is a regular one.
   const fewer = clone(live.rewards)
   fewer.rewards = fewer.rewards.filter(r => r.poolName.includes('VaughnGenerator') === false || r.sourcePoolEntryIndex !== 8)
   fewer.counts.rewards = fewer.rewards.length
   fewer.counts.duplicateSourceRows = 2
-  rejects(() => build(live.catalog, fewer), 'PIN_MISMATCH')
+  assert.equal(build(live.catalog, fewer).p_reward_total, fewer.rewards.length)
   const smaller = clone(live.catalog)
   const unreferenced = new Set(live.rewards.rewards.map(r => r.blueprintSourceGuid))
   const drop = smaller.blueprints.findIndex(b => !unreferenced.has(b.sourceGuid) && b.reviewState === 'VALID')
   smaller.blueprints.splice(drop, 1)
   smaller.counts.total -= 1
   smaller.counts.valid -= 1
-  rejects(() => build(smaller, live.rewards), 'PIN_MISMATCH')
+  assert.equal(build(smaller, live.rewards).p_blueprint_total, 1633)
 
   const badIndex = clone(live.rewards)
   badIndex.rewards[0].sourcePoolEntryIndex = -1
@@ -238,7 +232,7 @@ test('PR 3: wrong counts and anything but the pinned dataset are rejected', () =
 })
 
 test('PR 3: the builder reproduces the former fixture mapping exactly', () => {
-  // SHA-256 of the builder output for the pinned LIVE dataset, rows in the
+  // SHA-256 of the builder output for the mirrored LIVE dataset, rows in the
   // builder's order. Recorded once instead of keeping a second mapping
   // implementation. Re-recorded for 4.10.3-live.13220821 (the former value
   // 0b29a6c6 covered 4.10.2-live.12913470 and was derived from the PR 2 fixture
@@ -271,7 +265,7 @@ test('PR 3: builder output → PGlite sync → ACTIVE, idempotent, duplicates ke
   const { rows: [dataset] } = await db.query('SELECT * FROM public.scmdb_blueprint_datasets WHERE id = $1', [first])
   assert.equal(dataset.status, 'ACTIVE')
   assert.equal(dataset.channel, 'LIVE')
-  assert.equal(dataset.version, pin.version)
+  assert.equal(dataset.version, live.catalog.version)
   assert.equal(dataset.blueprint_total, 1634)
   assert.equal(dataset.blueprint_valid, 1627)
   assert.equal(dataset.blueprint_review_required, 7)

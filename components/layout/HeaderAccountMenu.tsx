@@ -36,6 +36,7 @@ export async function HeaderAccountMenu() {
       .eq('user_id', user.id)
       .eq('game_code', 'STAR_CITIZEN')
       .eq('verification_status', 'VERIFIED')
+      .limit(1)
       .maybeSingle(),
 
     supabase.rpc('get_my_app_role'),

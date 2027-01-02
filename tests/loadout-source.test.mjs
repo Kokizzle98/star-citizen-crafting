@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
+import { fileURLToPath } from 'node:url'
 import { loadLibModule, readText } from './fabricator-fixture.mjs'
 import { COMMIT, SUBJECT, U, port, vehicleDocuments } from './loadout-source-fixture.mjs'
 
@@ -256,7 +257,7 @@ test('CLI: fails closed (modified checkout, PTU, wrong commit, output inside the
 // --- repository contract ----------------------------------------------------
 
 test('Option B: neither the raw source nor the derived index can be committed', () => {
-  const root = path.resolve(new URL('../', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'))
+  const root = fileURLToPath(new URL('../', import.meta.url))
   for (const ignored of [
     'data/derived/loadout-source/scunpacked-live-loadout-index.json',
     'data/external/scunpacked-data/ships/anything.json',

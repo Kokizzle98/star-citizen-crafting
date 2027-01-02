@@ -1,6 +1,7 @@
 name: VECTOR Release PreFlight
 on:
   workflow_dispatch:
+  workflow_call:
   push:
     branches: [develop]
     paths:

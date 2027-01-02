@@ -12,7 +12,7 @@ const entries = [...nav.matchAll(/\{ number: '(\d\d)', label: '([^']+)', icon: '
 
 test('navigation order is configured in one file (INVENTORY_UX_V1_1 13.1)', () => {
   assert.deepEqual(entries.map(e => `${e.number} ${e.label}`), [
-    '01 Dashboard', '02 Inventory', '03 Blueprints', '04 Fabricator', '05 Fleet', '06 Trading',
+    '01 Übersicht', '02 Inventar', '03 Blueprints', '04 Fabricator', '05 Fleet', '06 Trading',
   ])
 })
 

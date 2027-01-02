@@ -18,32 +18,13 @@ import type {
  * and never becomes ownership; the payload carries no ownership field.
  */
 
-/** The repository-pinned dataset a sync is allowed to send. LIVE only. */
-export type ScmdbBlueprintSyncPin = {
-  channel: 'LIVE'
-  version: string
-  blueprintTotal: number
-  blueprintValid: number
-  blueprintReviewRequired: number
-  rewardTotal: number
-  duplicateSourceRows: number
-}
-
 /**
- * Owner decision 2026-11-11: PR 3 syncs exactly the mirrored and tested LIVE
- * dataset. A newer SCMDB dataset is a separate data work package and changes
- * this pin together with the mirror and its tests. The pin is frozen and is
- * not a builder parameter: no caller can substitute another dataset.
+ * Owner decision 2026-12-22: no pinned version and no fixed totals. Version,
+ * file names and totals come from the source itself and are checked against
+ * each other here; the payload checksum binds them for the import. A regular
+ * LIVE dataset therefore needs no code change.
  */
-export const SCMDB_BLUEPRINT_LIVE_SYNC_PIN: Readonly<ScmdbBlueprintSyncPin> = Object.freeze({
-  channel: 'LIVE',
-  version: '4.10.3-live.13220821',
-  blueprintTotal: 1634,
-  blueprintValid: 1627,
-  blueprintReviewRequired: 7,
-  rewardTotal: 7503,
-  duplicateSourceRows: 4,
-})
+const LIVE_VERSION = /^\d+\.\d+\.\d+-live\.\d+$/
 
 export type ScmdbBlueprintSyncBlueprintRow = {
   source_guid: string
@@ -115,7 +96,7 @@ const canonicalUuid = (value: unknown): value is string =>
 
 /**
  * The field mapping only: reader rows to snake_case RPC rows, in a
- * deterministic order. It applies no policy (no channel, count, pin or
+ * deterministic order. It applies no policy (no channel, count or
  * reference check) and must never be sent on its own; the sync path calls it
  * only through `buildScmdbBlueprintSyncPayload`. It exists separately so that
  * database contract tests can build a real PTU payload to prove that the SQL
@@ -175,7 +156,6 @@ export function buildScmdbBlueprintSyncPayload(
   catalog: ClassifiedScmdbBlueprintDataset,
   rewards: ScmdbBlueprintRewardDataset,
 ): ScmdbBlueprintSyncPayload {
-  const pin = SCMDB_BLUEPRINT_LIVE_SYNC_PIN
   if (!catalog || !rewards) fail('INVALID')
 
   // LIVE only: PTU and anything else are rejected before any other check.
@@ -187,6 +167,11 @@ export function buildScmdbBlueprintSyncPayload(
   if (!nonempty(catalog.version) || catalog.version !== rewards.version ||
       !nonempty(catalog.sourceFile) || !nonempty(rewards.sourceFile)) {
     fail('DATASET_MISMATCH')
+  }
+  if (!LIVE_VERSION.test(catalog.version)) fail('VERSION_INVALID')
+  if (catalog.sourceFile !== `crafting_blueprints-${catalog.version}.json` ||
+      rewards.sourceFile !== `merged-${catalog.version}.json`) {
+    fail('SOURCE_FILE_MISMATCH')
   }
 
   if (!Array.isArray(catalog.blueprints) || !catalog.counts ||
@@ -245,12 +230,8 @@ export function buildScmdbBlueprintSyncPayload(
   const duplicateSourceRows = rewardTotal - businessReferences.size
   if (duplicateSourceRows !== rewards.counts.duplicateSourceRows) fail('DUPLICATE_COUNT_MISMATCH')
 
-  // Only the repository-pinned dataset may be sent.
-  if (catalog.version !== pin.version || blueprintTotal !== pin.blueprintTotal ||
-      valid !== pin.blueprintValid || reviewRequired !== pin.blueprintReviewRequired ||
-      rewardTotal !== pin.rewardTotal || duplicateSourceRows !== pin.duplicateSourceRows) {
-    fail('PIN_MISMATCH')
-  }
+  // An empty source is a broken source, never an empty catalog.
+  if (blueprintTotal === 0 || rewardTotal === 0) fail('EMPTY')
 
   const rows = mapScmdbBlueprintSyncRows(catalog, rewards)
   return {

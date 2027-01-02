@@ -1,7 +1,7 @@
 # VECTOR Dataset Pipeline v1
 
 **Status:** PROPOSED\
-**Version:** 1.2 (revision 5, 2026-11-19: reviewed acknowledgement of a `site-settings.json` hold added to §36.2 and §37.4 for `mirror-review-ack`, status unchanged; revision base `9f49c5d`. Revision 4, 2026-11-19: owner approval of the observation record path recorded in §31 and §38.3, status unchanged. Revision 3, 2026-11-19: §31 and §42 items 2 and 5 updated for `MIRROR-WORKFLOW-V2`, status unchanged; revision base `161697b`. Revision 2, 2026-11-19: owner decisions 19 to 22 recorded in §43 and followed up in §35.3, §36.2, §38.3 and §40.1, status unchanged; revision base `80dc6e0`. Revision 1, 2026-11-18: DB governance reference moved to v1.2 by GOV-2, no content change; revision base `9bf3c7f`)\
+**Version:** 1.2 (revision 7, 2026-12-31: the PTU switch `ptu_enabled` alone no longer holds LIVE, §35.4, §36.2 and §37.4, status unchanged; revision base `9d53753`. Revision 6, 2026-12-22: regular LIVE data moved to FROZEN `SCMDB_LIVE_PUBLICATION_V1.md` in §35.2 and §35.3, missing PTU added as §35.4, status unchanged; revision base `fd16dac`. Revision 5, 2026-11-19: reviewed acknowledgement of a `site-settings.json` hold added to §36.2 and §37.4 for `mirror-review-ack`, status unchanged; revision base `9f49c5d`. Revision 4, 2026-11-19: owner approval of the observation record path recorded in §31 and §38.3, status unchanged. Revision 3, 2026-11-19: §31 and §42 items 2 and 5 updated for `MIRROR-WORKFLOW-V2`, status unchanged; revision base `161697b`. Revision 2, 2026-11-19: owner decisions 19 to 22 recorded in §43 and followed up in §35.3, §36.2, §38.3 and §40.1, status unchanged; revision base `80dc6e0`. Revision 1, 2026-11-18: DB governance reference moved to v1.2 by GOV-2, no content change; revision base `9bf3c7f`)\
 **Base commit:** `8f504ef` (`develop`, merge of PR #93)\
 **Authority Scope:** DATASET_PIPELINE\
 **Approved By:** pending project_owner approval\
@@ -1095,6 +1095,8 @@ Rules:
 
 Writing dataset, catalog or activation rows into Supabase Production is a persistent Production mutation under FROZEN `DB_ENVIRONMENT_GOVERNANCE_V1_3.md` `DB-ENV-04`. One precedent is the LIVE blueprint catalog sync recorded in `docs/PROJECT_STATE.md`.
 
+**Exception (owner decision 2026-12-22):** the regular publication of LIVE blueprints, rewards and Fabricator documents follows FROZEN `SCMDB_LIVE_PUBLICATION_V1.md`. Rules 1 and 3 do not apply to it. They apply to every other activation.
+
 Rules:
 
 1. Every Production activation needs a separate, named owner GO. The GO names the channel, the dataset identity (§33) and the target environment.
@@ -1106,6 +1108,14 @@ Rules:
 ### 35.3 Consistency between the paths
 
 The two paths are activated independently. For each channel, the dataset identity effective on each path must be recorded. A divergence, for example the mirror at one build while the database `ACTIVE` dataset is at another, must stay visible. It is never reconciled silently in either direction. Owner decision 20 (§43) fixes which path is authoritative: every consumer is assigned to exactly one activation path, `FILE_GIT` or `DATABASE`, in the domain register (§37.3). A consumer that reads `data/scmdb/` directly is `FILE_GIT`. A database-backed consumer, such as the blueprint catalog or the crew status, is `DATABASE`. A divergence between the two paths stays visible and is never aligned silently.
+
+Since 2026-12-22 the Fabricator is `DATABASE`: its documents are published together with the active catalog. It reads the mirror only while a database has no published documents, and only if the mirror matches the active dataset.
+
+### 35.4 PTU missing or switched off upstream
+
+SCMDB_DATA drops the PTU channel when a PTU version goes live. The mirror then keeps the last known PTU files and their entry in `latest.json` and records them as `STALE` in `local-mirror-manifest.json` (`scripts/scmdb-sync/retain-ptu.mjs`). LIVE is compared and proposed as usual. PTU data is never renamed to LIVE. A missing LIVE stays `HELD_FOR_REVIEW`.
+
+The same applies while SCMDB has switched PTU off (`ptu_enabled` is exactly `false` in `site-settings.json`), also when PTU files are still or only partly there. The channel then has no current source: it is not available, its last known files stay byte for byte as `STALE` with the reason `DISABLED_UPSTREAM`, and newer PTU files are not taken over. A broken PTU that is switched off therefore cannot hold LIVE. When the switch is on again, PTU is compared as usual and a broken PTU holds again. PTU has no holdings of its own in either state.
 
 ## 36. VECTOR-required SCMDB source set
 
@@ -1139,8 +1149,10 @@ Classes and recommendations come from `docs/proposed/SCMDB_SOURCE_INVENTORY.md` 
 | `game-versions.json`, `versions.json` | `IDENTITY_INDEX` | Retained; identity input |
 | `local-mirror-manifest.json` | `VECTOR_OWN` | Retained; **never a trigger** (§36.3) |
 | `mema-cache.json` | `VOLATILE_DERIVED_STATISTIC` | Retained; **never a trigger** (§36.3) |
-| `site-settings.json` | mixed, `REVIEW` | Retained; refresh timestamps never a trigger; a change of any other key, including `scenario_overrides`, is `HELD_FOR_REVIEW` (owner decision 19) |
+| `site-settings.json` | mixed, `REVIEW` | Retained; refresh timestamps never a trigger; a change of any other key, including `scenario_overrides`, is `HELD_FOR_REVIEW` (owner decision 19), except the PTU switch alone (below) |
 | `workflow-state.json` | `TECHNICAL_ARTIFACT` | Retained (owner decision 19); never a trigger |
+
+**PTU switch.** If `ptu_enabled` is the only changed key outside the non-trigger keys and changes between exactly `true` and `false`, the precheck records the informational finding `SITE_SETTINGS_CHANNEL_SWITCHED` (key, channel, state) instead of a hold. It says nothing about the data: every LIVE and PTU check runs as before. A second changed key, a removed key, `null` or another type is not this case and holds. No hash is accepted automatically, and a given acknowledgement that does not match still holds. The key is named in the register (`channel_switch_keys`); no other key has this meaning. A run shows it in the job summary and in the pull request, and the change reaches `develop` only through the pull request that the owner reviews.
 
 **Reviewed acknowledgement (the only way to resolve a `site-settings.json` hold).** The `SITE_SETTINGS_CHANGED` finding lists the changed keys with their before and after values (canonical JSON, shortened for display) and a `change_hash`: SHA-256 over the canonical serialization (§37.2) of the array of `{key, before, after}` for every changed key, sorted by key; a side on which a key is absent omits the property, and the non-trigger keys never take part. After the owner has reviewed the change, a manual run of the sync workflow with `accept_site_settings_change = <change_hash>` replaces that finding by the informational `SITE_SETTINGS_CHANGE_ACCEPTED`, which does not hold. The hash is bound to exactly that change: any other hash, or a hash while no site-settings change exists, keeps the hold and adds `SITE_SETTINGS_ACK_MISMATCH`. The acknowledgement applies to that one run only. It is not stored, so the next run holds again if the change is still pending on the baseline. It is never passed by the schedule, needs no new permission and no secret, and releases no other hold. It is recorded in the job summary, in the observation lines (`acknowledgements`) and in the text of the pull request. The change itself reaches `develop` only through the mirror pull request of a PUBLISH run; a run that ends in OBSERVE mirrors nothing, so the hold would return on the next run. Owner decision 19 is unchanged: the hold remains the default.
 
@@ -1220,7 +1232,7 @@ A precheck that cannot prove `UNCHANGED` never reports `UNCHANGED`. The result i
 - a file named in `latest.json` or a consumer has no register entry;
 - a register entry names a section that is absent;
 - a fingerprint cannot be computed;
-- `site-settings.json` changed outside its non-trigger keys (§36.2), unless exactly that change was acknowledged by a matching `change_hash` for this run (§36.2, reviewed acknowledgement).
+- `site-settings.json` changed outside its non-trigger keys (§36.2), unless the only change is the PTU switch (§36.2) or exactly that change was acknowledged by a matching `change_hash` for this run (§36.2, reviewed acknowledgement).
 
 `HELD_FOR_REVIEW` creates no candidate, no dataset revision and no database write. It is reported for review.
 
@@ -1392,7 +1404,7 @@ These are observations at the base commit. They are not defects introduced by v1
 
 Added in v1.2:
 
-19. **Owner decision recorded 2026-11-19:** no file is excluded from the mirror. `workflow-state.json` is retained and is a non-trigger file. In `site-settings.json`, a change of `scenario_overrides` or of any key other than `mema_cache_last_refreshed` and `updated_at` is `HELD_FOR_REVIEW` (§36).
+19. **Owner decision recorded 2026-11-19:** no file is excluded from the mirror. `workflow-state.json` is retained and is a non-trigger file. In `site-settings.json`, a change of `scenario_overrides` or of any key other than `mema_cache_last_refreshed` and `updated_at` is `HELD_FOR_REVIEW` (§36). Refined on 2026-12-31 (order RELEASE-01): the PTU switch `ptu_enabled` alone does not hold LIVE (§35.4, §36.2).
 20. **Owner decision recorded 2026-11-19:** every consumer is assigned to exactly one activation path in the domain register: `FILE_GIT` or `DATABASE`. Everything that reads directly from `data/scmdb/` is `FILE_GIT`. Database-backed consumers (blueprint catalog, crew status) are `DATABASE`. A divergence between the two paths stays visible and is never aligned silently (§35.3).
 21. **Owner decision recorded 2026-11-19:** observations ("nothing changed") are kept in a continuous, append-only observation record on a rolling, unprotected sync branch (never force-pushed, never merged automatically). A summary is also written into the workflow run. When a real change occurs, the pull request carries the earlier observations. Details belong to the later `MIRROR-WORKFLOW-V2` package (§38.3, §39).
 22. **Owner decision recorded 2026-11-19:** the recovery set per channel is the `ACTIVE` manifest, plus the last 2 `SUPERSEDED`, verified rollback targets, plus everything that persistent rows, provenance records, audit records or rollback evidence reference. Everything else is `HISTORICAL_GC_CANDIDATE`. A dry-run report comes first. Deleting needs its own work package and its own one-time GO (§40.1).

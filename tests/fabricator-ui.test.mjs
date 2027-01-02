@@ -21,8 +21,8 @@ const code = source => source.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\/
 
 test('route requires a session, reads through the boundary and covers every state', () => {
   assert.match(page, /await requireUser\(\)/)
-  assert.match(page, /getFabricatorWorkspaceData\(\)/)
-  assert.match(page, /data\.status === 'ready' && <FabricatorWorkspace catalog=\{data\.catalog\} crew=\{data\.crew\} \/>/)
+  assert.match(page, /getFabricatorWorkspaceData\(searchParams\?\.blueprint\)/)
+  assert.match(page, /data\.status === 'ready' && <FabricatorWorkspace catalog=\{data\.catalog\} crew=\{data\.crew\} ownership=\{ownership\} linked=\{data\.linked\} \/>/)
   assert.match(page, /data\.status === 'guard_failed' && \(\s*<p role="alert"/)
   assert.match(page, /data\.status === 'read_error' && \(\s*<p role="alert"/)
   assert.match(page, /Es wird kein anderer Datensatz ersatzweise verwendet/)
@@ -35,7 +35,7 @@ test('route requires a session, reads through the boundary and covers every stat
 test('server boundary: server-only, guarded LIVE mirror plus the existing crew RPC, read-only', () => {
   assert.match(boundary, /^import 'server-only'/)
   assert.match(boundary, /getFabricatorLiveSource\(\)/)
-  assert.match(boundary, /getActiveGroupInventory\(\)/)
+  assert.match(boundary, /getCrewInventory\(\)/)
   assert.match(boundary, /if \(source\.status === 'guard_failed'\) return \{ status: 'guard_failed', guard: source\.guard \}/)
   assert.match(boundary, /crew = \{ status: inventory\.status \}/)
   const body = code(boundary)

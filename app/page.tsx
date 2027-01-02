@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { FAN_PROJECT_NOTICE, OFFICIAL_SITE } from '@/components/layout/navigation'
 
 const highlights = [
-  ['Inventory', 'Bestände der Crew erfassen und gemeinsam im Blick behalten.'],
+  ['Inventar', 'Bestände der Crew erfassen und gemeinsam im Blick behalten.'],
   ['Blueprints', 'Blueprints durchsuchen und die eigenen markieren.'],
   ['Fabricator', 'Materialbedarf und Qualitätsziele fürs Crafting prüfen.'],
 ] as const

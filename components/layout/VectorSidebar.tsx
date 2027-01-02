@@ -22,7 +22,7 @@ export function VectorSidebar({
       aria-label="VECTOR Navigation"
     >
       <div className="vector-sidebar__brand">
-        <Link href={visitor ? '/' : '/vector'} aria-label={visitor ? `${BRAND.name} Startseite` : `${BRAND.name} Dashboard`}>
+        <Link href={visitor ? '/' : '/vector'} aria-label={visitor ? `${BRAND.name} Startseite` : `${BRAND.name} Übersicht`}>
           <strong>{BRAND.name}</strong>
           <span>{BRAND.tagline}</span>
         </Link>
@@ -81,7 +81,7 @@ export function VectorSidebar({
             )
           }
 
-          // Dashboard matches exactly; every other area is active on its sub-routes too.
+          // The overview (/vector) matches exactly; every other area is active on its sub-routes too.
           const active = item.href === '/vector'
             ? pathname === item.href
             : pathname === item.href || pathname.startsWith(`${item.href}/`)
