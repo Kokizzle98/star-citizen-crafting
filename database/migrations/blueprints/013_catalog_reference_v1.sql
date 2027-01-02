@@ -20,6 +20,44 @@ BEGIN;
 
 SET LOCAL lock_timeout = '3s';
 SET LOCAL statement_timeout = '60s';
+-- Definitions are compared as text, and these settings decide how it looks.
+SET LOCAL search_path = '';
+SET LOCAL quote_all_identifiers = off;
+
+CREATE FUNCTION pg_temp.catalog_reference_open() RETURNS text LANGUAGE sql STABLE AS $$
+  -- >>> who else reaches the two tables (the same text in the migration and in its check file)
+  -- Rights can come from a grant on a table or column, to PUBLIC as well, from the owner, or from a role that
+  -- reaches everything, however it was passed on. BYPASSRLS needs one of them too. Left out are superusers and
+  -- what every hosted project has: the command line sign-in of the owner and two readers of the platform.
+  SELECT pg_catalog.string_agg(DISTINCT q.found, ', ' ORDER BY q.found) FROM (
+    SELECT pg_catalog.format('%s on %s', coalesce(g.rolname, 'PUBLIC'), c.relname) AS found
+    FROM pg_catalog.pg_class c
+    CROSS JOIN LATERAL (
+      SELECT a.grantee FROM pg_catalog.aclexplode(c.relacl) a
+      UNION ALL SELECT a.grantee FROM pg_catalog.pg_attribute t CROSS JOIN LATERAL pg_catalog.aclexplode(t.attacl) a WHERE t.attrelid = c.oid
+    ) a LEFT JOIN pg_catalog.pg_roles g ON g.oid = a.grantee
+    WHERE c.relnamespace = 'private'::pg_catalog.regnamespace AND c.relname IN ('catalog_references', 'catalog_source_head')
+      AND a.grantee <> c.relowner
+    UNION ALL
+    SELECT pg_catalog.format('owner %s of %s', pg_catalog.pg_get_userbyid(c.relowner), c.relname) FROM pg_catalog.pg_class c
+    WHERE c.relnamespace = 'private'::pg_catalog.regnamespace AND c.relname IN ('catalog_references', 'catalog_source_head')
+      AND pg_catalog.pg_get_userbyid(c.relowner) <> 'postgres'
+    UNION ALL
+    SELECT pg_catalog.format('%s through %s', r.rolname, x.rolname) FROM pg_catalog.pg_roles r
+    JOIN pg_catalog.pg_roles x ON x.oid <> r.oid AND pg_catalog.pg_has_role(r.oid, x.oid, 'MEMBER')
+    WHERE (x.rolsuper OR x.rolname IN ('postgres', 'pg_read_all_data', 'pg_write_all_data', 'pg_maintain'))
+      AND NOT r.rolsuper AND r.rolname <> 'postgres' AND (r.rolname, x.rolname) NOT IN (('cli_login_postgres', 'postgres'),
+        ('cli_login_postgres', 'pg_read_all_data'), ('supabase_etl_admin', 'pg_read_all_data'), ('supabase_read_only_user', 'pg_read_all_data'))
+    UNION ALL
+    -- Not there yet: what a new table would get by itself. The migration takes it from PUBLIC and the three application roles.
+    SELECT pg_catalog.format('%s by default', g.rolname) FROM pg_catalog.pg_default_acl d
+    CROSS JOIN LATERAL pg_catalog.aclexplode(d.defaclacl) a JOIN pg_catalog.pg_roles g ON g.oid = a.grantee
+    WHERE pg_catalog.to_regclass('private.catalog_references') IS NULL AND d.defaclobjtype = 'r'
+      AND d.defaclnamespace IN (0, 'private'::pg_catalog.regnamespace) AND pg_catalog.pg_get_userbyid(d.defaclrole) = 'postgres'
+      AND g.rolname NOT IN ('postgres', 'anon', 'authenticated', 'service_role')
+  ) q
+  -- <<< who else reaches the two tables
+$$;
 
 DO $$
 DECLARE
@@ -30,20 +68,30 @@ BEGIN
       'get_catalog_reference_v1', 'publish_catalog_reference_v1', 'withdraw_catalog_reference_v1')) THEN
     RAISE EXCEPTION 'CATALOG_REFERENCE_ALREADY_APPLIED';
   END IF;
-  -- Exactly the reviewed functions of 006, 007 and 008 behind it; line ends do not matter.
+  -- Exactly the reviewed functions of 006, 007 and 008 behind it. The checksum is over the whole definition with its
+  -- owner: parameters, result, SECURITY mode, settings with search_path, volatility and text; line ends do not matter.
+  -- It is that of expected-structure.json of the Production package. Then who may call it besides the owner.
   SELECT string_agg(f.signature, ', ') INTO v FROM (VALUES
-      ('private.scmdb_publisher_check()', 'ce927af48a6aaec60b3791c581c02a59'),
-      ('private.scmdb_publication_lock()', 'f88c41e1f55c228fa60f2244ef321968'),
-      ('private.scmdb_active_publication()', '73987cfa4cdd8428ab3423b666b52a00'),
-      ('private.scmdb_activate(jsonb)', '1c083083a6d9558b7187d1343598a92a'),
-      ('private.blueprint_catalog_revision(public.scmdb_blueprint_datasets)', '378067825527eb22926e54205ab53197'),
-      ('public.publish_scmdb_live_v1(text, text, text, timestamptz, text[], uuid, boolean)', '5289e2d9964891438e4a0f763b36659a'),
-      ('public.restore_scmdb_live_v1(bigint, uuid, text)', '3656b0df1d4f893ca0f2b0810922c680')
-    ) AS f(signature, source)
+      ('private.scmdb_publisher_check()', '58a13e171654be9f003d42095d46807a', NULL),
+      ('private.scmdb_publication_lock()', 'ebdde8e770ba55965697624d4c68b0f4', NULL),
+      ('private.scmdb_active_publication()', '2f8d1a0fa0bdb6db6ee8f287e6b8e233', NULL),
+      ('private.scmdb_activate(jsonb)', '25ff47b2cf9ce09804292a290e0915d5', NULL),
+      ('private.blueprint_catalog_revision(public.scmdb_blueprint_datasets)', 'd0a99ab8075cb784444ea6dd616c43de', NULL),
+      ('public.publish_scmdb_live_v1(text, text, text, timestamptz, text[], uuid, boolean)', '461ca01d8dce3f11e5bad894b9f72a22', 'anon'),
+      ('public.restore_scmdb_live_v1(bigint, uuid, text)', '656996de176e6246b7e17c53f1e3a318', 'anon')
+    ) AS f(signature, definition, caller)
   LEFT JOIN pg_catalog.pg_proc p ON p.oid = to_regprocedure(f.signature)
-  WHERE p.oid IS NULL OR md5(replace(p.prosrc, E'\r', '')) <> f.source;
+  WHERE p.oid IS NULL OR pg_catalog.md5('owner ' || pg_catalog.pg_get_userbyid(p.proowner) || E'\n' || pg_catalog.replace(pg_catalog.pg_get_functiondef(p.oid), E'\r', '')) <> f.definition
+    OR (SELECT string_agg(coalesce(r.rolname::text, 'PUBLIC'), ' ' ORDER BY r.rolname)
+      FROM pg_catalog.aclexplode(coalesce(p.proacl, pg_catalog.acldefault('f', p.proowner))) a
+      LEFT JOIN pg_catalog.pg_roles r ON r.oid = a.grantee WHERE a.grantee <> p.proowner) IS DISTINCT FROM f.caller;
   IF v IS NOT NULL THEN
     RAISE EXCEPTION 'CATALOG_REFERENCE_PRECONDITION_FAILED: missing or changed: %', v;
+  END IF;
+  -- Tables a way back has kept must be closed already. Nothing is taken away silently here: who got in, and why, is a question first.
+  v := pg_temp.catalog_reference_open();
+  IF v IS NOT NULL THEN
+    RAISE EXCEPTION 'CATALOG_REFERENCE_PRECONDITION_FAILED: rights: %', v;
   END IF;
 END;
 $$;
@@ -253,7 +301,6 @@ DECLARE
   v_answer jsonb;
   v_own private.catalog_references;
   v_current private.catalog_references;
-  v_version text;
   v_head text;
   v_activation_seq bigint;
 BEGIN
@@ -262,7 +309,10 @@ BEGIN
     OR p_reference ->> 'content_sha256' IS DISTINCT FROM p_content_sha256
     OR p_reference ->> 'game_version' IS DISTINCT FROM (p_content::jsonb #>> '{catalog,p_version}')
     OR NOT coalesce(p_reference #>> '{sources,scmdb,revision}' = ANY (p_source_history), false)
-    OR p_catalog_source_history[1] IS NULL OR p_catalog_source_history[1] !~ '^[0-9a-f]{40}$'
+    -- One line of complete revisions, newest first, each once; NULL is none.
+    OR pg_catalog.array_ndims(p_catalog_source_history) IS DISTINCT FROM 1 OR pg_catalog.array_lower(p_catalog_source_history, 1) <> 1
+    OR EXISTS (SELECT 1 FROM pg_catalog.unnest(p_catalog_source_history) h WHERE h IS NULL OR h !~ '^[0-9a-f]{40}$')
+    OR (SELECT pg_catalog.count(DISTINCT h) <> pg_catalog.count(*) FROM pg_catalog.unnest(p_catalog_source_history) h)
     OR NOT coalesce(p_reference #>> '{sources,scunpacked,revision}' = ANY (p_catalog_source_history), false) THEN
     RAISE EXCEPTION 'CATALOG_REFERENCE_INVALID' USING ERRCODE = '22023';
   END IF;
@@ -283,12 +333,10 @@ BEGIN
       CASE WHEN NOT v_own.reference_only THEN p_operation_id END, 'reference_result', 'PUBLISHED', 'activation_seq', v_own.activation_seq);
   END IF;
 
-  -- By ancestry, never by time, like the first source in 006. A rewritten history
-  -- is believed only with a newer build.
+  -- By ancestry, never by time. Once a revision was accepted, the new line has to contain it, also with a newer build.
+  -- After a rewritten history of the source the database owner decides, see README.md, section 013.
   SELECT h.revision INTO v_head FROM private.catalog_source_head h;
-  SELECT d.version INTO v_version FROM public.scmdb_blueprint_datasets d
-  WHERE d.source = 'SCMDB' AND d.channel = 'LIVE' AND d.status = 'ACTIVE';
-  IF NOT coalesce(v_head = ANY (p_catalog_source_history), true) AND v_version = p_reference ->> 'game_version' THEN
+  IF v_head IS NOT NULL AND (v_head = ANY (p_catalog_source_history)) IS NOT TRUE THEN
     RAISE EXCEPTION 'CATALOG_REFERENCE_STALE' USING ERRCODE = '22023';
   END IF;
 
@@ -355,6 +403,16 @@ REVOKE ALL ON FUNCTION private.catalog_reference_valid(jsonb), private.catalog_r
 GRANT EXECUTE ON FUNCTION public.get_catalog_reference_v1(),
   public.publish_catalog_reference_v1(text, text, text, timestamptz, text[], uuid, boolean, jsonb, text[]),
   public.withdraw_catalog_reference_v1(bigint, uuid, text) TO anon;
+
+-- The new tables are closed for everybody else, whatever the default rights of this database are.
+DO $$
+BEGIN
+  IF pg_temp.catalog_reference_open() IS NOT NULL THEN
+    RAISE EXCEPTION 'CATALOG_REFERENCE_PRECONDITION_FAILED: rights afterwards: %', pg_temp.catalog_reference_open();
+  END IF;
+END;
+$$;
+DROP FUNCTION pg_temp.catalog_reference_open();
 
 NOTIFY pgrst, 'reload schema';
 

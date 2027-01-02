@@ -316,8 +316,12 @@ publication the steps in `database/packages/release-01-production/README.md`, "A
 - **Before:** run `013_catalog_reference_v1.check.sql` (reads only). It must answer `BEFORE_013`, or `BACK_WITH_REFERENCES` after a
   way back.
 - **It stops**, without a change, when one of the seven functions of 006 to 008 it builds on is missing or differs from the reviewed
-  text, when a function with one of its names exists, when one of its tables has another structure, or when a publication holds
-  its table for more than 3 seconds.
+  definition (parameters, result, owner, SECURITY mode, settings, volatility, text, callers; the checksums are those of the package of
+  release 01), when a function with one of its names exists, when one of its tables has another structure, when anybody but the
+  owner reaches its tables, or when a publication holds its table for more than 3 seconds.
+- **`UNCLEAR` because of rights:** the last column, `open_to`, names the role and the way: a grant on a table or a column, a membership in a role that
+  reaches everything, or a default right. 013 takes none of these away. The database owner decides what it is for and removes it, then the
+  check runs again.
 - **After:** the check answers `AFTER_013`. `SELECT public.get_catalog_reference_v1();` is null until the first run, and the public address
   answers 503.
 - **Way back:** `013_catalog_reference_v1.rollback.sql`, at any time and before the ways back of 008, 007 and 006. Turn the repository
@@ -326,6 +330,10 @@ publication the steps in `database/packages/release-01-production/README.md`, "A
   answers `BACK_WITH_REFERENCES`.
 - **Forward again:** 013 once more. Numbers go on. If the catalog has not changed in between, the same answer is back at once, otherwise with the next run.
   What was taken back in between takes its reference along.
+- **`CATALOG_REFERENCE_STALE`:** the line of the second source does not contain the revision accepted last, so the run is older or the source has
+  rewritten its history. This counts for a newer build as well, which is stricter than 006 for the first source. Nothing changes until the
+  database owner has compared the source and, with a named approval, removes the one row of `private.catalog_source_head`; the next run
+  starts a new line.
 
 Tests: `tests/catalog-reference-db.test.mjs` (PGlite), `tests/integration/catalog-reference/migration.mjs` (PostgreSQL 17 with safeupdate, from
 the states of DEVELOP and PRODUCTION) and `run.mjs` beside it (HTTP).
