@@ -20,6 +20,7 @@ import pathlib
 import re
 import shutil
 import socket
+import stat
 import subprocess
 import sys
 import tempfile
@@ -56,6 +57,109 @@ def leerer_ordner(p, was):
     return p
 
 
+# ---------------------------------------------------------------------------------------------------------- Eingangsgrenze
+
+SHA_RE = re.compile(r"^[0-9a-f]{64}$")
+GIT40 = re.compile(r"^[0-9a-f]{40}$")
+REL_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.\-]*(/[A-Za-z0-9_][A-Za-z0-9_.\-]*)*$")
+ZEIT_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}[:][0-9]{2}[:][0-9]{2}([.][0-9]+)?(Z|[+-][0-9]{2}[:][0-9]{2})$")
+MAX_TEXT = 4000
+REPOS = {"scunpacked": WIKI_REPO, "scmdb": SCMDB_REPO}
+REPARSE = 0x400          # FILE_ATTRIBUTE_REPARSE_POINT (Windows: Verknuepfungen, Junctions, Cloud-Platzhalter)
+
+
+def erwartete_pfade(ziel_build):
+    """Genau die elf vereinbarten relativen Eingaben (Vertrag CATALOG_REFERENCE_V3 §3), die Pfade der SCMDB-Dateien tragen den Zielbuild."""
+    return [f"scunpacked/{n}.json" for n in WIKI_DATEIEN] + ["scmdb/data/latest.json", f"scmdb/data/crafting_blueprints-{ziel_build}.json",
+                                                              f"scmdb/data/merged-{ziel_build}.json"]
+
+
+def sicherer_pfad(eingang, rel):
+    """Vor dem Lesen: relativer Pfad in der festen Schreibweise, jede Stufe ein echtes Verzeichnis beziehungsweise die Datei selbst ein normale
+    Datei, keine Verknuepfung und kein Reparse Point (Windows), aufgeloestes Ziel innerhalb des Eingangsordners. Liefert den Pfad."""
+    if not isinstance(rel, str) or len(rel) > 200 or not REL_RE.match(rel) or any(x in (".", "..") for x in rel.split("/")):
+        raise Stopp("Eingabepfad nicht zulässig")
+    cur = eingang
+    teile = rel.split("/")
+    for i, teil in enumerate(teile):
+        cur = cur / teil
+        try:
+            st = os.lstat(cur)
+        except OSError:
+            raise Stopp(f"Quelldatei fehlt: {rel}") from None
+        if stat.S_ISLNK(st.st_mode) or getattr(st, "st_file_attributes", 0) & REPARSE:
+            raise Stopp(f"Verknüpfung im Eingang nicht zulässig: {rel}")
+        if (i < len(teile) - 1 and not stat.S_ISDIR(st.st_mode)) or (i == len(teile) - 1 and not stat.S_ISREG(st.st_mode)):
+            raise Stopp(f"Eingabe ist keine normale Datei: {rel}")
+    real = pathlib.Path(os.path.realpath(cur))
+    try:
+        innen = os.path.commonpath([str(real), str(eingang)]) == str(eingang) and real != eingang
+    except ValueError:
+        innen = False
+    if not innen:
+        raise Stopp(f"Ziel liegt außerhalb des Eingangs: {rel}")
+    return cur
+
+
+def _text(v, was, kurz=MAX_TEXT):
+    if not isinstance(v, str) or len(v) > kurz or any(ord(c) < 32 and c not in "\n\r\t" for c in v):
+        raise Stopp(f"Herkunft ungültig: {was}")
+    return v
+
+
+def _genau_felder(d, felder, was):
+    if not isinstance(d, dict) or set(d) != set(felder):
+        raise Stopp(f"Eingangsangabe ungültig: {was}")
+
+
+def eingang_pruefen(eingang):
+    """EINGANG.json streng pruefen, bevor eine Quelldatei gelesen wird: nur die elf erwarteten Eingaben (vollstaendig, eindeutig), echte Ziele
+    innerhalb des Eingangs, nur erlaubte Herkunftsfelder mit geprueftem Format. Liefert die geprueften Angaben (nur diese gelangen in Ausgaben)."""
+    eingang = pathlib.Path(eingang).resolve()
+    meta = _lesen(sicherer_pfad(eingang, "EINGANG.json"))
+    _genau_felder(meta, ("schema", "ziel_build", "abgerufen_utc", "repos", "dateien"), "Felder")
+    if meta["schema"] != 1 or type(meta["schema"]) is not int:
+        raise Stopp("EINGANG.json: Schema")
+    if not isinstance(meta["ziel_build"], str) or not BUILD_RE.match(meta["ziel_build"]):
+        raise Stopp("EINGANG.json ohne gültigen Zielbuild")
+    if not isinstance(meta["abgerufen_utc"], str) or not ZEIT_RE.match(meta["abgerufen_utc"]):
+        raise Stopp("Herkunft ungültig: abgerufen_utc")
+    soll = erwartete_pfade(meta["ziel_build"])
+    liste = meta["dateien"]
+    if not isinstance(liste, list) or len(liste) != len(soll):
+        raise Stopp("Eingabeliste nicht vollständig: erwartet genau die elf vereinbarten Dateien")
+    pfade = []
+    for d in liste:
+        _genau_felder(d, ("pfad", "url", "sha256", "size"), "Eingabeeintrag")
+        if not isinstance(d["url"], str) or len(d["url"]) > 400:
+            raise Stopp("Eingabeeintrag: Adresse")
+        if not isinstance(d["sha256"], str) or not SHA_RE.match(d["sha256"]) or type(d["size"]) is not int or d["size"] < 1:
+            raise Stopp("Eingabeeintrag: Prüfsumme oder Größe")
+        pfade.append(d["pfad"])
+    if len(set(pfade)) != len(pfade) or sorted(p for p in pfade if isinstance(p, str)) != sorted(soll):
+        raise Stopp("Eingabeliste weicht von den elf vereinbarten Dateien ab (unbekannte, doppelte oder fehlende Pfade)")
+    for rel in pfade:
+        sicherer_pfad(eingang, rel)
+    sicherer_pfad(eingang, "scunpacked/MANIFEST.json")
+    repos = meta["repos"]
+    _genau_felder(repos, REPOS, "repos")
+    w, s = repos["scunpacked"], repos["scmdb"]
+    _genau_felder(w, ("repo", "sha", "commit_message", "commit_datum", "beleg"), "repos.scunpacked")
+    _genau_felder(s, ("repo", "sha", "commit_message", "commit_datum", "beleg", "latest_live_version", "latest_generated_at"), "repos.scmdb")
+    for k, r in (("scunpacked", w), ("scmdb", s)):
+        if r["repo"] != REPOS[k] or not isinstance(r["sha"], str) or not GIT40.match(r["sha"]):
+            raise Stopp(f"Herkunft ungültig: {k} Repository oder Revision")
+        if not isinstance(r["beleg"], str) or not re.fullmatch(r"https[:]/{2}api[.]github[.]com/repos/" + re.escape(REPOS[k]) + "/commits/" + r["sha"], r["beleg"]):
+            raise Stopp(f"Herkunft ungültig: {k} Beleg")
+        _text(r["commit_message"], f"{k} Commit-Text")
+        if not isinstance(r["commit_datum"], str) or not ZEIT_RE.match(r["commit_datum"]):
+            raise Stopp(f"Herkunft ungültig: {k} Commit-Zeit")
+    if not (s["latest_live_version"] is None or (isinstance(s["latest_live_version"], str) and BUILD_RE.match(s["latest_live_version"]))):
+        raise Stopp("Herkunft ungültig: latest_live_version")
+    if not (s["latest_generated_at"] is None or (isinstance(s["latest_generated_at"], str) and ZEIT_RE.match(s["latest_generated_at"]))):
+        raise Stopp("Herkunft ungültig: latest_generated_at")
+    return meta
+
 # ---------------------------------------------------------------------------------------------------------- Pruefung
 
 def _lesen(p):
@@ -84,16 +188,12 @@ def _eindeutig(liste, schluessel, was):
 def pruefen(eingang):
     """Prueft Herkunft, Pruefsummen, Build und IDs. Liefert (EINGANG-Dict, Kennzahlen) oder wirft Stopp."""
     eingang = pathlib.Path(eingang)
-    meta = _lesen(eingang / "EINGANG.json")
-    ziel_build = meta.get("ziel_build", "")
-    m = BUILD_RE.match(ziel_build)
-    if not m:
-        raise Stopp("EINGANG.json ohne gültigen Zielbuild")
+    eingang = eingang.resolve()
+    meta = eingang_pruefen(eingang)                    # vor dem ersten Lesen einer Quelldatei: Liste, Pfade, Ziele, Herkunftsfelder
+    ziel_build = meta["ziel_build"]
     bekannt = set()
-    for d in meta.get("dateien", []):
-        p = eingang / d["pfad"]
-        if not p.is_file():
-            raise Stopp(f"Quelldatei fehlt: {d['pfad']}")
+    for d in meta["dateien"]:
+        p = sicherer_pfad(eingang, d["pfad"])
         b = p.read_bytes()
         if len(b) != d["size"] or sha256(b) != d["sha256"]:
             raise Stopp(f"Prüfsumme weicht ab: {d['pfad']} (Datei wurde nach dem Abruf verändert oder ist unvollständig)")
@@ -109,7 +209,7 @@ def pruefen(eingang):
     wiki_build = f"{cm.group(1)}-{cm.group(2).lower()}.{cm.group(3)}"
     if wiki_build != ziel_build.lower():
         raise Stopp(f"Falscher Build: scunpacked-Revision meldet {wiki_build}, Ziel ist {ziel_build}")
-    man = _lesen(eingang / "scunpacked" / "MANIFEST.json")
+    man = _lesen(sicherer_pfad(eingang, "scunpacked/MANIFEST.json"))
     if man.get("commit") != wiki["sha"] or man.get("commit_message") != wiki["commit_message"]:
         raise Stopp("scunpacked/MANIFEST.json passt nicht zum Herkunftsnachweis")
     latest = _lesen(eingang / "scmdb" / "data" / "latest.json")
@@ -118,7 +218,7 @@ def pruefen(eingang):
         raise Stopp(f"Falscher Build: SCMDB LIVE meldet {live.get('version')}, Ziel ist {ziel_build}")
     for k in ("crafting_blueprints", "merged"):
         n = (live.get("files") or {}).get(k, "")
-        if ziel_build.lower() not in n.lower() or f"scmdb/data/{n}" not in bekannt:
+        if n != f"{k}-{ziel_build}.json" or f"scmdb/data/{n}" not in bekannt:
             raise Stopp(f"SCMDB-Datei {k} fehlt oder gehört nicht zu {ziel_build}")
     # IDs und Mindestumfang
     kz = {}
